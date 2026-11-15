@@ -741,7 +741,6 @@ async function caption(page, text) {
   await wait(340);
   await page.click('#cfgAway').catch(() => {});
   await wait(260);
-  await page.click('#cfgToast').catch(() => {});
   await wait(300);
   await page.click('#cfgSound .sel-btn').catch(() => {});
   await wait(520);

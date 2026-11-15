@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.39.2
+
+- **Il modello e' di ogni conversazione.** Con due sessioni aperte, cambiare il
+  modello (o l'impegno, o il ragionamento) in una lo cambiava anche nell'altra.
+  Adesso ognuna tiene il suo; l'ultima scelta fatta resta solo come punto di
+  partenza per le conversazioni nuove.
+
+- **Niente piu' popup a fine lavoro.** La notifica di VS Code «Claude ha finito» e
+  il relativo interruttore nelle impostazioni sono spariti. Restano il suono e il
+  bollino sull'icona.
+
 ## 0.39.1
 
 - **Si cammina come in un cartone animato.** La gamba e' un pezzo solo, senza

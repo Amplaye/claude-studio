@@ -4048,7 +4048,6 @@
     $('cfgRecall').checked = prefs.memoryRecall !== false;
     $('cfgAway').checked = !!prefs.onlyWhenAway;
     $('cfgAsk').checked = !!prefs.soundOnAsk;
-    $('cfgToast').checked = !!prefs.toast;
   }
 
   /** Only what you changed gets sent: the extension already knows the rest. */
@@ -4130,7 +4129,6 @@
   $('cfgRecall').addEventListener('change', (e) => push({ memoryRecall: e.target.checked }));
   $('cfgAway').addEventListener('change', (e) => push({ onlyWhenAway: e.target.checked }));
   $('cfgAsk').addEventListener('change', (e) => push({ soundOnAsk: e.target.checked }));
-  $('cfgToast').addEventListener('change', (e) => push({ toast: e.target.checked }));
   $('cfgTest').addEventListener('click', previewSound);
 
   // The first gesture on the page unlocks the audio: from then on the end-of-work

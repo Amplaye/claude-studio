@@ -541,19 +541,6 @@ export class ChatController {
     // Il numero sul bollino e' quante hanno finito e non le hai ancora viste, non
     // un "1" fisso: con tre conversazioni in corso dice anche quante ti aspettano.
     if (!focused && this.primary) setChatBadge(Math.max(1, owned.doneCount()));
-    if (event === 'done' && p.toast && !focused) {
-      const cwd = currentCwd();
-      const open = t(p.lang, 'toast.open');
-      void vscode.window
-        .showInformationMessage(
-          t(p.lang, 'toast.done', { project: cwd.split(/[\\/]/).pop() || cwd }),
-          open
-        )
-        .then((a) => {
-          if (a) void vscode.commands.executeCommand('claudeStudio.openTab');
-        });
-    }
-
     if (p.sound === 'off') return;
     if (event === 'ask' && !p.soundOnAsk) return;
     if (p.onlyWhenAway && focused) return;
@@ -1754,9 +1741,18 @@ export class ChatController {
    * un motore acceso le prende dal turno dopo, come quando le scegli.
    */
   private syncPrefs() {
-    const stored = { ...DEFAULT_PREFS, ...(this.ctx.globalState.get<Partial<Prefs>>(PREFS_KEY) ?? {}) };
-    const next = this.normalise(stored);
     const before = this.prefs;
+    // Modello, impegno e ragionamento sono di questa conversazione: lo storage serve
+    // solo da default per le chat nuove, quindi qui non li sovrascrive mai.
+    const { model, effort, thinking } = before;
+    const stored = {
+      ...DEFAULT_PREFS,
+      ...(this.ctx.globalState.get<Partial<Prefs>>(PREFS_KEY) ?? {}),
+      model,
+      effort,
+      thinking,
+    };
+    const next = this.normalise(stored);
     if (JSON.stringify(next) === JSON.stringify(before)) return;
     this.prefs = next;
     if (this.session) {
