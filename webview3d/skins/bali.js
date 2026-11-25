@@ -18,10 +18,12 @@ import { G, INK, rnd, TAU, U } from '../kit.js';
 const C = {
   // la stanza
   slab: '#7d5a2e', vuoto: '#3d2a17',
-  wall: '#d8bf76', wallHi: '#f1dea0', wallLo: '#ad9148', infisso: '#9a6b34',
+  // I muri corallo e la ringhiera bianca dell'ufficio rifatto dall'amico.
+  wall: '#ef857a', wallHi: '#f9ab9f', wallLo: '#cf6459', infisso: '#b4683c', ringhiera: '#eef0f0',
+  divano: '#e8508f', divanoLo: '#bf3a72', cartello: '#2f7f88',
   // i mobili
   wood: '#dc9648', woodTop: '#eeb163', woodHi: '#ffdc98', woodLo: '#b47638', woodDk: '#2f6f72',
-  chair: '#3a9ea0', chairLo: '#8a5a2e',
+  chair: '#e8508f', chairLo: '#6f4a55',
   leaf: '#d6a45c', leafHi: '#ecc98e', leafLo: '#a77a3e', porta: '#a8793c', cabina: '#4a3520', pomello: '#fff6dc',
   // il computer
   off: '#2e2620', bezel: '#5a4632', monLo: '#3d2e20', ink: '#3d2a17', tasti: '#fffaf0',
@@ -38,8 +40,8 @@ const C = {
 
 // ---- il pavimento (skins.css: pietra bianca di sopra, teak chiaro a doghe nel salone)
 const F = {
-  fuga: '#d6c198', lastre: ['#f6eedb', '#f1e6d0', '#faf4e6', '#eee2c8'], luce: 'rgba(255,255,255,0.45)',
-  doghe: ['#ecd3a3', '#e6c995', '#f0d9ad', '#e3c590', '#e9ce9c'], giunto: '#c39a5e', vena: 'rgba(140,95,40,0.16)', riflesso: 'rgba(255,250,225,0.4)',
+  fuga: '#e8a49c', scacchi: ['#fdf3f1', '#f4b8c4'], luce: 'rgba(255,255,255,0.35)',
+  doghe: ['#f8cbc4', '#f4c0b9', '#f9d2cc', '#f1bab3', '#f6c6bf'], giunto: '#e09a91', vena: 'rgba(200,110,100,0.16)', riflesso: 'rgba(255,245,240,0.4)',
   ghiaia: '#f3ecdc', ghiaiaLo: '#d2c5a4',
 };
 
@@ -48,17 +50,14 @@ function pavimento(g, R) {
     g.fillStyle = c;
     g.fillRect(x, y, w, h);
   };
-  // Le due stanze e il corridoio: pietra bianca a lastre da ottanta centimetri, gli
-  // angoli appena tondi e un filo di luce in testa. Contate dalla linea di mezzo:
-  // allargando la stanza se ne aggiungono ai lati e nessuna cambia tinta.
+  // Il fondo di sotto, fra l'angolo coi faldoni e il bar: scacchi rosa e bianchi da
+  // ottanta centimetri, contati dalla linea di mezzo (allargando la stanza se ne
+  // aggiungono ai lati e nessuno cambia tinta).
   r(0, 0, R.W, R.MEZZO, F.fuga);
   const lato = 24;
   for (let y = 16, j = 0; y < R.MEZZO; y += lato, j++) {
     for (let x = R.W / 2 - Math.ceil(R.W / 2 / lato) * lato; x < R.W; x += lato) {
-      g.fillStyle = F.lastre[(Math.round((x - R.W / 2) / lato) & 1) + 2 * (j & 1)];
-      g.beginPath();
-      g.roundRect(x + 0.4, y + 0.4, lato - 0.8, Math.min(lato, R.MEZZO - y) - 0.8, 1);
-      g.fill();
+      r(x, y, lato, Math.min(lato, R.MEZZO - y), F.scacchi[(Math.round((x - R.W / 2) / lato) + j) & 1]);
       r(x + 1.2, y + 1.2, lato - 2.4, 0.55, F.luce);
     }
   }
@@ -391,7 +390,30 @@ function sfondo(g, w, h) {
    una chiamata al disegno in piu', e prende le ombre come il pavimento. Segue i
    banchi: quando la stanza cresce il tappeto cresce con loro. */
 function extra(K) {
-  const D = K.R.DESKS;
+  // Due tappeti: l'arancio sotto le scrivanie di sotto, il grigio azzurro a quadri
+  // sotto l'open space del soppalco (K.qui sa a che piano sta).
+  tappeto(K, K.R.DESKS.slice(0, K.R.DI_SOTTO), ['#d9823c', '#fbc98d', '#f4a95c'], '#e08f45');
+  tappeto(K, K.R.DESKS.slice(K.R.DI_SOTTO), ['#8fa6bd', '#eef3f8', '#d5dfe9'], '#b9c8d8');
+}
+
+/** Il soppalco: doghe color laguna, e piu' chiare sotto l'open space. */
+function soppalco(g, P) {
+  const tinte = ['#3f9c97', '#3a938e', '#45a39e', '#378c87'];
+  for (let y = P.y0, j = 0; y < P.y1; y += 10, j++) {
+    for (let x = P.x0 - rnd('sop', j) * 50, i = 0; x < P.x1; i++) {
+      const w = 36 + rnd('sopw', j, i) * 30;
+      g.fillStyle = tinte[Math.floor(rnd('sopt', j, i) * tinte.length)];
+      g.fillRect(x, y, w + 0.5, 10);
+      g.fillStyle = '#2c7d79';
+      g.fillRect(x, y, 0.5, 10);
+      x += w;
+    }
+    g.fillStyle = '#2c7d79';
+    g.fillRect(P.x0, y, P.x1 - P.x0, 0.6);
+  }
+}
+
+function tappeto(K, D, [bordo, filo, campo], trama) {
   if (!D.length) return;
   const xs = D.map((d) => d.x);
   const bs = D.map((d) => d.b);
@@ -409,9 +431,9 @@ function extra(K) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) q.put(G.cyl(1, 1, 1, 16), c, sx * (a / 2 - k), h / 2, sz * (b / 2 - k), { filo: 0, s: [k, h, k] });
   };
   lastra(-0.022, 0.004, INK);
-  lastra(0, 0.007, '#b88b4c');
-  lastra(0.1, 0.009, '#f4e4b6');
-  lastra(0.15, 0.011, '#dcbd82');
+  lastra(0, 0.007, bordo);
+  lastra(0.1, 0.009, filo);
+  lastra(0.15, 0.011, campo);
   // L'intreccio: fili di sbieco nei due versi, ognuno lungo quanto il campo gli lascia.
   const [a, b] = [w / 2 - 0.23, d / 2 - 0.23];
   for (const verso of [-1, 1]) {
@@ -419,7 +441,7 @@ function extra(K) {
       const t0 = Math.max(-b, -a - k);
       const t1 = Math.min(b, a - k);
       if (t1 - t0 < 0.2) continue;
-      q.put(G.cube(1, 1, 1), '#cfad70', verso * (k + (t0 + t1) / 2), 0.006, (t0 + t1) / 2, { filo: 0, ry: -verso * (Math.PI / 4), s: [(t1 - t0) * Math.SQRT2, 0.0125, 0.03] });
+      q.put(G.cube(1, 1, 1), trama, verso * (k + (t0 + t1) / 2), 0.006, (t0 + t1) / 2, { filo: 0, ry: -verso * (Math.PI / 4), s: [(t1 - t0) * Math.SQRT2, 0.0125, 0.03] });
     }
   }
 }
@@ -447,6 +469,7 @@ export default {
   },
   sfondo,
   pavimento,
+  soppalco,
   vetrata,
   nuvole,
   extra,

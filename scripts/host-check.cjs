@@ -10,6 +10,29 @@ const { uri, newRegistry, fakeWebview, makeVscode, install, memento } = require(
 
 const root = path.dirname(__dirname);
 
+// A machine whose settings already allow Bash never sees the permission asked: the
+// CLI lets the command through and canUseTool is not called. That is the product
+// working, not failing — so the permission round trip can only be checked where Bash
+// still asks. The settings are read, never changed.
+const bashRule = /^Bash(\((\*|node[\s:*][^)]*)\))?$/;
+const settingsFiles = [
+  path.join(require('node:os').homedir(), '.claude', 'settings.json'),
+  path.join(root, '.claude', 'settings.json'),
+  process.platform === 'darwin'
+    ? '/Library/Application Support/ClaudeCode/managed-settings.json'
+    : process.platform === 'win32'
+      ? 'C:\\Program Files\\ClaudeCode\\managed-settings.json'
+      : '/etc/claude-code/managed-settings.json',
+];
+const bashAllowedIn = settingsFiles.find((f) => {
+  try {
+    const allow = JSON.parse(fs.readFileSync(f, 'utf8'))?.permissions?.allow;
+    return Array.isArray(allow) && allow.some((r) => bashRule.test(String(r).trim()));
+  } catch {
+    return false;
+  }
+});
+
 // "Always allow" is not a fact about the session: the CLI writes the rule into
 // .claude/settings.local.json, and from there it holds for later runs too. So the
 // test starts clean and puts things back: without that, the second run would never
@@ -325,36 +348,44 @@ if (!/nonce="[A-Za-z0-9]{32}"/.test(html)) pageFails.push('nonce missing or too 
   );
   // ---- permissions: inside the chat, not in a VS Code dialog ----
   t(asked.length === 0, 'the permission went through a modal dialog: ' + asked.join(' | '));
-  t(answered.length > 0, 'the permission was never asked');
+  if (bashAllowedIn) {
+    // Nothing to ask here: the command must simply have run.
+    const ran = ends.find((e) => tools.some((s) => s.id === e.id && s.name === 'Bash'));
+    t(!!ran && ran.ok && /42/.test(ran.text || ''), 'Bash did not run: ' + JSON.stringify(ran || null));
+    console.log(`permission section skipped: Bash is pre-allowed in ${bashAllowedIn}, so the CLI never asks`);
+  }
+  if (!bashAllowedIn) t(answered.length > 0, 'the permission was never asked');
   const ask = answered[0] || {};
-  // The card needs something to put in its heading. The engine supplies a title when
-  // it has one to give; when it doesn't, the page writes "Claude wants to use X"
-  // around `tool` — in whatever language the interface is set to, which is why that
-  // sentence is no longer composed here. Either way, one of the two has to be there.
-  t(!!(ask.title || ask.tool), 'the permission request has nothing to show as a title');
-  t(ask.kind === 'tool', 'unexpected request kind: ' + ask.kind);
-  t(
-    tools.some((s) => s.id === ask.id),
-    'the permission request is not matched to any tool_use_id'
-  );
-  const dones = got.filter((m) => m.k === 'ask_done');
-  t(
-    answered.every((a) => dones.some((d) => d.id === a.id && d.ok)),
-    'a request was left hanging with no outcome'
-  );
-  const bash = got.find((m) => m.k === 'tool_end' && m.id === ask.id);
-  t(
-    !!bash && bash.ok,
-    'the tool did not run after consent — asked ' +
-      JSON.stringify(answered.map((a) => [a.tool, a.id])) +
-      ' results ' +
-      JSON.stringify(ends.map((e) => [e.id, e.ok, String(e.text).slice(0, 160)]))
-  );
-  t(/42/.test((bash && bash.text) || ''), 'the allowed tool did not give the expected result');
-  t(
-    asksAfterRepeat === asksAfterAlways,
-    '"Always allow" did not hold: the same command asked for permission again'
-  );
+  if (!bashAllowedIn) {
+    // The card needs something to put in its heading. The engine supplies a title when
+    // it has one to give; when it doesn't, the page writes "Claude wants to use X"
+    // around `tool` — in whatever language the interface is set to, which is why that
+    // sentence is no longer composed here. Either way, one of the two has to be there.
+    t(!!(ask.title || ask.tool), 'the permission request has nothing to show as a title');
+    t(ask.kind === 'tool', 'unexpected request kind: ' + ask.kind);
+    t(
+      tools.some((s) => s.id === ask.id),
+      'the permission request is not matched to any tool_use_id'
+    );
+    const dones = got.filter((m) => m.k === 'ask_done');
+    t(
+      answered.every((a) => dones.some((d) => d.id === a.id && d.ok)),
+      'a request was left hanging with no outcome'
+    );
+    const bash = got.find((m) => m.k === 'tool_end' && m.id === ask.id);
+    t(
+      !!bash && bash.ok,
+      'the tool did not run after consent — asked ' +
+        JSON.stringify(answered.map((a) => [a.tool, a.id])) +
+        ' results ' +
+        JSON.stringify(ends.map((e) => [e.id, e.ok, String(e.text).slice(0, 160)]))
+    );
+    t(/42/.test((bash && bash.text) || ''), 'the allowed tool did not give the expected result');
+    t(
+      asksAfterRepeat === asksAfterAlways,
+      '"Always allow" did not hold: the same command asked for permission again'
+    );
+  }
   // the mode travels to every face
   t(got.some((m) => m.k === 'mode'), 'the permission mode never reached the webview');
 

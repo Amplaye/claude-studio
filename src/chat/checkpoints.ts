@@ -38,8 +38,13 @@ export interface Checkpoint {
   readonly at: number;
   /** Il messaggio che l'ha aperto: e' cosi' che lo riconosci nell'elenco. */
   readonly prompt: string;
-  /** path del file → com'era prima. `null` = non esisteva ancora. */
-  readonly files: Map<string, string | null>;
+  /** L'uuid del messaggio nella trascrizione: la conversazione torna a prima di lui. */
+  readonly uuid?: string;
+  /**
+   * path del file → com'era prima, in byte (un'immagine non e' testo). `null` = non
+   * esisteva ancora; `undefined` = non si e' potuto leggere, e allora non si tocca.
+   */
+  readonly files: Map<string, Buffer | null | undefined>;
 }
 
 export class Checkpoints {
@@ -51,9 +56,9 @@ export class Checkpoints {
    * Torna il suo id, che e' quello che il messaggio si porta dietro fino alla chat:
    * e' cosi' che la freccia disegnata accanto sa a quale punto tornare.
    */
-  begin(prompt: string): number {
+  begin(prompt: string, uuid?: string): number {
     const id = ++this.seq;
-    this.list.push({ id, at: Date.now(), prompt, files: new Map() });
+    this.list.push({ id, at: Date.now(), prompt, uuid, files: new Map() });
     // Oltre il tetto si buttano i piu' vecchi, che nessuno andra' piu' a riprendere.
     if (this.list.length > MAX) this.list.splice(0, this.list.length - MAX);
     return id;
@@ -86,6 +91,11 @@ export class Checkpoints {
       .reverse();
   }
 
+  /** L'uuid del messaggio che ha aperto questo punto, se si sa. */
+  uuidOf(id: number): string | undefined {
+    return this.list[this.posOf(id)]?.uuid;
+  }
+
   /** Quanti file tornerebbero indietro scegliendo questo punto. */
   filesAt(id: number): number {
     return this.affected(id).size;
@@ -107,7 +117,8 @@ export class Checkpoints {
         // Un link simbolico si salta: scriverci sopra colpirebbe il bersaglio,
         // che sta fuori da qui. L'originale fa lo stesso e lo dice.
         const st = await fs.lstat(file).catch(() => null);
-        if (st?.isSymbolicLink() || (st && st.nlink > 1)) {
+        // E uno che non si era potuto leggere non si sa com'era: meglio lasciarlo.
+        if (was === undefined || st?.isSymbolicLink() || (st && st.nlink > 1)) {
           skipped.push(file);
           continue;
         }
@@ -115,7 +126,7 @@ export class Checkpoints {
           await fs.rm(file, { force: true }); // prima non c'era: torna a non esserci
         } else {
           await fs.mkdir(path.dirname(file), { recursive: true });
-          await fs.writeFile(file, was, 'utf8');
+          await fs.writeFile(file, was);
         }
         restored++;
       } catch {
@@ -136,8 +147,8 @@ export class Checkpoints {
    * avanti, e per ogni file la copia *piu' vecchia* — quella e' com'era prima
    * che qualcuno lo toccasse.
    */
-  private affected(id: number): Map<string, string | null> {
-    const out = new Map<string, string | null>();
+  private affected(id: number): Map<string, Buffer | null | undefined> {
+    const out = new Map<string, Buffer | null | undefined>();
     const from = this.posOf(id);
     if (from < 0) return out;
     for (let i = from; i < this.list.length; i++) {
@@ -165,11 +176,15 @@ function filesOf(input: Record<string, unknown>): string[] {
   return out;
 }
 
-/** Il contenuto di adesso, o `null` se il file ancora non c'e'. */
-async function readOrNull(file: string): Promise<string | null> {
+/**
+ * Il contenuto di adesso, o `null` se il file ancora non c'e'. Solo "non c'e'" vale
+ * `null`, perche' tornare indietro lo cancellera': un file illeggibile (permessi, una
+ * cartella) torna `undefined`, e il ripristino lo salta invece di buttarlo via.
+ */
+async function readOrNull(file: string): Promise<Buffer | null | undefined> {
   try {
-    return await fs.readFile(file, 'utf8');
-  } catch {
-    return null; // non esiste, o non e' testo: tornare indietro vuol dire toglierlo
+    return await fs.readFile(file);
+  } catch (e) {
+    return (e as NodeJS.ErrnoException)?.code === 'ENOENT' ? null : undefined;
   }
 }

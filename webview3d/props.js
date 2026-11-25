@@ -22,6 +22,7 @@
  */
 import { THREE, Tratto, TAU, U, SEDILE_M, PIANO_M, qui, penna, senzaFilo, tazza, TAZZA, mtx, clamp, rnd } from './kit.js';
 import { mobili } from './mobili.js';
+import { quota, SOPRA } from './quota.js';
 
 /** Le altezze del guscio: il davanzale della vetrata, la porta, il traverso, i divisori e i loro pilastrini. */
 const DAVANZALE = 20;
@@ -91,7 +92,8 @@ export function costruisci(K) {
      tutta la stanza. Si scrive in metri, con due penne piantate nell'origine della
      pianta; `blocco` e' per quello che nella pianta ha gia' i suoi estremi. */
   const muro = new Tratto(U);
-  const pt = K.qui(0, 0);
+  // L'origine della pianta, a pavimento zero: il guscio si scrive con le sue altezze vere.
+  const pt = qui(K.tratto, 0, 0);
   const pm = qui(muro, 0, 0);
   /** Una scatola per i suoi estremi in pianta (unita' di stanza). Senza `o` e' a spigoli vivi e senza contorno; con `o.r` (metri) e' tonda. */
   const blocco = (p, x0, y0, x1, y1, z0, z1, c, o) =>
@@ -191,8 +193,8 @@ export function costruisci(K) {
     if (!S.nuvole) return;
     // La prima a tre metri e quaranta, poi una ogni metro e venti; cinque al massimo,
     // che in una scheda alta si spartiscono tutta la vetrata.
-    const passo = Math.max(36, (WH - 93) / 5);
-    for (let i = 0, z = 102; z < WH + 9; i++, z += passo) {
+    const passo = Math.max(36, (WH - SOPRA - 93) / 5);
+    for (let i = 0, z = 102 + SOPRA; z < WH + 9; i++, z += passo) {
       // Quanto e' lunga la striscia prima di ripetersi: quattro misure, cosi' le corsie non vanno a tempo.
       const lunga = [219, 153, 261, 183][i % 4];
       const { g, tex } = K.tela(512, 128);
@@ -211,45 +213,41 @@ export function costruisci(K) {
   }
 
   function muri() {
-    const [vx, vw] = R.VANO;
     const x0 = 16;
     const x1 = W - 16;
     // Il vetro sta tre unita' dietro la faccia del muro (y = 16, dove si appoggiano i mobili).
     const yv = 13;
 
-    // --- il muro di fondo e' una vetrata: dal davanzale fin oltre il bordo di sopra
-    //     della scheda. E' lei la protagonista della meta' alta.
-    // I montanti partono dagli stipiti e vanno verso gli angoli: cosi' la porta sta
-    // sempre fra due vetri interi, comunque cresca la stanza.
+    // --- il muro di fondo e' una vetrata, in cima al soppalco: dal suo davanzale fin
+    //     oltre il bordo di sopra della scheda. La pelle la dipinge come se partisse
+    //     da terra (l'orizzonte a due metri e mezzo da chi ci sta davanti), e la si
+    //     alza di un piano. La porta non c'e' piu': sta sotto il soppalco (porta()).
+    // I montanti partono dal mezzo e vanno verso gli angoli: comunque cresca la
+    // stanza, in mezzo c'e' sempre un montante e ai lati due vetri uguali.
     const xs = [];
     if (S.montanti) {
-      for (let x = vx - 5; x > x0 + S.montanti * 0.35; x -= S.montanti) xs.push(x);
-      for (let x = vx + vw + 5; x < x1 - S.montanti * 0.35; x += S.montanti) xs.push(x);
+      for (let x = W / 2; x > x0 + S.montanti * 0.35; x -= S.montanti) xs.push(x);
+      for (let x = W / 2 + S.montanti; x < x1 - S.montanti * 0.35; x += S.montanti) xs.push(x);
     }
     xs.sort((a, b) => a - b);
     const bordi = [x0, ...xs, x1];
-    const n = panorama('n', x0, x1, DAVANZALE, WH, {
+    const giu = SOPRA + DAVANZALE;
+    const n = panorama('n', x0, x1, DAVANZALE, WH - SOPRA, {
       z0: DAVANZALE,
-      cima: Q.cima,
+      cima: Q.cima - SOPRA,
       vetri: bordi.slice(1).map((x, i) => (x + bordi[i]) / 2 - x0),
     });
     if (n) {
-      vetri(n, [[x0, vx, DAVANZALE, WH], [vx + vw, x1, DAVANZALE, WH], [vx, vx + vw, PORTA_H, WH]], (u, z) => [u, z, yv]);
-      for (const x of xs) blocco(pm, x - 1.05, yv + 0.3, x + 1.05, yv + 2.4, DAVANZALE, WH, C.infisso);
-      for (let z = TRAVERSO; z < WH - 20; z += 84) blocco(pm, x0, yv + 0.3, x1, yv + 2.4, z, z + 2.1, C.infisso);
+      vetri(n, [[x0, x1, DAVANZALE, WH - SOPRA]], (u, z) => [u, z + SOPRA, yv]);
+      for (const x of xs) blocco(pm, x - 1.05, yv + 0.3, x + 1.05, yv + 2.4, giu, WH, C.infisso);
+      for (let z = SOPRA + TRAVERSO; z < WH - 20; z += 84) blocco(pm, x0, yv + 0.3, x1, yv + 2.4, z, z + 2.1, C.infisso);
       nuvole(x0, x1, yv);
-    } else {
-      blocco(pm, x0, 4, vx, yv, DAVANZALE, WH, C.wall);
-      blocco(pm, vx + vw, 4, x1, yv, DAVANZALE, WH, C.wall);
-      blocco(pm, vx, 4, vx + vw, yv, PORTA_H, WH, C.wall);
-    }
-    // Sotto il vetro: lo zoccolo pieno, il suo battiscopa e il davanzale, ai due lati della porta.
-    for (const [a, b] of [[x0, vx - 4], [vx + vw + 4, x1]]) {
-      blocco(pm, a, yv, b, 16, 0, DAVANZALE, C.wall);
-      blocco(pm, a, 16, b, 16.5, 0, 4.2, C.wallLo);
-      blocco(pm, a, yv - 0.3, b, 18.7, DAVANZALE - 0.8, DAVANZALE + 1.3, C.wallHi, { r: 0.02, filo: 0.008 });
-      if (S.filo) filo(a, 18.9, b, 18.9, DAVANZALE + 1.5);
-    }
+    } else blocco(pm, x0, 4, x1, yv, giu, WH, C.wall);
+    // Sotto il vetro: lo zoccolo pieno, il suo battiscopa e il davanzale.
+    blocco(pm, x0, yv, x1, 16, SOPRA, giu, C.wall);
+    blocco(pm, x0, 16, x1, 16.5, SOPRA, SOPRA + 4.2, C.wallLo);
+    blocco(pm, x0, yv - 0.3, x1, 18.7, giu - 0.8, giu + 1.3, C.wallHi, { r: 0.02, filo: 0.008 });
+    if (S.filo) filo(x0, 18.9, x1, 18.9, giu + 1.5);
 
     // --- i due di fianco: pieni, alti quanto serve perche' chiudano il quadro fino
     //     in cima e lunghi fin oltre il bordo di sotto. Da qui si guardano di taglio.
@@ -264,11 +262,13 @@ export function costruisci(K) {
       for (let z = 72; z < Q.alto - 10; z += 84) lastra(-1.05, 0, z, z + 1.5, C.wallLo);
       // Il montante nell'angolo, dove il muro incontra la vetrata.
       lastra(-3.6, 0, 0, Q.alto, C.infisso, yv, 16.6);
-      const t = panorama(est ? 'e' : 'w', 20, H - 4, DAVANZALE, TRAVERSO, { z0: DAVANZALE, cima: TRAVERSO, vetri: [] });
+      // Le finestre di fianco, al piano di sotto: dal bordo del soppalco in giu'.
+      const u0 = R.SOPPALCO.y1 + 4;
+      const t = panorama(est ? 'e' : 'w', u0, H - 4, DAVANZALE, TRAVERSO, { z0: DAVANZALE, cima: TRAVERSO, vetri: [] });
       if (t) {
-        vetri(t, [[20, H - 4, DAVANZALE, TRAVERSO]], (u, z) => [xf - s * 0.15, z, u], !est);
-        if (S.montanti) for (let u = 20 + S.montanti; u < H - 8; u += S.montanti) lastra(-1.2, -0.15, DAVANZALE, TRAVERSO, C.infisso, u - 1, u + 1);
-        if (S.filo) filo(xf - s * 0.6, 16, xf - s * 0.6, H - 4, TRAVERSO + 1);
+        vetri(t, [[u0, H - 4, DAVANZALE, TRAVERSO]], (u, z) => [xf - s * 0.15, z, u], !est);
+        if (S.montanti) for (let u = u0 + S.montanti; u < H - 8; u += S.montanti) lastra(-1.2, -0.15, DAVANZALE, TRAVERSO, C.infisso, u - 1, u + 1);
+        if (S.filo) filo(xf - s * 0.6, u0, xf - s * 0.6, H - 4, TRAVERSO + 1);
       }
     }
   }
@@ -284,12 +284,16 @@ export function costruisci(K) {
     const fuori = (m) => m.x <= 0 || m.y <= 0 || m.x + m.w >= W || m.y + m.h >= H;
     const dentro = (x, y) => R.WALLS.some((m) => x > m.x && x < m.x + m.w && y > m.y && y < m.y + m.h);
     const bordo = (x, y) => x < 16 || y < 16 || x > W - 16 || y > H - 16;
-    const pilastro = (x, y) => {
-      blocco(pt, x - 3, y - 3, x + 3, y + 3, 0, PILASTRO, C.wallLo, { r: 0.04 });
-      pt.sph(0.085, x / U, (PILASTRO + 1.8) / U, y / U, C.wallHi);
+    // Il pavimento su cui sta il divisorio: quelli del soppalco stanno un piano su.
+    let z = 0;
+    const pilastro = (x, y, alto = PILASTRO) => {
+      blocco(pt, x - 3, y - 3, x + 3, y + 3, z, z + alto, C.wallLo, { r: 0.04 });
+      pt.sph(0.085, x / U, (z + alto + 1.8) / U, y / U, C.wallHi);
     };
     for (const m of R.WALLS) {
-      if (fuori(m)) continue;
+      // Il bordo del soppalco non e' un divisorio: e' il muro alto un piano (soppalco()).
+      if (fuori(m) || m.k === 'bordo') continue;
+      z = quota(m.x + m.w / 2, m.y + m.h / 2);
       const perX = m.w > m.h;
       const asse = perX ? m.y + m.h / 2 : m.x + m.w / 2;
       /** Da (lungo la corsa, di traverso) a un punto della pianta. */
@@ -308,13 +312,43 @@ export function costruisci(K) {
       const a0 = capo(perX ? m.x : m.y, -1);
       const a1 = capo(perX ? m.x + m.w : m.y + m.h, 1);
       const m2 = SPESSO / 2;
-      blocco(pt, ...punto(a0, asse - m2), ...punto(a1, asse + m2), 0, DIVISORIO, C.wall, { r: 0.03 });
-      blocco(pt, ...punto(a0 - 0.6, asse - m2 - 0.9), ...punto(a1 + 0.6, asse + m2 + 0.9), DIVISORIO, DIVISORIO + 1.8, C.wallHi, { r: 0.025 });
+      if (m.k === 'vetro') {
+        // La sala riunioni ha le pareti a vetri: lo zoccolo basso, i montanti, il
+        // traverso in cima, e il vetro (vetri(), in fondo a questa funzione).
+        blocco(pt, ...punto(a0, asse - m2), ...punto(a1, asse + m2), z, z + 6, C.wall, { r: 0.02 });
+        for (let a = a0; a <= a1 + 0.1; a += Math.max(12, (a1 - a0) / Math.max(1, Math.round((a1 - a0) / 24)))) {
+          blocco(pt, ...punto(a - 1, asse - 1), ...punto(a + 1, asse + 1), z, z + VETRO_H, C.infisso);
+        }
+        blocco(pt, ...punto(a0, asse - 1.2), ...punto(a1, asse + 1.2), z + VETRO_H - 2, z + VETRO_H, C.infisso);
+        vetrate.push([...punto(a0, asse), ...punto(a1, asse), z + 6, z + VETRO_H - 2]);
+        continue;
+      }
+      blocco(pt, ...punto(a0, asse - m2), ...punto(a1, asse + m2), z, z + DIVISORIO, C.wall, { r: 0.03 });
+      blocco(pt, ...punto(a0 - 0.6, asse - m2 - 0.9), ...punto(a1 + 0.6, asse + m2 + 0.9), z + DIVISORIO, z + DIVISORIO + 1.8, C.wallHi, { r: 0.025 });
       // Le doghe, sulla faccia che guarda la camera.
-      if (perX) for (let x = a0 + 9; x < a1 - 4; x += 18.6) blocco(pt, x - 0.3, asse + m2, x + 0.3, asse + m2 + 0.3, 2.4, DIVISORIO - 2.4, C.wallLo);
-      if (S.filo) filo(...punto(a0, asse), ...punto(a1, asse), DIVISORIO + 2);
+      if (perX) for (let x = a0 + 9; x < a1 - 4; x += 18.6) blocco(pt, x - 0.3, asse + m2, x + 0.3, asse + m2 + 0.3, z + 2.4, z + DIVISORIO - 2.4, C.wallLo);
+      if (S.filo) filo(...punto(a0, asse), ...punto(a1, asse), z + DIVISORIO + 2);
+    }
+    // I vetri della sala riunioni: una mesh sola, chiara e trasparente, che non fa ombra.
+    if (vetrate.length) {
+      const p = [];
+      const idx = [];
+      for (const [xa, ya, xb, yb, za, zb] of vetrate) {
+        const b = p.length / 3;
+        p.push(xa, za, ya, xb, za, yb, xb, zb, yb, xa, zb, ya);
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: C.vetro || '#cfeef6', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+      m.renderOrder = 2;
+      K.radice.add(m);
     }
   }
+  /** Le pareti a vetri: quanto sono alte (due metri e venti), e i pezzi raccolti da divisori(). */
+  const VETRO_H = 66;
+  const vetrate = [];
 
   /* La porta: due ante a pannelli che si aprono verso dentro, e dietro la cabina di
      un ascensore — cosi' chi entra arriva da qualche parte, e chi esce non svanisce.
@@ -323,26 +357,29 @@ export function costruisci(K) {
     const [vx, vw] = R.VANO;
     const m = vx + vw / 2;
     const alta = PORTA_H + 4;
+    // La porta sta nel bordo del soppalco, al piano di sotto: tutto quello che qui
+    // sotto era scritto contro la vetrata (y = 16) si sposta sulla faccia del bordo.
+    const D = R.SOPPALCO.y1 - 16;
     for (const [x0, y0, x1, y1, z0, z1] of [
       [vx - 6, -16, vx + vw + 6, -14, 0, alta],
       [vx - 6, -16, vx - 4, 13, 0, alta],
       [vx + vw + 4, -16, vx + vw + 6, 13, 0, alta],
       [vx - 6, -16, vx + vw + 6, 13, alta - 2, alta],
       [vx - 6, -16, vx + vw + 6, 9, -2, 0.05],
-    ]) blocco(pm, x0, y0, x1, y1, z0, z1, C.cabina);
+    ]) blocco(pm, x0, y0 + D, x1, y1 + D, z0, z1, C.cabina);
     // Gli stipiti e l'architrave: legno come gli altri, o una luce (di notte).
     if (S.portaAccesa) {
-      box(vx - 4, 13, 0, 4, 5.4, PORTA_H, C.porta, GLOW);
-      box(vx + vw, 13, 0, 4, 5.4, PORTA_H, C.porta, GLOW);
-      box(vx - 4, 13, PORTA_H, vw + 8, 5.4, 3.6, C.porta, GLOW);
+      box(vx - 4, 13 + D, 0, 4, 5.4, PORTA_H, C.porta, GLOW);
+      box(vx + vw, 13 + D, 0, 4, 5.4, PORTA_H, C.porta, GLOW);
+      box(vx - 4, 13 + D, PORTA_H, vw + 8, 5.4, 3.6, C.porta, GLOW);
       if (S.aloni) {
-        K.alone([vx - 2, 18.6, 0], [vx - 2, 18.6, PORTA_H], 5, C.porta, 0.45 * S.aloni);
-        K.alone([vx + vw + 2, 18.6, 0], [vx + vw + 2, 18.6, PORTA_H], 5, C.porta, 0.45 * S.aloni);
-        K.alone([vx, 18.6, PORTA_H + 1.8], [vx + vw, 18.6, PORTA_H + 1.8], 5, C.porta, 0.45 * S.aloni);
+        K.alone([vx - 2, 18.6 + D, 0], [vx - 2, 18.6 + D, PORTA_H], 5, C.porta, 0.45 * S.aloni);
+        K.alone([vx + vw + 2, 18.6 + D, 0], [vx + vw + 2, 18.6 + D, PORTA_H], 5, C.porta, 0.45 * S.aloni);
+        K.alone([vx, 18.6 + D, PORTA_H + 1.8], [vx + vw, 18.6 + D, PORTA_H + 1.8], 5, C.porta, 0.45 * S.aloni);
       }
     } else {
-      for (const x of [vx - 2, vx + vw + 2]) blocco(pt, x - 2, 13.2, x + 2, 18.4, 0, PORTA_H + 1, C.porta, { r: 0.025 });
-      blocco(pt, vx - 5.5, 13, vx + vw + 5.5, 18.8, PORTA_H, PORTA_H + 4.5, C.porta, { r: 0.03 });
+      for (const x of [vx - 2, vx + vw + 2]) blocco(pt, x - 2, 13.2 + D, x + 2, 18.4 + D, 0, PORTA_H + 1, C.porta, { r: 0.025 });
+      blocco(pt, vx - 5.5, 13 + D, vx + vw + 5.5, 18.8 + D, PORTA_H, PORTA_H + 4.5, C.porta, { r: 0.03 });
     }
     // Le ante: ognuna e' un pezzo col perno sul suo stipite, e si disegna verso il centro.
     const w = vw / 2 / U;
@@ -353,7 +390,7 @@ export function costruisci(K) {
         for (const [y, h] of [[0.14, 0.78], [1.06, 0.9]]) p.box(w - 0.14, h, 0.02, x, y, 0.04, C.leafHi, { r: 0.02, filo: 0.006 });
         p.sph(0.036, -s * (w - 0.07), 1.0, 0.07, C.pomello || C.cream, { filo: 0.008, n: 10 });
       });
-      g.position.set(s < 0 ? vx : vx + vw, 0, 14.6);
+      g.position.set(s < 0 ? vx : vx + vw, 0, 14.6 + D);
       K.radice.add(g);
       return { g, s };
     });
@@ -362,9 +399,95 @@ export function costruisci(K) {
       apri(u) {
         for (const a of ante) a.g.rotation.y = -a.s * u * 1.5;
       },
-      /** Dove sta in piedi chi aspetta dentro la cabina, prima di entrare. */
-      cabina: [m, 1],
+      /** Dove sta in piedi chi aspetta dentro la cabina, prima di entrare: nello spessore del bordo, che e' a pavimento zero (quota.js). */
+      cabina: [m, R.SOPPALCO.y1 - 8],
     };
+  }
+
+  /* Il soppalco: il suo pavimento un piano su, il muro che lo regge (la faccia del
+     bordo, con la porta), la ringhiera in cima, e la scala. Il pavimento lo dipinge
+     la pelle (`soppalco`), o se non lo sa fare e' a doghe dei suoi due colori. */
+  function soppalco() {
+    const { y0, y1 } = R.SOPPALCO;
+    const Sc = R.SCALA;
+    const [vx, vw] = R.VANO;
+    const x0 = 16;
+    const x1 = W - 16;
+    // --- il pavimento
+    const w = x1 - x0;
+    const d = y0 - 16;
+    const PPU = Math.min(4, 4096 / w);
+    const { g, tex } = K.tela(w * PPU, d * PPU);
+    g.setTransform(PPU, 0, 0, PPU, -x0 * PPU, -16 * PPU);
+    const banchi = R.DESKS.filter((b) => b.b < y0);
+    const tappeto = banchi.length
+      ? {
+          x0: Math.min(...banchi.map((b) => b.x)) - 18,
+          x1: Math.max(...banchi.map((b) => b.x)) + R.SW + 18,
+          y0: Math.min(...banchi.map((b) => b.b)) - R.SH - 24,
+          y1: Math.max(...banchi.map((b) => b.b)) + 26,
+        }
+      : null;
+    if (S.soppalco) S.soppalco(g, { x0, x1, y0: 16, y1: y0, tappeto });
+    else {
+      const [c0, c1, cf] = C.soppalco || [C.wallHi, C.wall, C.wallLo];
+      for (let y = 16, j = 0; y < y0; y += 12, j++) {
+        g.fillStyle = j % 2 ? c0 : c1;
+        g.fillRect(x0, y, w, 12);
+        g.fillStyle = cf;
+        g.fillRect(x0, y, w, 0.6);
+      }
+    }
+    tex.needsUpdate = true;
+    const piano = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshToonMaterial({ map: tex, gradientMap: K.toon.gradientMap }));
+    piano.rotation.x = -Math.PI / 2;
+    piano.position.set(x0 + w / 2, SOPRA, 16 + d / 2);
+    piano.receiveShadow = true;
+    K.radice.add(piano);
+
+    // --- il muro del bordo: pieno da terra al soppalco, con il vano della porta e il
+    //     buco della scala; in cima la cornice.
+    for (const [a, b] of [[x0, Sc.x0], [Sc.x1, vx - 6], [vx + vw + 6, x1]]) if (b > a) blocco(pm, a, y0, b, y1, 0, SOPRA, C.wall);
+    blocco(pm, vx - 6, y0, vx + vw + 6, y1, PORTA_H + 4, SOPRA, C.wall);
+    blocco(pm, x0, y1, x1, y1 + 0.5, 0, 4.2, C.wallLo);
+    blocco(pt, x0, y1 - 1, x1, y1 + 1.6, SOPRA - 3, SOPRA + 0.6, C.wallHi, { r: 0.02, filo: 0.008 });
+    if (S.filo) filo(x0, y1 + 1.8, x1, y1 + 1.8, SOPRA);
+
+    // --- la ringhiera sul bordo: un corrimano, due fili, e i montanti ogni due passi.
+    //     Si ferma ai due lati della scala. Nel lotto dei muri, che non fa ombra:
+    //     cinquanta tubicini nel giro delle ombre costano e non si vedono.
+    const RH = 32;
+    const ferro = C.ringhiera || C.steel;
+    const yr = y1 - 4;
+    for (const [a, b] of [[x0, Sc.x0], [Sc.x1, x1]]) {
+      blocco(pm, a, yr - 1, b, yr + 1, SOPRA + RH - 1.6, SOPRA + RH, ferro, { filo: 0.006 });
+      for (const h of [RH * 0.35, RH * 0.68]) blocco(pm, a, yr - 0.4, b, yr + 0.4, SOPRA + h, SOPRA + h + 0.6, ferro, { filo: 0 });
+      for (let x = a + 1; x <= b - 0.5; x += Math.max(16, (b - a) / Math.max(1, Math.round((b - a) / 22)))) blocco(pm, x - 0.7, yr - 0.7, x + 0.7, yr + 0.7, SOPRA, SOPRA + RH, ferro, { filo: 0.005 });
+      blocco(pm, b - 1.4, yr - 0.7, b, yr + 0.7, SOPRA, SOPRA + RH, ferro, { filo: 0.005 });
+    }
+
+    // --- la scala: gradini pieni da terra, dodici, dal fondo al bordo; e il
+    //     pianerottolo nello spessore del bordo.
+    const N = 12;
+    const passo = (Sc.yb - y1) / N;
+    blocco(pt, Sc.x0, y0, Sc.x1, y1, 0, SOPRA, C.wood);
+    for (let k = 0; k < N; k++) {
+      const ya = y1 + k * passo;
+      const h = (SOPRA * (N - k)) / N;
+      blocco(pt, Sc.x0, ya, Sc.x1, ya + passo, 0, h, C.wood, { filo: 0.006 });
+      blocco(pt, Sc.x0, ya + passo - 1.2, Sc.x1, ya + passo, h - 0.8, h + 0.3, C.woodTop || C.wood, { filo: 0 });
+    }
+    // Le due ringhiere della scala, in diagonale come lei: montanti e corrimano.
+    const salita = Math.atan2(SOPRA, Sc.yb - y1);
+    const lungo = Math.hypot(SOPRA, Sc.yb - y1) / U;
+    for (const x of [Sc.x0 + 1.2, Sc.x1 - 1.2]) {
+      pm.box(0.05, 0.05, lungo, x / U, (SOPRA / 2 + RH - 1) / U, (y1 + Sc.yb) / 2 / U, ferro, { rx: salita, r: 0.012, filo: 0.006 });
+      for (let k = 1; k < N; k += 3) {
+        const ya = y1 + (k + 0.5) * passo;
+        const h = (SOPRA * (N - k)) / N;
+        blocco(pm, x - 0.6, ya - 0.6, x + 0.6, ya + 0.6, h, h + RH - 1, ferro, { filo: 0.005 });
+      }
+    }
   }
 
   // =====================================================================
@@ -551,27 +674,43 @@ export function costruisci(K) {
     p.disc(0.21, 0.08, 0, SEDILE_M - 0.08, 0, C.chair, { b: 0.03 });
     p.box(0.07, 0.22, 0.04, 0, 0.26, -0.215, C.chairLo, { rx: -0.12, filo: 0.008, r: 0.015 });
     p.box(0.4, 0.36, 0.07, 0, 0.43, -0.235, C.chair, { r: 0.035, rx: -0.12, seg: 2 });
-    const perni = [];
+    /* La stessa sedia, con meno spicchi: quella delle scrivanie del soppalco, che
+       stanno in fondo e si vedono piccole. Nove sedie piene costavano quanto tutta
+       la gente della stanza (vedi il tetto in office3d-check). */
+    const leggera = new Tratto();
+    const pl = penna(leggera);
+    pl.lathe([[0, 0], [0.2, 0], [0.14, 0.035], [0.03, 0.07], [0.03, 0.25], [0, 0.25]], 0, 0, 0, C.chairLo, { n: 7 });
+    pl.disc(0.21, 0.08, 0, SEDILE_M - 0.08, 0, C.chair, { b: 0.03, n: 10 });
+    pl.cube(0.07, 0.22, 0.04, 0, 0.26, -0.215, C.chairLo, { rx: -0.12, filo: 0.008 });
+    pl.box(0.4, 0.36, 0.07, 0, 0.43, -0.235, C.chair, { r: 0.035, rx: -0.12 });
+    const perni = [[], []];
     return {
-      nuova(x, y, a) {
+      nuova(x, y, a, lontana) {
         const o = new THREE.Object3D();
-        o.position.set(x, 0, y);
+        o.position.set(x, quota(x, y), y);
         o.rotation.y = a;
         o.scale.setScalar(U);
-        perni.push(o);
+        perni[lontana ? 1 : 0].push(o);
         return o;
       },
       chiudi() {
-        const m = senzaFilo(new THREE.InstancedMesh(forma.geometry(), K.toon, perni.length));
-        // Le copie stanno sparse per il salone: il conto di cosa e' in quadro non vale la pena.
-        m.frustumCulled = false;
-        K.radice.add(m);
+        const mm = [forma, leggera].map((f, k) => {
+          // Quelle del soppalco non fanno ombra, come il resto del soppalco (office3d.js, `trattoAlto`).
+          const m = senzaFilo(new THREE.InstancedMesh(f.geometry(), K.toon, Math.max(1, perni[k].length)), k === 0);
+          m.count = perni[k].length;
+          // Le copie stanno sparse per il salone: il conto di cosa e' in quadro non vale la pena.
+          m.frustumCulled = false;
+          K.radice.add(m);
+          return m;
+        });
         B.sedie = () => {
-          perni.forEach((o, k) => {
-            o.updateMatrix();
-            m.setMatrixAt(k, o.matrix);
+          mm.forEach((m, k) => {
+            perni[k].forEach((o, j) => {
+              o.updateMatrix();
+              m.setMatrixAt(j, o.matrix);
+            });
+            m.instanceMatrix.needsUpdate = true;
           });
-          m.instanceMatrix.needsUpdate = true;
         };
         B.sedie();
       },
@@ -586,26 +725,35 @@ export function costruisci(K) {
     // La meta' destra della stanza e' lo specchio della sinistra.
     const mir = d.x + 24 > W / 2;
     const q = K.qui(d.x + (mir ? 48 - CENTRO[0] : CENTRO[0]), d.b + CENTRO[1], mir ? -ALFA : ALFA, 0, mir);
+    // Le scrivanie del soppalco stanno in fondo: niente pomelli, tasti e mouse, che
+    // da li' non si vedono, e lo schermo a spigoli piu' semplici. E' il tetto dei
+    // triangoli (office3d-check) a chiederlo: sono nove.
+    const lontana = i >= R.DI_SOTTO;
+    /** Le scatole di una scrivania lontana: a spigoli vivi, che da li' non si distinguono e costano un decimo. */
+    const scatola = lontana ? (w, h, d, x, y, z, c, o = {}) => q.cube(w, h, d, x, y, z, c, { filo: o.filo == null ? 0.008 : o.filo }) : q.box;
 
     // --- il piano, i due fianchi, il pannello davanti alle gambe, e la cassettiera
     //     sotto il capo libero
-    q.slab(LARGO, FONDO, 0.05, 0, PIANO_M - 0.05, 0, C.woodTop, { r: 0.08 });
-    for (const s of [-1, 1]) q.box(0.06, PIANO_M - 0.05, FONDO - 0.12, s * (LARGO / 2 - 0.1), 0, 0, C.wood, { r: 0.025 });
-    q.box(LARGO - 0.26, 0.24, 0.03, 0, 0.22, 0.08 - FONDO / 2, C.woodLo, { r: 0.012, filo: 0 });
-    q.box(0.28, 0.38, 0.44, -0.33, 0.1, -0.03, C.wood, { r: 0.03 });
-    for (const y of [0.31, 0.15]) {
+    if (lontana) scatola(LARGO, 0.05, FONDO, 0, PIANO_M - 0.05, 0, C.woodTop);
+    else q.slab(LARGO, FONDO, 0.05, 0, PIANO_M - 0.05, 0, C.woodTop, { r: 0.08 });
+    for (const s of [-1, 1]) scatola(0.06, PIANO_M - 0.05, FONDO - 0.12, s * (LARGO / 2 - 0.1), 0, 0, C.wood, { r: 0.025 });
+    scatola(LARGO - 0.26, 0.24, 0.03, 0, 0.22, 0.08 - FONDO / 2, C.woodLo, { r: 0.012, filo: 0 });
+    scatola(0.28, 0.38, 0.44, -0.33, 0.1, -0.03, C.wood, { r: 0.03 });
+    if (!lontana) for (const y of [0.31, 0.15]) {
       q.box(0.22, 0.14, 0.02, -0.33, y, 0.2, C.woodTop, { r: 0.01, filo: 0.006 });
       q.sph(0.018, -0.33, y + 0.07, 0.218, C.cream, { filo: 0, n: 8 });
     }
     // --- il monitor, appena reclinato; la tastiera e il mouse davanti a chi siede
-    q.disc(0.13, 0.022, ASSE, PIANO_M, SCHERMO, C.bezel);
-    q.cyl(0.024, 0.03, 0.16, ASSE, PIANO_M + 0.02, SCHERMO - 0.01, C.bezel, { filo: 0.008, n: 10 });
+    q.disc(0.13, 0.022, ASSE, PIANO_M, SCHERMO, C.bezel, lontana ? { n: 8 } : undefined);
+    q.cyl(0.024, 0.03, 0.16, ASSE, PIANO_M + 0.02, SCHERMO - 0.01, C.bezel, { filo: 0.008, n: lontana ? 6 : 10 });
     const s = q.at(ASSE, PIANO_M + 0.35, SCHERMO, 0, -0.1);
-    s.box(0.62, 0.42, 0.06, 0, -0.21, 0, C.bezel, { r: 0.03, seg: 2 });
+    s.box(0.62, 0.42, 0.06, 0, -0.21, 0, C.bezel, { r: 0.03, seg: lontana ? 1 : 2 });
     const vetro = schermi.aggiungi(s.m.clone().multiply(mtx(0, 0, 0.033)), mir);
-    q.box(0.34, 0.02, 0.12, ASSE, PIANO_M, TASTI, C.tasti || C.cream, { r: 0.008, filo: 0.007 });
-    for (let k = -1; k <= 1; k++) q.cube(0.3, 0.004, 0.024, ASSE, PIANO_M + 0.019, TASTI + k * 0.034, C.stone, { filo: 0 });
-    q.sph(1, ASSE + 0.25, PIANO_M + 0.014, TASTI, C.cream, { s: [0.03, 0.02, 0.045], filo: 0.007, n: 10 });
+    scatola(0.34, 0.02, 0.12, ASSE, PIANO_M, TASTI, C.tasti || C.cream, { r: 0.008, filo: 0.007 });
+    if (!lontana) {
+      for (let k = -1; k <= 1; k++) q.cube(0.3, 0.004, 0.024, ASSE, PIANO_M + 0.019, TASTI + k * 0.034, C.stone, { filo: 0 });
+      q.sph(1, ASSE + 0.25, PIANO_M + 0.014, TASTI, C.cream, { s: [0.03, 0.02, 0.045], filo: 0.007, n: 10 });
+    }
 
     // Dove cade tutto questo nella pianta: lo si chiede alla penna che l'ha
     // disegnato, cosi' specchio e giro sono gia' dentro e non si rifanno a mano.
@@ -629,7 +777,7 @@ export function costruisci(K) {
     if (B.fuma) B.fuma(posaTazza[0], posaTazza[1], tz + 0.09 * TAZZA * U, () => tazzaBar.visible);
 
     // --- la sedia: gira con chi ci sta seduto (lo specchio le dice di quanto).
-    const sedia = sedie.nuova(sx, sy, guarda);
+    const sedia = sedie.nuova(sx, sy, guarda, lontana);
 
     /* La luce che fa lo schermo, nelle pelli che la vogliono: una chiazza sommata,
        stesa sul piano davanti a lui (`schermi.luce`), e un alone rivolto a chi guarda
@@ -665,7 +813,8 @@ export function costruisci(K) {
        * `tazza` e `foglio` dove chi siede posa l'una e l'altro, e `manico` da che
        * parte gira il manico della tazza posata (l'angolo attorno alla verticale).
        */
-      top: { x: tx, y: ty, z: tz, a: guarda, w: LARGO * U, d: FONDO * U, libero: sulPiano(LIBERO), tasti: sulPiano([ASSE, TASTI]), tazza: posaTazza, foglio: sulPiano(POSA_FOGLIO), manico },
+      // `z` dal pavimento su cui sta la scrivania: le mani e i gesti lo leggono da li'.
+      top: { x: tx, y: ty, z: tz - quota(tx, ty), a: guarda, w: LARGO * U, d: FONDO * U, libero: sulPiano(LIBERO), tasti: sulPiano([ASSE, TASTI]), tazza: posaTazza, foglio: sulPiano(POSA_FOGLIO), manico },
       /** La tazza del bar posata qui: la accende lo specchio. */
       tazza: tazzaBar,
       /** La targhetta sta sopra lo schermo solo se dietro non c'e' un'altra fila a cui finirebbe addosso. */
@@ -713,6 +862,7 @@ export function costruisci(K) {
   muri();
   divisori();
   porta();
+  soppalco();
   /* I mobili li fa mobili.js, e dice quali: il gemello piatto di quelli si nasconde.
      Un mobile che non sa fare resta il suo ritaglio, in piedi al suo posto — meglio un
      ritaglio fra i volumi che un buco nella stanza. La ghiaia dell'atrio l'ha gia'

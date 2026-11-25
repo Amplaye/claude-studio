@@ -136,6 +136,14 @@
       { r: ['A:Punto successivo?', 'B:Il caffè'] },
     ],
 
+    // ---- nella sala svago, sul soppalco ----
+    svago: [
+      { r: ['A:Una partita veloce?', 'B:Chi perde offre il caffè'] },
+      { r: ['A:Undici a nove. Rivincita?', 'B:Dopo. Prima «{b.lavoro}»'] },
+      { r: ['A:Non dirlo al capo', 'B:Dire cosa?'] },
+      { r: ['A:Chi ha preso il mio yogurt?', 'B:Non io. Credo'] },
+    ],
+
     // ---- A e' andato alla scrivania di B ----
     visita: [
       { r: ['A:Come va con «{b.lavoro}»?', 'B:Ci sono quasi', 'A:Ti lascio lavorare'] },
@@ -282,6 +290,162 @@
     ],
   };
 
+  /* Le stesse scene in inglese, per chi ha l'interfaccia in un'altra lingua: prima le
+     nuvolette restavano in italiano anche con tutto il resto in inglese. Non sono
+     tutte: sono quelle che si sentono di piu', e solo coi buchi che non portano
+     parole italiane (nomi, numeri, file, il lavoro com'e' scritto nel piano — non il
+     verbo dello strumento, il tipo dell'aiutante, l'ora detta a voce). Un tipo che
+     qui non c'e' non si recita: meglio una scena in meno che una in italiano. */
+  const SCENE_EN = {
+    capoAiutante: [
+      { r: ['A:“{a.lavoro}”: getting there', 'B:Good. I want it closed'] },
+      { r: ['B:How’s “{a.lavoro}” going?', 'A:Better than expected', 'B:I like hearing that'] },
+      { se: (a, b) => b.mancano > 0, r: ['A:How many steps left, boss?', 'B:{b.mancano} of {b.totale}. Hang in there'] },
+      { r: ['A:Working on {a.file}', 'B:Careful not to break anything'] },
+      { r: ['B:Need anything?', 'A:A coffee and another hour', 'B:Coffee’s on me'] },
+      { r: ['A:If I finish early can I take a break?', 'B:If you finish early'] },
+      { r: ['B:Remember to test it', 'A:I’ll test it twice', 'B:Three times'] },
+      { r: ['A:“{a.lavoro}”: almost done', 'B:That “almost” worries me'] },
+      { r: ['B:All good over there?', 'A:All under control', 'B:Hm.'] },
+      { se: (a, b) => b.aiutanti > 1, r: ['A:There are {b.aiutanti} of us working for you', 'B:And I pay you all in coffee'] },
+      { r: ['A:Boss, got two minutes?', 'B:One. Then “{a.lavoro}”'] },
+      { r: ['B:Who told you to do it like that?', 'A:The plan', 'B:Ah. Fine then'] },
+      { se: (a) => a.numero > 0, r: ['B:Step {a.numero}, right?', 'A:Right. {a.numero} of {a.totale}'] },
+    ],
+    colleghi: [
+      { r: ['A:You work for “{a.capo}” too?', 'B:Yes, I’m on “{b.lavoro}”'] },
+      { r: ['A:Whoever finishes first buys coffee', 'B:Then you’re buying'] },
+      { r: ['A:The boss said by today', 'B:Today when?', 'A:Today.'] },
+      { r: ['A:Can you pass me the file?', 'B:Read-only'] },
+      { se: (a, b, s) => s.gente >= 5, r: ['A:There are {s.gente} of us in here', 'B:And one coffee machine'] },
+      { se: (a, b, s) => s.fare > 0, r: ['A:Seen all the yellow notes on the board?', 'B:{s.fare}. One is mine'] },
+      { r: ['A:How’s the boss today?', 'B:Focused', 'A:So, nervous'] },
+      { r: ['A:Swap tasks?', 'B:Not a chance'] },
+      { r: ['A:You started after me', 'B:And I’ll finish first. Watch'] },
+    ],
+    vicini: [
+      { r: ['A:What are you on?', 'B:“{b.lavoro}”', 'A:Good luck'] },
+      { se: (a, b) => b.totale > 0, r: ['A:How far along are you?', 'B:{b.fatte} of {b.totale}', 'A:I’m doing worse'] },
+      { se: (a, b) => b.aiutanti > 0, r: ['A:How many helpers have you got?', 'B:{b.aiutanti}. And they all want coffee'] },
+      { se: (a, b) => b.ctx >= 60, r: ['A:How’s your context?', 'B:{b.ctx}%', 'A:Compact, compact'] },
+      { se: (a, b) => b.occupato, r: ['A:Your screen is blinking', 'B:It’s thinking. I’m not'] },
+      { se: (a, b) => b.finito, r: ['A:Done?', 'B:The turn, yes. The work, never'] },
+      { r: ['A:Still on {b.file}?', 'B:Yes. It’s longer than I thought'] },
+      { r: ['A:What a day, huh?', 'B:And it’s not over yet'] },
+      { r: ['A:Still on {s.branch}?', 'B:Always and only {s.branch}'] },
+      { r: ['A:Pushed yet?', 'B:Waiting for the tests'] },
+      { r: ['A:Break soon?', 'B:As soon as I close “{b.lavoro}”'] },
+      { r: ['A:Quiet over there', 'B:Concentration'] },
+      { r: ['A:Can you hear me?', 'B:I’ve got headphones on', 'A:So, yes'] },
+      { se: (a, b) => a.lavoro && b.lavoro, r: ['A:I’m on “{a.lavoro}”. You?', 'B:“{b.lavoro}”', 'A:See you at the bar'] },
+    ],
+    bar: [
+      { se: (a, b) => b.mancano > 0, r: ['A:Coffee?', 'B:Double. I’ve got {b.mancano} steps ahead'] },
+      { r: ['A:Coffee?', 'B:Double, today'] },
+      { r: ['A:How’s {s.progetto} going?', 'B:Moving. Slowly, but moving'] },
+      { r: ['A:How many clean mugs left?', 'B:Fewer than we need'] },
+      { se: (a, b, s) => s.quanti >= 3, r: ['A:{s.quanti} conversations open', 'B:We need another machine'] },
+      { se: (a, b) => b.fatte > 0, r: ['A:Well-earned break?', 'B:{b.fatte} steps closed. I’d say so'] },
+      { r: ['A:Listen to that noise', 'B:The sound of productivity'] },
+      { r: ['A:Sugar?', 'B:Bitter. Like my last test'] },
+      { r: ['A:Who leaves mugs in the sink?', 'B:Don’t look at me'] },
+      { se: (a, b, s) => !!s.branch, r: ['A:All quiet on {s.branch}?', 'B:For now. Touch wood'] },
+    ],
+    riunione: [
+      { r: ['A:Quick sync?', 'B:Five minutes. Then “{b.lavoro}”'] },
+      { se: (a, b, s) => s.fare > 0 && s.fatte > 0, r: ['A:{s.fare} yellow notes on the board', 'B:And {s.fatte} green ones. Come on'] },
+      { r: ['A:This meeting could’ve been a message', 'B:They all could'] },
+      { r: ['A:You taking notes?', 'B:The board takes notes'] },
+      { r: ['A:Who takes “{b.lavoro}”?', 'B:I’ve already got it'] },
+      { r: ['A:Next point?', 'B:Coffee'] },
+    ],
+    svago: [
+      { r: ['A:Quick game?', 'B:Loser buys coffee'] },
+      { r: ['A:Eleven–nine. Rematch?', 'B:Later. “{b.lavoro}” first'] },
+      { r: ['A:Don’t tell the boss', 'B:Tell the boss what?'] },
+      { r: ['A:Who took my yogurt?', 'B:Not me. Probably'] },
+    ],
+    visita: [
+      { r: ['A:How’s “{b.lavoro}” going?', 'B:Nearly there', 'A:I’ll let you work'] },
+      { r: ['A:Just passing by', 'B:Pass by the bar too, while you’re at it'] },
+      { se: (a, b) => b.aiutanti > 0, r: ['A:Need a hand?', 'B:I’ve got {b.aiutanti} helpers already, thanks'] },
+      { se: (a, b) => !(b.aiutanti > 0), r: ['A:Need a hand?', 'B:I’ll manage, thanks'] },
+      { se: (a, b) => b.mancano > 0, r: ['A:How much is left?', 'B:{b.mancano} steps', 'A:Go on!'] },
+      { r: ['A:Seen the board?', 'B:I’d rather not'] },
+      { r: ['A:Nice desk', 'B:It’s the same as yours', 'A:Exactly'] },
+      { se: (a, b) => b.fatte > 0, r: ['A:Any news?', 'B:{b.fatte} steps done', 'A:Not bad'] },
+      { r: ['A:Want anything from the bar?', 'B:A coffee and some patience'] },
+    ],
+    'arrivo-passo': [
+      { se: (a) => a.numero > 0 && a.totale > 0, r: ['A:Here: “{a.lavoro}”', 'B:Go, it’s {a.numero} of {a.totale}'] },
+      { r: ['A:I’ll take “{a.lavoro}”', 'B:Perfect, counting on you'] },
+      { r: ['A:Note taken. Off we go', 'B:Great'] },
+    ],
+    'arrivo-aiutante': [
+      { r: ['A:Got the note: “{a.lavoro}”', 'B:Thanks, I need it soon'] },
+      { r: ['B:There you are', 'A:Where do I sit?', 'B:Wherever there’s room'] },
+      { r: ['A:They told me “{a.lavoro}”', 'B:Exactly. Go'] },
+    ],
+    'finito-passo': [
+      { se: (a, b) => b.mancano > 0, r: ['A:“{a.lavoro}”: done!', 'B:Great. {b.mancano} to go'] },
+      { se: (a, b) => b.mancano === 0, r: ['A:Last step closed!', 'B:Party!'] },
+      { r: ['A:Done. Pinning it in green', 'B:Thanks!'] },
+    ],
+    'fallito-passo': [
+      { r: ['A:“{a.lavoro}” didn’t work', 'B:Never mind, we’ll retry'] },
+      { r: ['A:Pinning it in red, boss', 'B:We’ll talk later'] },
+    ],
+    'finito-aiutante': [
+      { r: ['A:Here are the results', 'B:I’ll look right away'] },
+      { r: ['A:“{a.lavoro}”: finished', 'B:Perfect. You can go'] },
+      { r: ['A:Done! Bringing back the note'] },
+    ],
+    'fallito-aiutante': [
+      { r: ['A:Couldn’t do it, boss', 'B:It happens. Thanks anyway'] },
+      { r: ['A:“{a.lavoro}” got stuck', 'B:I’ll take it from here'] },
+    ],
+    lettera: [
+      { r: ['A:“{x.testo}”', 'B:Got it'] },
+      { r: ['A:“{x.testo}”', 'B:Looking now'] },
+      { r: ['A:I wrote you: “{x.testo}”', 'B:Read'] },
+    ],
+    archivio: [
+      { r: ['A:Dug up “{x.nota}”', 'B:Useful?', 'A:Very'] },
+      { r: ['A:Found it! “{x.nota}”', 'B:Knew it was there'] },
+      { r: ['A:Re-read “{x.nota}”. Now it fits'] },
+    ],
+    'turno-finito': [
+      { se: (a, b) => b.fatte > 0, r: ['A:Done?', 'B:Done! {b.fatte} steps closed'] },
+      { r: ['A:Nice work, “{b.nome}”', 'B:Thanks, needed that'] },
+      { r: ['A:Finished? Coffee?', 'B:Coming'] },
+    ],
+    'turno-iniziato': [{ r: ['A:Got it, on it'] }, { r: ['A:New message, here we go'] }, { r: ['A:Let’s see what you need'] }],
+    focus: [{ r: ['A:Here I am'] }, { r: ['A:Tell me everything'] }, { r: ['A:Hi! What are we doing?'] }, { se: (a) => a.totale > 0, r: ['A:We’re at {a.fatte} of {a.totale}'] }],
+    domanda: [
+      { r: ['A:I need your go-ahead', 'B:Hey, they’re waiting for you!'] },
+      { r: ['A:Waiting for an answer…', 'B:Someone answer them!'] },
+      { r: ['A:Can I go ahead?'] },
+    ],
+    contesto: [{ r: ['A:“{b.nome}”, you’re at {b.ctx}%!', 'B:I know. Compacting soon'] }],
+    'contesto-solo': [{ r: ['A:Context almost full: {a.ctx}%'] }],
+    benvenuto: [
+      { r: ['A:There you are!', 'B:Hi everyone'] },
+      { r: ['A:Hi “{b.nome}”', 'B:Hi! Where’s the coffee?'] },
+      { r: ['A:There’s a free desk', 'B:Saw it, thanks'] },
+    ],
+    saluto: [{ r: ['A:Bye “{x.nome}”, see you'] }, { r: ['A:See you, “{x.nome}”'] }],
+    consumi: [{ r: ['A:Session at {s.sessione}%!', 'B:Easy on the tokens, folks'] }],
+    adulazione: [
+      { r: ['B:I know'] },
+      { r: ['B:Thanks. Back to work'] },
+      { r: ['B:Flatterer'] },
+      { r: ['B:A raise? We’ll see'] },
+      { r: ['B:Appreciated'] },
+      { r: ['B:Don’t overdo it'] },
+    ],
+    pettegolezzo: [{ r: ['B:Shh, they’ll hear you'] }, { r: ['B:I was thinking the same'] }, { r: ['B:Don’t tell me'] }, { r: ['B:Keep your voice down'] }],
+  };
+
   /* ---- riempire i buchi ---- */
 
   const BUCO = /\{([abxs])\.(\w+)\}/g;
@@ -330,7 +494,9 @@
    * gia' riempite: `[{ chi: 'a' | 'b', testo }]`.
    */
   function scena(tipo, a, b, s, x) {
-    const elenco = SCENE[tipo];
+    // In italiano le scene di sempre; in ogni altra lingua quelle inglesi (vedi SCENE_EN).
+    const lingua = root.I18N && root.I18N.lang;
+    const elenco = (lingua && lingua !== 'it' ? SCENE_EN : SCENE)[tipo];
     if (!elenco || !a) return null;
     const fonti = { a, b, s: s || {}, x: x || {} };
     const buone = [];
@@ -368,5 +534,5 @@
     return scelta.righe;
   }
 
-  root.DIALOGHI = { scena, SCENE, riempi };
+  root.DIALOGHI = { scena, SCENE, SCENE_EN, riempi };
 })(typeof window !== 'undefined' ? window : globalThis);

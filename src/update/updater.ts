@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import * as vscode from 'vscode';
 import { claudeCli, resetCliCache } from '../engine/cli';
+import { anyLiveSession } from '../context/sessions';
 
 /** The SDK this build brought along with it. */
 declare const __CS_SDK_VERSION: string;
@@ -257,6 +258,13 @@ async function updateCli(auto: boolean): Promise<string | undefined> {
     return `Claude Code ${latest} is out (you have ${cli.version || '?'}): update it the way you installed it.`;
   }
 
+  // Windows doesn't let anyone overwrite the files of a running program: with a
+  // session open, `npm i -g` fails with EBUSY halfway and can leave the CLI broken.
+  if (process.platform === 'win32' && cli.kind === 'npm' && anyLiveSession()) {
+    log(`CLI ${latest} is out, but Claude sessions are running: the update waits for the next check.`);
+    return;
+  }
+
   let r = await run(how.cmd, how.args, { timeout: 10 * 60_000, shell: how.shell });
   if (!r.ok) {
     // A failure of npm's own making: sweep away what it left behind and try once
@@ -285,7 +293,8 @@ async function updateCli(auto: boolean): Promise<string | undefined> {
 
 /**
  * `npm run package` with `version` in package.json for as long as the build runs, and
- * the file exactly as it was afterwards, byte for byte. Should VS Code close in the
+ * the file exactly as it was afterwards, byte for byte — unless somebody edited it
+ * during the build: then their version stays. Should VS Code close in the
  * middle, `finally` never runs: so what to put back is written down first, and the
  * next check puts it back before it looks at the source (`putBack`).
  */
@@ -302,8 +311,9 @@ async function packageAs(ctx: vscode.ExtensionContext, root: string, version: st
   try {
     return await build();
   } finally {
-    fs.writeFileSync(file, original, 'utf8');
-    await ctx.globalState.update(RESTORE_KEY, undefined);
+    // Only if it is still what we wrote: in a fifteen-minute build you may have
+    // edited it, and then yours stays (the same rule `putBack` follows).
+    putBack(ctx, false);
   }
 }
 
@@ -312,13 +322,15 @@ async function packageAs(ctx: vscode.ExtensionContext, root: string, version: st
  * back — but only while the file is still exactly what we wrote: if somebody has
  * touched it since, it is their work now, and it stays where it is.
  */
-function putBack(ctx: vscode.ExtensionContext) {
+function putBack(ctx: vscode.ExtensionContext, cutShort = true) {
   const left = ctx.globalState.get<{ file: string; original: string; temp: string }>(RESTORE_KEY);
   if (!left) return;
   try {
     if (fs.readFileSync(left.file, 'utf8') === left.temp) {
       fs.writeFileSync(left.file, left.original, 'utf8');
-      log('package.json put back as it was: the last build had been cut short.');
+      if (cutShort) log('package.json put back as it was: the last build had been cut short.');
+    } else if (!cutShort) {
+      log('package.json changed during the build: left as you made it.');
     }
   } catch {
     // gone or unreadable: nothing of ours left to put back

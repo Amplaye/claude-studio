@@ -16,6 +16,8 @@ const C = {
   // la stanza
   slab: '#3a2418', vuoto: '#17100f',
   wall: '#cf8c4a', wallHi: '#e8a866', wallLo: '#a4652f', infisso: '#7d4a21',
+  // Il soppalco: assi piu' chiare del salone, che e' un altro piano.
+  soppalco: ['#c99463', '#bd8857', '#93603a'],
   // i mobili
   wood: '#e86837', woodTop: '#f07a44', woodHi: '#ff9148', woodLo: '#b64335', woodDk: '#7a2f25',
   chair: '#55424e', chairLo: '#3d2d38',

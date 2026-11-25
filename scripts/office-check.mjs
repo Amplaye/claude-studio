@@ -57,7 +57,10 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const url = pathToFileURL(path.join(root, 'dist', 'preview.html')).href;
 
 /** Le scrivanie della pianta: room.js ne mette una per posto, sempre le stesse. */
-const DESKS = 8;
+/** Le scrivanie: otto di sotto e nove sul soppalco (vedi DESKS0 in room.js). */
+const DESKS = 17;
+/** Quelle di sotto, che si riempiono prima. */
+const DI_SOTTO = 8;
 
 const card = (over = {}) => ({
   id: 'aaaa',
@@ -122,17 +125,35 @@ const fermi = async () => {
   // parte dopo, e chi controlla subito trova la stanza di un attimo fa — cioe'
   // nessuno ancora sulla soglia, e se ne va convinto che sia tutto a posto.
   await page.waitForTimeout(300);
-  for (let i = 0; i < 60; i++) {
+  // Quaranta secondi e non piu' ventiquattro: la stanza ha due piani ed e' piu'
+  // grande, la porta e' una sola, e con ventitre conversazioni l'ultima entra tardi.
+  for (let i = 0; i < 100; i++) {
     const q = await page.evaluate(
       () => document.querySelectorAll('.of-guy.soglia, .of-guy.in-arrivo, .of-guy.via').length
     );
     if (!q) return;
     await page.waitForTimeout(400);
   }
-  fails.push("c'e' ancora qualcuno sulla porta dopo ventiquattro secondi");
+  fails.push("c'e' ancora qualcuno sulla porta dopo quaranta secondi");
 };
 /** Chi c'e' davvero: chi sta uscendo e' ancora disegnato, ma non e' piu' di casa. */
 const QUI = '.of-guy:not(.via)';
+/**
+ * Clicca una persona nella stanza: la fila in cima non c'e' piu', e la scheda di chi
+ * lavora si apre da li'. `nome` e' il nome della conversazione, o il lavoro di un
+ * aiutante. Il clic e' quello del suo bottone, chiamato da dentro la pagina: vale
+ * anche per chi sta ancora camminando (Playwright aspetterebbe che si fermi).
+ */
+const clicca = (nome) =>
+  page.evaluate((s) => {
+    const n = [...document.querySelectorAll('.of-guy:not(.via)')].find((x) =>
+      x.classList.contains('of-staff') ? (x.title || '').endsWith('· ' + s) : (x.getAttribute('aria-label') || '').startsWith(s + ' ')
+    );
+    // Il fuoco come lo prende un clic vero: e' da li' che Esc chiude la scheda.
+    if (n) n.focus();
+    if (n) n.click();
+    return !!n;
+  }, nome);
 
 // La scheda si annuncia come scheda: e' quello che tira fuori il bottone
 // dell'ufficio, che nella barra laterale non c'e'.
@@ -330,30 +351,37 @@ t(plan.mons === DESKS, 'i monitor sono ' + plan.mons + ', le scrivanie ' + DESKS
 t(plan.props > 20, 'la stanza e\' spoglia: solo ' + plan.props + ' mobili');
 t(/url\(/.test(plan.sheet), 'i mobili non hanno il foglio di sprite: ' + plan.sheet);
 
-// ---- la fontanella dell'atrio ----
+// ---- i due piani, e la scala ----
 //
-// E' l'unica cosa della stanza che si muove da sola anche quando non c'e'
-// nessuno, e si muove perche' room.js le mette addosso tre posizioni del foglio
-// che il CSS fa girare. Se un giorno cambiano i nomi dei ritagli, le tre
-// variabili restano vuote: l'animazione continua a girare e l'acqua sta ferma —
-// che a occhio e' identico a una fontanella spenta, cioe' non si nota.
-const acqua = await page.evaluate(() => {
-  const n = document.querySelector('.of-anima');
-  if (!n) return null;
-  const s = getComputedStyle(n);
+// Il soppalco sta in fondo, e ci si sale solo dalla scala: dal piano di sotto al
+// soppalco la strada deve passare sui gradini (fra il fianco dell'angolo coi faldoni
+// e la ringhiera), non attraverso il bordo. Si guarda la strada da una scrivania di
+// sotto a una di sopra: ogni tratto che scavalca il bordo lo fa dentro la scala.
+const piani = await page.evaluate(() => {
+  const S = ROOM.SCALA;
+  const { y0, y1 } = ROOM.SOPPALCO;
+  const a = ROOM.posto(0);
+  const b = ROOM.posto(ROOM.DI_SOTTO);
+  let qui = [a.x + 8, a.y + 24];
+  const via = ROOM.cammino(qui[0], qui[1], b.x + 8, b.y + 24);
+  let fuori = 0;
+  for (const t of via) {
+    for (let k = 0; k <= 20; k++) {
+      const x = qui[0] + ((t[0] - qui[0]) * k) / 20;
+      const y = qui[1] + ((t[1] - qui[1]) * k) / 20;
+      if (y >= y0 && y <= y1 && (x < S.x0 || x > S.x1)) fuori++;
+    }
+    qui = t;
+  }
   return {
-    frames: ['--f1', '--f2', '--f3'].map((k) => s.getPropertyValue(k).trim()),
-    ghiaia: !!document.querySelector('.of-ghiaia'),
+    scala: !!document.querySelector('.of-scala'),
+    arriva: Math.hypot(qui[0] - b.x - 8, qui[1] - b.y - 24) < 1,
+    fuori,
   };
 });
-t(!!acqua, "la fontanella dell'atrio non c'e'");
-if (acqua) {
-  t(
-    acqua.frames.every((f) => /px/.test(f)) && new Set(acqua.frames).size === 3,
-    "l'acqua della fontanella non ha tre fotogrammi diversi: " + acqua.frames.join(' | ')
-  );
-  t(acqua.ghiaia, "la ghiaia attorno alla fontanella non c'e'");
-}
+t(piani.scala, "la scala del soppalco non c'e'");
+t(piani.arriva, 'dal piano di sotto non si arriva alle scrivanie del soppalco');
+t(!piani.fuori, 'la strada per il soppalco scavalca il bordo fuori dalla scala');
 t(!plan.people, "c'e' gente in ufficio senza nemmeno una conversazione aperta");
 t(plan.emptyShown, "l'ufficio vuoto non dice che e' vuoto");
 
@@ -366,12 +394,11 @@ t(plan.emptyShown, "l'ufficio vuoto non dice che e' vuoto");
 // potuto invece che sulla meta' — o arrivarci attraversando un tavolo.
 //
 // E si guarda due volte: alla misura che ha adesso e a quella del disegno.
-// La stanza cresce riempiendo il corridoio in mezzo, quindi in una scheda larga
-// il corridoio e' largo e ci si passa comunque: e' alla misura minima —
-// sessantaquattro pixel fra i due muri — che un mobile messo li' in mezzo puo'
-// sigillare la stanza. La fontanella sta esattamente li', e senza questo
-// secondo giro un mobile troppo largo passerebbe il controllo e romperebbe
-// l'ufficio solo a chi tiene la scheda stretta.
+// La stanza cresce allargando le corsie fra le scrivanie e i passaggi, quindi in
+// una scheda larga ci si passa comunque: e' alla misura minima che un mobile messo
+// in una corsia (o sulla scala, larga due persone) puo' sigillare un pezzo di
+// stanza, e senza questo secondo giro romperebbe l'ufficio solo a chi tiene la
+// scheda stretta.
 const strade = (minima) =>
   page.evaluate((min) => {
     const prima = [ROOM.W, ROOM.H];
@@ -556,10 +583,23 @@ t(stamps === 4, 'le persone vengono rifatte a ogni giro invece che ridipinte: ' 
 t(stessiPosti(before, after), 'qualcuno ha cambiato scrivania senza motivo');
 t(!working, 'un monitor resta acceso dopo che ha smesso di lavorare');
 
-// ---- cliccare una persona porta alla sua conversazione ----
+// ---- cliccare una persona apre la sua scheda, e da li' si va alla conversazione ----
+// La fila delle pedine in cima non c'e' piu': la scheda si apre dalla stanza. Il clic
+// non porta via dall'ufficio — prima si legge cosa sta facendo, poi, se si vuole, il
+// bottone della scheda porta alla chat.
 await page.locator('.of-guy').first().click();
+await page.waitForTimeout(200);
+const apertaA = await page.evaluate(() => ({
+  aperta: !document.querySelector('.of-scheda').hidden,
+  nome: document.querySelector('.of-scheda-nome').textContent,
+  bottone: !document.querySelector('.of-scheda-apri').hidden,
+}));
+t(apertaA.aperta && apertaA.bottone, 'cliccare una persona nella stanza non apre la sua scheda: ' + JSON.stringify(apertaA));
+await page.locator('.of-scheda-apri').click();
 const go = await lastSent();
-t(go?.cmd === 'focus' && go.id === 'a', "cliccare una persona non porta di la': " + JSON.stringify(go));
+t(go?.cmd === 'focus' && go.id === 'a', "il bottone della scheda non porta di la': " + JSON.stringify(go));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
 
 // ---- chi se ne va libera la scrivania ----
 //
@@ -764,7 +804,7 @@ await page.evaluate(() => {
 // posto — e adesso il posto e' una scrivania in fondo al salone, che dalla
 // bacheca della sala riunioni e' mezza stanza in diagonale. Sono quattro: i tre
 // aiutanti e chi porta il passo in corso di capo-a.
-await page.waitForTimeout(16000);
+await page.waitForTimeout(26000);  // la stanza a due piani e' piu' grande: la strada e' piu' lunga
 t((await staff()) === 4, 'gli impiegati arrivati sono ' + (await staff()) + ' invece di 4 (tre aiutanti e il passo in corso)');
 t(
   (await page.locator('.of-staff.of-passo:not(.via)').count()) === 1,
@@ -967,7 +1007,7 @@ await tasks({
 // Ventidue secondi e non undici: chi se ne va riappende il foglio alla bacheca,
 // e la bacheca sta nella stanza in cima, dall'altra parte dell'unica porta. Da
 // una scrivania in fondo a sinistra sono trecentosettanta pixel di strada.
-await page.waitForTimeout(22000);
+await page.waitForTimeout(32000);  // la stanza a due piani e' piu' grande: la strada e' piu' lunga
 t((await staff()) === 1, 'chi ha finito non se n’e’ andato: restano ' + (await staff()) + ' invece di 1');
 // E la scrivania di chi se n'e' andato si spegne. Qui e' arrivato solo il quadro
 // delle task, che viaggia per conto suo: se lo schermo si spegnesse soltanto nel
@@ -1016,7 +1056,7 @@ await tasks({
 });
 // Piu' dei sedici di prima: adesso sono otto ad attraversare la stanza, e gli
 // ultimi partono dalla bacheca solo dopo aver staccato il loro foglietto.
-await page.waitForTimeout(24000);
+await page.waitForTimeout(34000);  // la stanza a due piani e' piu' grande: la strada e' piu' lunga
 t((await staff()) === 8, 'gli impiegati arrivati sono ' + (await staff()) + ' invece di 8');
 
 const dove = await page.evaluate(() => {
@@ -1052,7 +1092,11 @@ t(
 // DESKS: quelli che avanzano finiscono sugli sgabelli. Il numero si ricava,
 // non si scrive: aggiungere una scrivania non deve voler dire ricordarsi di
 // venire a cambiare un 2 qui sotto.
-const restano = 10 - DESKS;
+const restano = Math.max(0, 10 - DESKS);
+// Con diciassette scrivanie i dieci stanno tutti alla scrivania: le otto di sotto si
+// riempiono prima, e chi avanza sale sul soppalco — e' li' che vanno i posti in piu'.
+const sopra = dove.posti.filter((i) => i >= DI_SOTTO && i < dove.scrivanie).length;
+t(sopra === Math.max(0, Math.min(10, DESKS) - DI_SOTTO), 'gli impiegati saliti sul soppalco sono ' + sopra + ' invece di ' + (Math.min(10, DESKS) - DI_SOTTO));
 const suSgabello = dove.posti.filter((i) => i >= dove.scrivanie).length;
 t(
   suSgabello === restano,
@@ -1066,44 +1110,42 @@ t(
   'i portatili aperti sui tavoli sono ' + portatili + ' invece di ' + restano
 );
 
-// ---- e la fascia in cima dice dove sei, chi c'e' e quanto ne resta ----
+// ---- e la fascia in cima dice dove sei e quanto ne resta ----
 //
-// La stanza mostra gia' chi c'e', ma da sedici pixel visti dall'alto si vede
-// *che* ci sono, non *chi* sono ne' cosa stanno facendo. In cima c'e' la fila di
-// tutti — i sub-agent subito dopo il capo che li ha chiamati — e cliccandone uno
-// esce cosa sta facendo adesso. La fila scorre invece di stringersi: i consumi
-// sono l'unica cosa della fascia che non si puo' tagliare, perche' una barra
-// tagliata mostra una percentuale che non e' quella vera.
+// La fila delle pedine in cima non c'e' piu': chi c'e' lo dice la stanza, e
+// cliccando una persona li' esce cosa sta facendo adesso. Al suo posto resta un
+// vuoto che si allarga. I consumi sono l'unica cosa della fascia che non si puo'
+// tagliare, perche' una barra tagliata mostra una percentuale che non e' quella vera.
 const fascia = await page.evaluate(() => {
   const uso = document.querySelector('.of-uso').getBoundingClientRect();
   const bar = document.querySelector('.of-bar').getBoundingClientRect();
-  const gente = document.querySelector('.of-gente');
   return {
     nome: document.querySelector('.of-lab').textContent.trim(),
-    pedine: document.querySelectorAll('.of-chi').length,
-    sub: document.querySelectorAll('.of-chi.of-sub').length,
-    scorre: gente.scrollWidth > gente.clientWidth,
+    // La fila delle pedine non c'e' piu': al suo posto un vuoto che si allarga.
+    pedine: document.querySelectorAll('.of-bar .of-chi, .of-bar .of-gente').length,
+    spazio: !!document.querySelector('.of-bar .of-spazio'),
     usoLargo: Math.round(uso.width),
+    // Le celle dei consumi hanno la larghezza del loro testo (la fascia nuova): non
+    // devono esserne tagliate.
+    tagliate: [...document.querySelectorAll('.of-uso .of-cell:not([hidden])')].filter((c) => c.scrollWidth > c.clientWidth + 1).length,
     // Le barre riempite davvero, e non due scatole vuote.
     fill: [...document.querySelectorAll('.of-uso .of-cell-fill')].map((f) => f.style.width),
     usoADestra: Math.round(bar.right - uso.right),
   };
 });
 t(fascia.nome === 'The office', 'la fascia non dice come si chiama il posto: ' + fascia.nome);
-t(fascia.pedine === 10, 'le pedine in cima sono ' + fascia.pedine + ' invece di 10');
-t(fascia.sub === 8, 'i sub-agent in cima sono ' + fascia.sub + ' invece di 8');
-t(fascia.scorre, 'la fila della gente non scorre: si e\u2019 stretta invece');
-t(fascia.usoLargo >= 260, 'i consumi sono stati schiacciati a ' + fascia.usoLargo + 'px');
+t(!fascia.pedine, 'nella fascia in cima ci sono ancora ' + fascia.pedine + ' pedine');
+t(fascia.spazio, 'nella fascia manca il vuoto dove stava la fila');
+t(fascia.usoLargo >= 200 && !fascia.tagliate, 'i consumi sono stati schiacciati a ' + fascia.usoLargo + 'px (' + fascia.tagliate + ' celle tagliate)');
 t(
   fascia.fill.join(' ') === '34% 71%',
   'le barre dei consumi non dicono la percentuale: ' + fascia.fill.join(' ')
 );
 t(fascia.usoADestra <= 16, 'i consumi non sono contro il bordo destro');
 
-// E cliccando una pedina esce cosa sta facendo, adesso. Non porta da nessuna
-// parte: alla conversazione ci porta il capo nella stanza, questa e' l'altra
-// domanda — e per un sub-agent e' l'unica che abbia una risposta.
-await page.locator('.of-chi.of-sub').first().click();
+// E cliccando un aiutante nella stanza esce cosa sta facendo, adesso: per un
+// sub-agent e' l'unica domanda che abbia una risposta.
+t(await clicca('Cosa a1'), 'nella stanza non trovo l’aiutante «Cosa a1» da cliccare');
 await page.waitForTimeout(200);
 const scheda = () =>
   page.evaluate(() => ({
@@ -1115,7 +1157,7 @@ const scheda = () =>
     extra: document.querySelector('.of-scheda-extra').textContent,
   }));
 const detta = await scheda();
-t(detta.aperta, 'cliccando una pedina non esce niente');
+t(detta.aperta, 'cliccando un aiutante nella stanza non esce niente');
 t(/Cosa a1/.test(detta.nome), 'la scheda non dice chi e’: ' + detta.nome);
 // Il tipo e per chi lavora; il compito ricevuto; cosa sta facendo adesso; da quanto.
 t(/Explore/.test(detta.ruolo) && /works for Prima conversazione/.test(detta.ruolo), 'la scheda non dice che tipo e’ e per chi lavora: ' + detta.ruolo);
@@ -1153,13 +1195,10 @@ t(!rimasti, rimasti + ' portatili rimasti aperti su un tavolo dove non c’e’ 
 
 // ---- chi lavora per chi ----
 //
-// La fila in cima e' un albero: ogni conversazione, e subito dopo i suoi aiutanti,
-// ognuno dopo chi l'ha lanciato e un passo piu' rientrato. Qui A ha due aiutanti, e
-// il primo ne ha lanciato un terzo; A ha anche un passo del piano in corso, che nella
-// stanza entra (lo porta qualcuno) ma nella fila no: la fila dice chi c'e', e il
-// passo e' gia' la riga «cosa sta facendo» della sua conversazione. E l'ultima
-// conversazione non ha la scrivania: prima i suoi aiutanti sparivano dalla fila,
-// perche' la fila leggeva chi era nella stanza.
+// Chi lavora per chi lo dice la scheda, aperta cliccando la persona nella stanza.
+// Qui A ha due aiutanti, e il primo ne ha lanciato un terzo: la scheda del terzo
+// dice che lavora per il primo. A ha anche un passo del piano in corso, e l'ultima
+// conversazione non ha la scrivania.
 await ctx(data([]));
 await tasks({});
 await fermi();
@@ -1185,21 +1224,10 @@ await tasks({
   'in-piedi': { items: [], agents: [A('z1', 'Aiuto di chi sta in piedi', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
 });
 await page.waitForTimeout(400);
-const fila = await page.evaluate(() =>
-  [...document.querySelectorAll('.of-chi')].map((p) => ({
-    nome: p.querySelector('.of-chi-nome').textContent,
-    livello: Number(p.dataset.livello),
-  }))
-);
-const testa = fila.slice(0, 4).map((p) => p.nome + '@' + p.livello).join(' | ');
-t(
-  testa === 'Conversazione A@0 | Aiutante uno@1 | Aiutante dell’aiutante@2 | Aiutante due@1',
-  'la fila non e’ un albero: ' + testa
-);
-t(!fila.some((p) => p.nome === 'Un passo del piano'), 'un passo del piano e’ diventato una persona nella fila');
-const coda = fila.slice(-2).map((p) => p.nome + '@' + p.livello).join(' | ');
-t(coda === 'Capo in piedi@0 | Aiuto di chi sta in piedi@1', 'il capo senza scrivania ha perso i suoi nella fila: ' + coda);
-await page.locator('.of-chi', { hasText: 'Aiutante dell’aiutante' }).click();
+// La fila in cima non c'e' piu': chi lavora per chi lo dice la scheda, aperta dalla
+// stanza. L'aiutante dell'aiutante e' appena entrato dalla porta, e si clicca anche
+// mentre cammina.
+t(await clicca('Aiutante dell’aiutante'), 'nella stanza non trovo l’aiutante dell’aiutante da cliccare');
 await page.waitForTimeout(200);
 const nipote = await scheda();
 t(/works for Aiutante uno/.test(nipote.ruolo), 'la scheda dell’aiutante di un aiutante non dice per chi lavora: ' + nipote.ruolo);
@@ -1222,7 +1250,7 @@ await tasks({
   'in-piedi': { items: [], agents: [A('z1', 'Aiuto di chi sta in piedi', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
 });
 await page.waitForTimeout(200);
-await page.locator('.of-chi', { hasText: 'Conversazione A' }).click();
+t(await clicca('Conversazione A'), 'nella stanza non trovo «Conversazione A» da cliccare');
 await page.waitForTimeout(200);
 const capoA = await scheda();
 t(/Read package\.json/.test(capoA.extra) && /3 helpers at work/.test(capoA.extra), 'la scheda della conversazione non dice cosa fa e quanti ne ha al lavoro: ' + capoA.extra);
@@ -1230,7 +1258,7 @@ await page.keyboard.press('Escape');
 // Nella stanza: tre aiutanti di A e chi porta il suo passo del piano, nessuno del
 // capo in piedi — chi e' in piedi non ha un posto attorno a cui metterli. Venti
 // secondi: alla porta si entra uno alla volta, e prima di loro passano nove capi.
-await page.waitForTimeout(20000);
+await page.waitForTimeout(30000);  // la stanza a due piani e' piu' grande: la strada e' piu' lunga
 t((await staff()) === 4, 'nella stanza gli aiutanti sono ' + (await staff()) + ' invece di 4 (tre e il passo)');
 // E l'aiutante dell'aiutante si siede vicino a chi l'ha lanciato, non al capo.
 const vicini = await page.evaluate(() => {
@@ -1431,12 +1459,19 @@ t((await partite('lettera')).length === 2, 'lo stesso messaggio e’ volato due 
 const rimpallo = lettere.concat([lettera('sm3', 'm2', 'm1'), lettera('sm4', 'm1', 'm2'), lettera('sm5', 'm2', 'm1')]);
 await tasks({ 'posta-a': m12({ mail: rimpallo }) });
 await page.waitForTimeout(300);
-const segnate = await page.evaluate(() =>
-  [...document.querySelectorAll('.of-chi.rimpallo')].map((p) => [p.querySelector('.of-chi-nome').textContent, p.querySelector('.of-chi-rimpallo').textContent])
-);
+// Le pedine della fila non ci sono piu': il rimpallo lo dice la scheda di ognuno dei
+// due, aperta dalla stanza.
+const segnate = [];
+for (const nome of ['Chi scrive', 'Chi risponde']) {
+  await clicca(nome);
+  await page.waitForTimeout(150);
+  segnate.push([nome, await page.evaluate(() => document.querySelector('.of-scheda-rimpallo').textContent)]);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+}
 t(
-  segnate.length === 2 && segnate.every(([, n]) => n === '⇄ 4') && segnate.map(([nome]) => nome).sort().join('|') === 'Chi risponde|Chi scrive',
-  'il rimpallo non segna le due pedine con quattro buste: ' + JSON.stringify(segnate)
+  segnate.every(([, r]) => /\b4\b/.test(r)) && /Chi risponde/.test(segnate[0][1]) && /Chi scrive/.test(segnate[1][1]),
+  'il rimpallo non e’ nella scheda dei due con quattro buste: ' + JSON.stringify(segnate)
 );
 await page.locator('.of-kanban').click();
 await page.waitForTimeout(300);
@@ -1487,12 +1522,12 @@ const tornati = await page.evaluate(() => {
 });
 t(tornati.length === 2 && tornati.every(Boolean), 'chi e’ andato in archivio non e’ tornato al suo posto: ' + JSON.stringify(tornati));
 // La scheda dice cosa hanno consultato: solo i nomi delle note.
-await page.locator('.of-chi', { hasText: 'Chi da il lavoro' }).click();
+await clicca('Chi da il lavoro');
 await page.waitForTimeout(200);
 const memoCapo = await page.evaluate(() => document.querySelector('.of-scheda-memo').textContent);
 t(memoCapo === 'Consulted: deploy-venerdi, stampanti', 'la scheda del capo non dice cosa ha consultato: ' + memoCapo);
 await page.keyboard.press('Escape');
-await page.locator('.of-chi', { hasText: 'Chi scrive' }).click();
+await clicca('Chi scrive');
 await page.waitForTimeout(200);
 const memoAiuto = await page.evaluate(() => document.querySelector('.of-scheda-memo').textContent);
 t(memoAiuto === 'Consulted: nota-x', 'la scheda dell’aiutante non dice cosa ha consultato: ' + memoAiuto);
@@ -1899,14 +1934,16 @@ const veste = async (nome) => {
 };
 const notte = await veste('notte');
 t(notte.skin === 'notte', 'scelta «Notte in città», la stanza non la indossa: ' + notte.skin);
-t(notte.luci === 8 && notte.tappeto === 0, 'di notte mancano le luci sotto le scrivanie (o c’e’ il tappeto): ' + JSON.stringify(notte));
-t(notte.nord === 2 && notte.vetrata, 'di notte il muro di sopra non e’ la vetrata con la citta’: ' + JSON.stringify(notte));
+t(notte.luci === DESKS && notte.tappeto === 0, 'di notte mancano le luci sotto le scrivanie (o c’e’ il tappeto): ' + JSON.stringify(notte));
+// Un pezzo solo: la vetrata in fondo al soppalco non ha piu' la porta in mezzo.
+t(notte.nord === 1 && notte.vetrata, 'di notte il muro di sopra non e’ la vetrata con la citta’: ' + JSON.stringify(notte));
 t(/sv-room-notte\.png/.test(notte.foglio), 'di notte i mobili non sono quelli ricolorati: ' + notte.foglio);
 t(notte.stessi, 'cambiando pelle la stanza si e’ rimontata');
 t(notte.chiuso, 'scelta la pelle, il menu resta aperto');
 t(notte.mandata === 'notte', 'la pelle scelta non parte verso l’estensione: ' + notte.mandata);
 const bali = await veste('bali');
-t(bali.skin === 'bali' && bali.tappeto === 1 && bali.luci === 0, 'a Bali manca il tappeto (o restano le luci): ' + JSON.stringify(bali));
+// Due tappeti: uno sotto le scrivanie di sotto, uno sotto l'open space del soppalco.
+t(bali.skin === 'bali' && bali.tappeto === 2 && bali.luci === 0, 'a Bali manca il tappeto (o restano le luci): ' + JSON.stringify(bali));
 t(bali.vetrata, 'a Bali il muro di sopra non e’ la vetrata sul mare');
 t(/sv-room-bali\.png/.test(bali.foglio), 'a Bali i mobili non sono quelli ricolorati: ' + bali.foglio);
 t(bali.stessi, 'passando a Bali la stanza si e’ rimontata');

@@ -11,7 +11,7 @@
 // zip, un video) e l'unica che non fa passare quaranta megabyte dentro un JSON.
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { open } from 'node:fs/promises';
+import { open, readdir, rm, stat } from 'node:fs/promises';
 import type { Attachment, Lang } from '../engine/protocol';
 import { t } from '../shared/i18n';
 
@@ -97,6 +97,28 @@ export async function stashFile(
     return readAttachment(target);
   } catch {
     return undefined;
+  }
+}
+
+/** Quanto resta un file lasciato cadere: il messaggio che lo citava e' passato da un pezzo. */
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * All'avvio si butta quello che `stashFile` ha scritto piu' di una settimana fa:
+ * senza, la cartella cresceva per sempre. Mai un errore: e' solo pulizia.
+ */
+export async function sweepAttachments(ctx: vscode.ExtensionContext) {
+  if (!ctx.globalStorageUri) return;
+  const dir = path.join(ctx.globalStorageUri.fsPath, 'attachments');
+  try {
+    const old = Date.now() - KEEP_MS;
+    for (const name of await readdir(dir)) {
+      const file = path.join(dir, name);
+      const st = await stat(file).catch(() => null);
+      if (st?.isFile() && st.mtimeMs < old) await rm(file, { force: true }).catch(() => {});
+    }
+  } catch {
+    /* la cartella non c'e' ancora */
   }
 }
 

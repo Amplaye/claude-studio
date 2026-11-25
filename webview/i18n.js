@@ -106,7 +106,7 @@
     'model.fastest': 'The fastest, answers on the fly',
 
     // ---- composer ----
-    'composer.placeholder': 'Message Claude…  (@ for a file, / for a command, Enter to send)',
+    'composer.placeholder': 'Message Claude…',
     'composer.send': 'Send',
     'composer.stop': 'Stop',
     'composer.dropSelection': "Don't attach the selection",
@@ -170,6 +170,8 @@
     'tasks.aboutHint':
       'An estimate, not a measurement: how long this step has been running against how long the steps already finished here took. It stops at 95% and waits.',
     'tasks.crew': 'Helpers',
+    'tasks.tools': '{n} tools',
+    'tasks.stalled': 'no file written for {m} min',
     'tasks.crewBusy': 'Helpers · {n} at work',
 
     // ---- the conversation ----
@@ -206,6 +208,16 @@
     'recap.file': '1 file changed',
     'recap.files': '{n} files changed',
     'recap.more': '+{n} more',
+    'nb.one': '1 other session in this project',
+    'nb.many': '{n} other sessions in this project',
+    'nb.here': '• {name} — same folder',
+    'nb.inWorktree': '• {name} — worktree {wt}',
+    'recap.tested': 'Tested ✓',
+    'recap.testFailed': 'Checks failed ✗',
+    'recap.untested': 'Not tested',
+    'recap.untestedWhy': 'No test, build or check ran after the last edit',
+    'recap.review': 'Get it reviewed',
+    'recap.reviewWhy': 'An independent Opus reviewer checks these changes with a clean context',
 
     // ---- permissions ----
     'perm.title': 'Your permission is needed',
@@ -429,7 +441,7 @@
     'model.routine': 'Efficiente per le cose di routine',
     'model.fastest': 'Il più veloce, risponde al volo',
 
-    'composer.placeholder': 'Scrivi a Claude…  (@ per un file, / per un comando, Invio per mandare)',
+    'composer.placeholder': 'Scrivi a Claude…',
     'composer.send': 'Manda',
     'composer.stop': 'Ferma',
     'composer.dropSelection': 'Non allegare la selezione',
@@ -488,6 +500,8 @@
     'tasks.aboutHint':
       'E’ una stima, non una misura: da quanto va questo passo rispetto a quanto ci hanno messo quelli gia’ finiti qui. Si ferma al 95% e aspetta.',
     'tasks.crew': 'Aiutanti',
+    'tasks.tools': '{n} strumenti',
+    'tasks.stalled': 'nessun file scritto da {m} min',
     'tasks.crewBusy': 'Aiutanti · {n} al lavoro',
 
     'msg.reasoning': 'Ragionamento',
@@ -520,6 +534,16 @@
     'recap.file': '1 file modificato',
     'recap.files': '{n} file modificati',
     'recap.more': '+altri {n}',
+    'nb.one': "Un'altra sessione in questo progetto",
+    'nb.many': 'Altre {n} sessioni in questo progetto',
+    'nb.here': '• {name} — stessa cartella',
+    'nb.inWorktree': '• {name} — worktree {wt}',
+    'recap.tested': 'Testato ✓',
+    'recap.testFailed': 'Controlli falliti ✗',
+    'recap.untested': 'Non testato',
+    'recap.untestedWhy': "Dopo l'ultima modifica non è girato nessun test, build o controllo",
+    'recap.review': 'Fai controllare',
+    'recap.reviewWhy': 'Un revisore Opus indipendente controlla queste modifiche con un contesto pulito',
 
     'perm.title': 'Serve il tuo permesso',
     'perm.wants': 'Claude vuole usare {tool}',

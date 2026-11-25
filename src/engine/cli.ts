@@ -133,6 +133,9 @@ function nativeCandidates(): string[] {
 }
 
 let found: ClaudeCli | null | undefined;
+/** When the CLI was last looked for and not found, and how long that answer holds. */
+let missedAt = 0;
+const MISS_RETRY_MS = 30_000;
 
 /**
  * The CLI to use, or undefined if there isn't one on this PC.
@@ -142,7 +145,8 @@ export function claudeCli(override?: string): ClaudeCli | undefined {
   if (override && fs.existsSync(override)) {
     return { path: override, version: versionOf(override), kind: 'manual' };
   }
-  if (found !== undefined) return found ?? undefined;
+  // "Not found" is retried after a while: you may install the CLI with VS Code open.
+  if (found || (found === null && Date.now() - missedAt < MISS_RETRY_MS)) return found ?? undefined;
 
   for (const root of npmRoots()) {
     const p = insidePackage(path.join(root, PKG));
@@ -158,6 +162,7 @@ export function claudeCli(override?: string): ClaudeCli | undefined {
     if (p) return (found = { path: p, version: versionOf(p), kind: 'npm', npmRoot: root });
   }
   found = null;
+  missedAt = Date.now();
   return undefined;
 }
 

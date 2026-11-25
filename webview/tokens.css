@@ -76,6 +76,10 @@ body.vscode-high-contrast-light {
   --bad: #cf222e;
   --run: #2f6f9f;
   --accent: #9a3f22;
+  /* The clay also writes text — links, tips, tags, keys — and the dark-theme
+     values were 1.9:1 and 3.1:1 on white. Darker here: still clay, readable. */
+  --claude-1: #a84a28;
+  --claude-2: #9a3f22;
 }
 
 * {

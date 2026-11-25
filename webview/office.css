@@ -270,6 +270,77 @@ body.inoffice.linguette .top #btnNew {
   white-space: nowrap;
 }
 
+/* ---------- la fascia, a misura di ogni schermo ----------
+   Era quattro oggetti con quattro forme diverse — pillole, un interruttore a
+   spigoli, due barre con tre righe di testo stipate in trenta pixel — e a ogni
+   larghezza si rompeva in un punto diverso: i nomi tagliati a meta', il vuoto in
+   mezzo, un trattino al posto delle cinque ore che l'Ultra non ha. Adesso ha una
+   forma sola (la pillola della testata della chat) e cede in un ordine detto:
+   prima la parola del titolo, poi le parole dei consumi, poi i consumi interi —
+   che restano comunque nel pannello del contesto. La data del rinnovo sta nel
+   suggerimento della cella: si legge quando serve, non occupa una riga sempre. */
+.of-bar {
+  container: ofbar / inline-size;
+  gap: 8px;
+}
+.of-vista {
+  border-radius: var(--pill);
+}
+.of-vista button {
+  padding: 0 11px;
+}
+.of-uso {
+  gap: 0;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+.of-cell {
+  width: auto;
+  min-width: 112px;
+  padding: 0 11px;
+  justify-content: center;
+  gap: 4px;
+}
+.of-cell[hidden] {
+  display: none;
+}
+.of-cell + .of-cell:not([hidden]) {
+  border-left: 1px solid var(--line);
+}
+.of-cell-bar {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+}
+.of-cell-reset,
+.of-cell-short {
+  display: none;
+}
+@container ofbar (max-width: 1150px) {
+  .of-lab-t {
+    display: none;
+  }
+}
+@container ofbar (max-width: 900px) {
+  .of-cell {
+    width: 76px;
+    padding: 0 9px;
+  }
+  .of-cell-lab {
+    display: none;
+  }
+  .of-cell-short {
+    display: inline;
+  }
+}
+@container ofbar (max-width: 620px) {
+  .of-uso {
+    display: none;
+  }
+}
+
 /* Il ritorno alla chat. Da qui dentro e' l'unica via d'uscita che si vede:
    percio' ha una parola scritta sopra e non e' l'ennesima icona muta. Vive nella
    testata della chat, non nella fascia dell'ufficio, e resta spento finche'
@@ -1139,140 +1210,12 @@ body.inoffice.linguette .top #btnNew {
   border-color: var(--bad);
   color: var(--bad);
 }
-/* ---- la fila di chi c'e' ----
-
-   Si prende lo spazio che avanza fra il nome del posto e i consumi, ed e' lei a
-   spingerli contro il bordo destro. Scorre in orizzontale invece di stringersi:
-   con dieci persone in ufficio i nomi si ridurrebbero a due lettere — e due
-   lettere non sono un nome — oppure schiaccerebbero i consumi, e una barra
-   tagliata mostra una percentuale che non e' quella vera. */
-.of-gente {
+/* Il posto che era della fila di chi c'e': vuoto, si prende quello che avanza fra
+   il nome del posto e i consumi, ed e' lui a spingerli contro il bordo destro. La
+   gente si guarda (e si apre) nella stanza. */
+.of-spazio {
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--ctl);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-}
-.of-gente::-webkit-scrollbar {
-  height: 4px;
-}
-.of-gente::-webkit-scrollbar-thumb {
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--fg) 34%, transparent);
-}
-.of-chi {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 8px 0 0;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.of-chi:hover {
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
-  border-color: var(--claude-2);
-}
-.of-chi.busy {
-  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
-}
-/* Quella che stai guardando nella chat, e quella di cui hai aperto la scheda:
-   due cose diverse, due segni diversi. */
-.of-chi.focused {
-  background: color-mix(in srgb, var(--claude-2) 16%, transparent);
-}
-.of-chi.aperta {
-  border-color: var(--claude-2);
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
-}
-/* E chi aspetta una risposta: lo stesso rosso del punto esclamativo nella
-   stanza, perche' e' la stessa cosa detta due volte per non farsela sfuggire. */
-.of-chi.asking {
-  border-color: var(--bad);
-  animation: of-chi-asking 1s steps(1) infinite;
-}
-@keyframes of-chi-asking {
-  0%,
-  60% {
-    border-color: var(--bad);
-  }
-  61%,
-  100% {
-    border-color: var(--line);
-  }
-}
-.of-chi:focus-visible {
-  outline: 2px solid var(--claude-2);
-  outline-offset: 2px;
-}
-/* Gli impiegati rientrati di un filo sotto il loro capo: e' l'unica cosa che fa
-   leggere la fila come "questi lavorano per quello" invece che come un elenco.
-
-   Un rientro per livello, e un raccordo che lo dice: la fila e' orizzontale, quindi
-   il "sotto" e' un passo in piu' di distanza da chi sta a sinistra, attraversato da
-   una lineetta. Chi lavora per la conversazione le sta quasi attaccato, chi lavora
-   per un aiutante sta un passo piu' in la' — e con un gancetto in piu', perche' due
-   distanze diverse da sole a colpo d'occhio non si distinguono. */
-.of-chi.of-sub {
-  position: relative;
-  margin-left: calc(var(--lv, 1) * 6px - 8px);
-  opacity: 0.86;
-}
-.of-chi.of-sub::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: calc(-1 * (var(--lv, 1) * 6px - 1px));
-  width: calc(var(--lv, 1) * 6px - 2px);
-  border-top: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
-  pointer-events: none;
-}
-.of-chi.of-sub.deep::after {
-  content: '';
-  position: absolute;
-  top: calc(50% - 4px);
-  left: calc(-1 * (var(--lv, 1) * 6px - 1px));
-  height: 4px;
-  border-left: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
-  pointer-events: none;
-}
-.of-chi.of-sub .of-chi-nome {
-  font-weight: 600;
-}
-.of-chi-nome {
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Il rimpallo: due frecce e quante buste, nel lilla dei messaggi che volano nella
-   stanza. Sulle due pedine della coppia, cosi' chi si scrive con chi si vede da
-   come sono segnate. */
-.of-chi.rimpallo {
-  border-color: #b9a6e3;
-}
-.of-chi-rimpallo {
-  flex: 0 0 auto;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, #b9a6e3 28%, transparent);
-  font-size: 10px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.of-chi-rimpallo[hidden] {
-  display: none;
 }
 /* La faccia, piccola. Stessa striscia della stanza al naturale — sedici pixel
    dentro ventidue, tagliata dai piedi in giu'. */
@@ -1374,6 +1317,25 @@ body.inoffice.linguette .top #btnNew {
 .of-scheda-pct[hidden] {
   display: none;
 }
+/* Il bottone che porta alla conversazione: c'e' solo nella scheda di un capo. */
+.of-scheda-apri {
+  margin-top: 8px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--pill, 999px);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.of-scheda-apri:hover {
+  border-color: var(--claude-2);
+}
+.of-scheda-apri[hidden] {
+  display: none;
+}
 
 /* ---------- la vista: piatta o in 3D ----------
 
@@ -1431,9 +1393,20 @@ body.inoffice.linguette .top #btnNew {
   height: 100%;
   display: block;
 }
-.office.tre .of-stage :is(.of-floor, .of-wall, .of-luce, .of-tappeto, .of-porta, .of-mon, .of-mail, .of-portatile, .of-tazza, .of-fx.cestino, .in3d),
+.office.tre .of-stage :is(.of-floor, .of-soppalco, .of-wall, .of-luce, .of-tappeto, .of-porta, .of-mon, .of-mail, .of-portatile, .of-tazza, .of-fx.cestino, .in3d),
 .office.tre .of-guy > :is(.of-body, .of-note, .of-faldone) {
   visibility: hidden;
+}
+/* E quello che e' nascosto non gira: una ventina di animazioni infinite (gli
+   schermi, il fumo, l'acqua, i passi) continuavano a ricalcolare stile sotto la
+   tela per niente. Le buste no: se ne vanno a fine animazione (`animationend` in
+   room.js), e ferme resterebbero per sempre. */
+.office.tre .of-stage :is(.of-floor, .of-soppalco, .of-wall, .of-luce, .of-tappeto, .of-porta, .of-mon, .of-portatile, .of-tazza, .of-fx.cestino, .in3d),
+.office.tre .of-stage :is(.of-floor, .of-soppalco, .of-wall, .of-luce, .of-tappeto, .of-porta, .of-mon, .of-portatile, .of-tazza, .of-fx.cestino, .in3d) *,
+.office.tre .of-stage :is(.of-floor, .of-wall, .of-mon, .of-tazza, .in3d)::before,
+.office.tre .of-stage :is(.of-floor, .of-wall, .of-mon, .of-tazza, .in3d)::after,
+.office.tre .of-guy > :is(.of-body, .of-note, .of-faldone) {
+  animation-play-state: paused;
 }
 
 /* ---- le targhette, in 3D ----

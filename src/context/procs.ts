@@ -131,9 +131,10 @@ export function recycledPid(pid: number, startedAt: number, procStart: unknown):
   if (!born || snapAt < born) return false;
 
   const seen = snap.get(pid);
-  // The number is alive (the caller checked) but it isn't in the list of the
-  // processes we can see: it belongs to somebody else, not to our CLI.
-  if (seen == null) return true;
+  // Alive (the caller checked) but not in the list: on Windows that's a process
+  // whose StartTime we may not read (an elevated one), not a recycled number — and
+  // calling it recycled deleted the file of a live session. No answer, no verdict.
+  if (seen == null) return false;
   // It's in the list, but it started after the session file was written: that
   // file was left behind by the previous owner of the number.
   return seen > born + SLACK_MS;

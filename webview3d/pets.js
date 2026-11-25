@@ -89,6 +89,18 @@ export function animali(M) {
       testa.stanza(leggi(window.ROOM, M.R, M.B, SEDILE_M * U));
       for (const c of corpi) c.g.visible = true;
     },
+    /** Ferme tutte e due dall'ultimo fotogramma? Serve a rallentare la tela quando niente si muove. */
+    fermi() {
+      let fermi = true;
+      for (const c of corpi) {
+        const A = testa[c.tipo];
+        if (!A) continue;
+        const k = A.x + ',' + A.y + ',' + A.z;
+        if (c.era !== k) fermi = false;
+        c.era = k;
+      }
+      return fermi;
+    },
     /** Un fotogramma: `t` in secondi, `dt` quanto e' passato dall'ultimo. Dopo lo specchio. */
     giro(t, dt) {
       if (!testa.mondo) return;

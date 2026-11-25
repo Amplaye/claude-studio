@@ -33,6 +33,7 @@
  * davvero: camminare (braccia e bacino compresi), sedersi, prendere una tazza.
  */
 import { U, TAU, clamp, ease, lerp, giro as corto, hash, rnd, smooth, pulse } from './kit.js';
+import { quota } from './quota.js';
 import { ANCA, ANCHE, CAVIGLIA, SCARPA, SEDUTO, SPALLA, COLLO, OMERO, AVAMBRACCIO, corda } from './people.js';
 
 /**
@@ -690,7 +691,7 @@ export function sposta(P, I, dt, daUltimo = dt) {
   if (s && s.sedia && P.fuori <= 0) P.tirata = s;
   P.fuori = P.sit > 0 ? tira : verso(P.fuori, sd && P.tirata === sd ? tira : 0, dt / 0.4);
   const t = P.tirata;
-  if (t && t.sedia) t.sedia.position.set(t.x - Math.sin(t.a) * FUORI * P.fuori, 0, t.y - Math.cos(t.a) * FUORI * P.fuori);
+  if (t && t.sedia) t.sedia.position.set(t.x - Math.sin(t.a) * FUORI * P.fuori, quota(t.x, t.y), t.y - Math.cos(t.a) * FUORI * P.fuori);
   if (P.fuori <= 0) P.tirata = null;
   if (!inPosto) {
     P.porta = verso(P.porta, I.soglia ? 1 : 0, dt * 3.5);

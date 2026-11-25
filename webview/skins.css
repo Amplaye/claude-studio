@@ -68,6 +68,17 @@
     auto;
   box-shadow: inset 0 -1px 0 var(--neon);
 }
+/* Il soppalco: moquette piu' scura, e la ringhiera che prende il neon. */
+.of-stage[data-skin='notte'] {
+  --up-floor: #20243d;
+  --up-floor-hi: #2a2f4d;
+  --up-floor-lo: #151830;
+  --rail: #5ef1ff;
+  --rail-lo: #2a6f8a;
+}
+.of-stage[data-skin='notte'] .of-tappeto.alto {
+  display: none;
+}
 /* Muri scuri col filo al neon in cima: e' quello che si vede per primo, al buio. */
 .of-stage[data-skin='notte'] .of-wall {
   background-color: var(--wall);
@@ -172,9 +183,10 @@
 }
 
 /* =====================================================================
-   BALI — l'ufficio di BaliFlow come se fosse a Bali: pavimento di teak chiaro,
-   muri di bambu', il mare dalle vetrate, un tappeto di rattan sotto le
-   scrivanie e mobili color miele.
+   BALI — l'ufficio di BaliFlow come se fosse a Bali, coi colori dell'ufficio che
+   l'amico si e' rifatto: muri corallo, il soppalco a doghe color laguna, il fondo
+   di sotto a scacchi rosa e bianchi, assi rosa nel salone, il tappeto arancio
+   sotto le scrivanie, il mare dalle vetrate e mobili color miele.
    ===================================================================== */
 .of-stage[data-skin='bali'] {
   --wood-hi: #ffe2a6;
@@ -185,10 +197,15 @@
   --sand: #f1e6d0;
   --sand-hi: #fbf5e8;
   --sand-jo: #d8c6a2;
-  --wall: #cdb56a;
-  --wall-hi: #e6d38c;
-  --wall-lo: #a48a43;
-  --wall-jo: #7d6a30;
+  --wall: #ef857a;
+  --wall-hi: #f7a598;
+  --wall-lo: #cf6459;
+  --wall-jo: #b14e46;
+  --up-floor: #3f9c97;
+  --up-floor-hi: #5bb3ad;
+  --up-floor-lo: #2c7d79;
+  --rail: #f3f1ee;
+  --rail-lo: #9aa3a8;
   --paper: #fffaf0;
   --olive: #3ec7c4;
   --olive-lo: #1d8f95;
@@ -198,51 +215,53 @@
 .of-stage[data-skin='bali'] .of-prop {
   background-image: var(--sheet-bali, var(--sheet-room));
 }
-/* Teak chiaro a doghe lunghe: le fughe sfalsate come in un parquet vero. */
+/* Il salone: assi rosa a doghe lunghe, le fughe sfalsate come in un parquet vero. */
 .of-stage[data-skin='bali'] .of-floor {
-  background-color: var(--floor);
+  background-color: #f6c3bd;
   background-image:
-    repeating-linear-gradient(180deg, #c99f63 0 1px, #edd3a3 1px 2px, transparent 2px 12px),
-    repeating-linear-gradient(90deg, transparent 0 47px, rgba(140, 95, 40, 0.35) 47px 48px),
-    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 5px),
-    linear-gradient(135deg, rgba(255, 245, 210, 0.25) 0 18%, rgba(255, 245, 210, 0.1) 18% 36%, transparent 36%);
+    repeating-linear-gradient(180deg, #e8a49c 0 1px, #fbd8d3 1px 2px, transparent 2px 12px),
+    repeating-linear-gradient(90deg, transparent 0 47px, rgba(200, 110, 100, 0.35) 47px 48px),
+    linear-gradient(135deg, rgba(255, 245, 240, 0.25) 0 18%, rgba(255, 245, 240, 0.1) 18% 36%, transparent 36%);
 }
-/* Le stanze di sopra: pietra bianca con le fughe color sabbia. */
+/* Il fondo di sotto, fra l'angolo coi faldoni e il bar: scacchi rosa e bianchi. */
 .of-stage[data-skin='bali'] .of-floor::after {
-  background-color: var(--sand);
-  background-image:
-    linear-gradient(90deg, var(--sand-jo) 0 1px, transparent 1px),
-    linear-gradient(180deg, var(--sand-jo) 0 1px, transparent 1px),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0 16%, rgba(255, 255, 255, 0.15) 16% 32%, transparent 32%);
-  background-size:
-    24px 24px,
-    24px 24px,
-    auto;
-  box-shadow: inset 0 -1px 0 var(--sand-jo);
+  background-color: #fdf3f1;
+  background-image: conic-gradient(#f4b8c4 0 25%, transparent 0 50%, #f4b8c4 0 75%, transparent 0);
+  background-size: 32px 32px;
+  box-shadow: inset 0 -1px 0 #e8a49c;
 }
-/* Il tappeto di rattan sotto le scrivanie: lo stende room.js, sotto il blocco dei banchi. */
+/* Il tappeto arancio sotto le scrivanie di sotto, a rombi, col bordo. */
 .of-stage[data-skin='bali'] .of-tappeto {
   display: block;
-  background-color: #d8b77c;
+  background-color: #f4a95c;
   background-image:
-    repeating-linear-gradient(45deg, rgba(120, 82, 36, 0.28) 0 2px, transparent 2px 6px),
-    repeating-linear-gradient(-45deg, rgba(255, 245, 220, 0.3) 0 2px, transparent 2px 6px);
+    repeating-linear-gradient(45deg, rgba(196, 110, 40, 0.3) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(-45deg, rgba(196, 110, 40, 0.3) 0 1px, transparent 1px 12px);
   box-shadow:
-    inset 0 0 0 2px #b88b4c,
-    inset 0 0 0 4px #ecd29e,
-    inset 0 0 0 5px #b88b4c,
-    2px 2px 0 rgba(86, 58, 24, 0.2);
+    inset 0 0 0 2px #d9823c,
+    inset 0 0 0 4px #fbc98d,
+    inset 0 0 0 5px #d9823c,
+    2px 2px 0 rgba(150, 60, 40, 0.2);
 }
-/* Muri di bambu': canne in piedi coi nodi, e la luce che le prende di lato. */
+/* E quello dell'open space, sul soppalco: grigio azzurro a quadri. */
+.of-stage[data-skin='bali'] .of-tappeto.alto {
+  background-color: #d5dfe9;
+  background-image:
+    linear-gradient(90deg, rgba(120, 140, 170, 0.35) 0 1px, transparent 1px),
+    linear-gradient(180deg, rgba(120, 140, 170, 0.35) 0 1px, transparent 1px);
+  background-size: 8px 8px;
+  box-shadow:
+    inset 0 0 0 2px #8fa6bd,
+    2px 2px 0 rgba(30, 60, 70, 0.2);
+}
+/* Muri corallo, intonaco liscio con la luce che li prende di lato. */
 .of-stage[data-skin='bali'] .of-wall {
   background-color: var(--wall);
-  background-image:
-    repeating-linear-gradient(180deg, transparent 0 6px, rgba(110, 85, 25, 0.55) 6px 7px, transparent 7px 13px),
-    repeating-linear-gradient(90deg, var(--wall-jo) 0 1px, var(--wall-hi) 1px 2px, var(--wall) 2px 4px, var(--wall-lo) 4px 5px);
+  background-image: repeating-linear-gradient(90deg, transparent 0 15px, rgba(177, 78, 70, 0.25) 15px 16px);
   box-shadow:
     inset 1px 1px 0 var(--wall-hi),
     inset -1px -1px 0 var(--wall-lo),
-    2px 2px 0 rgba(86, 58, 24, 0.3);
+    2px 2px 0 rgba(150, 60, 50, 0.3);
 }
 /* Il muro di sopra e' una vetrata sul mare: cielo, orizzonte, onde. */
 .of-stage[data-skin='bali'] .of-wall.nord {
@@ -255,7 +274,7 @@
     2px 2px 0 rgba(86, 58, 24, 0.3);
 }
 .of-stage[data-skin='bali'] .of-porta {
-  background: linear-gradient(180deg, #8fd6e8 0 7px, #36b5c6 7px 11px, rgba(0, 0, 0, 0.2) 11px);
+  background: linear-gradient(180deg, #5a2f2c 0 11px, rgba(0, 0, 0, 0.2) 11px);
   box-shadow:
     inset 2px 0 0 var(--wall-lo),
     inset -2px 0 0 var(--wall-lo);
@@ -412,4 +431,26 @@
 }
 .of-campione.bali {
   background: linear-gradient(180deg, #a6e4f5 0 34%, #e2c38f 34% 74%, #22b3c4 74%);
+}
+
+/* Il bordo del soppalco e le pareti a vetri della sala riunioni sono gli stessi in
+   ogni pelle — cambiano solo i colori, che arrivano dalle variabili. Senza questa,
+   la regola dei muri di ogni pelle (piu' specifica) li rifaceva muri pieni. */
+.of-stage[data-skin] .of-wall.bordo {
+  background-image:
+    linear-gradient(180deg, var(--rail) 0 2px, var(--rail-lo) 2px 3px, transparent 3px),
+    repeating-linear-gradient(90deg, transparent 0 10px, var(--rail-lo) 10px 12px),
+    linear-gradient(180deg, transparent 0 3px, var(--wall) 3px);
+  background-size:
+    100% 100%,
+    100% 7px,
+    100% 100%;
+  background-repeat: no-repeat;
+}
+.of-stage[data-skin] .of-wall.vetro {
+  background-color: rgba(190, 230, 240, 0.35);
+  background-image:
+    linear-gradient(90deg, var(--rail-lo) 0 2px, transparent 2px calc(100% - 2px), var(--rail-lo) calc(100% - 2px)),
+    repeating-linear-gradient(180deg, var(--rail-lo) 0 1px, transparent 1px 32px);
+  box-shadow: 2px 2px 0 rgba(46, 28, 44, 0.18);
 }

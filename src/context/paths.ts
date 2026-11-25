@@ -75,6 +75,23 @@ export function plansDir(cwd: string): string {
   return path.join(claudeDir(), 'plans');
 }
 
+/**
+ * Il `permissions.defaultMode` dei settings, col primo che lo dice fra locale,
+ * progetto e utente, o '' se nessuno lo dice. shortcut: i managed settings non si
+ * leggono — se li' c'e' un defaultMode, la CLI lo fa valere lei.
+ */
+export function defaultMode(cwd: string): string {
+  for (const file of [
+    path.join(cwd, '.claude', 'settings.local.json'),
+    path.join(cwd, '.claude', 'settings.json'),
+    path.join(claudeDir(), 'settings.json'),
+  ]) {
+    const v = (readSettings(file).permissions as { defaultMode?: unknown } | undefined)?.defaultMode;
+    if (typeof v === 'string' && v) return v;
+  }
+  return '';
+}
+
 /** `~/x` vale la home su ogni macchina; un percorso relativo, rispetto a `from`. */
 function expandHome(p: string, from: string): string {
   if (p === '~') return os.homedir();

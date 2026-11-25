@@ -87,8 +87,15 @@
 
     /** Le righe degli aiutanti, per id: si ridipingono invece di rifarle, o l'icona che batte riparte a ogni notizia. */
     const crewRows = new Map();
+    const STALL_MS = 10 * 60 * 1000;
+    /** L'ultimo elenco, per ridipingere i minuti anche quando non arriva niente di nuovo. */
+    let ultimo = null;
+    setInterval(() => {
+      if (!document.hidden && ultimo && ultimo.agents && ultimo.agents.some((a) => a.status === 'in_progress')) paintCrew(ultimo);
+    }, 30000);
 
     function paintCrew(d) {
+      ultimo = d;
       const all = conAiutanti && d && Array.isArray(d.agents) ? d.agents : [];
       crew.hidden = !all.length;
       const vivi = all.filter((a) => a.status === 'in_progress').length;
@@ -103,8 +110,10 @@
           const ic = el('span', 'tk-ic');
           const txt = el('span', 'tk-agent-txt');
           const kind = el('span', 'tk-agent-type');
-          row.append(ic, txt, kind);
-          r = { row, ic, txt, kind, status: null };
+          // Modello, strumenti usati, da quanto lavora: dal vivo.
+          const meta = el('span', 'tk-agent-meta');
+          row.append(ic, txt, kind, meta);
+          r = { row, ic, txt, kind, meta, status: null };
           crewRows.set(a.id, r);
         }
         const dopo = prima ? prima.row.nextSibling : crewList.firstChild;
@@ -123,7 +132,26 @@
         scrivi(r.txt, a.title || a.type || '');
         scrivi(r.kind, a.type || '');
         r.kind.hidden = !a.type;
-        r.row.title = [a.title, a.doing || a.summary || ''].filter(Boolean).join(' — ');
+        // Fermo: lavora da piu' di STALL_MS e non scrive un file da altrettanto. Non
+        // vuol dire rotto — leggere e' lavoro — ma e' la cosa da sapere prima di mezz'ora.
+        const now = Date.now();
+        const vivo = status === 'in_progress';
+        const fermo = vivo && a.since && now - a.since > STALL_MS && now - (a.editedAt || a.since) > STALL_MS;
+        const bits = [];
+        if (a.model) bits.push(a.model);
+        if (a.tools) bits.push(t('tasks.tools', { n: a.tools }));
+        const durata = vivo && a.since ? now - a.since : a.ms;
+        if (durata) bits.push(Math.max(1, Math.round(durata / 60000)) + 'm');
+        scrivi(r.meta, bits.join(' · '));
+        r.meta.hidden = !bits.length;
+        r.row.classList.toggle('fermo', !!fermo);
+        r.row.title = [
+          a.title,
+          a.doing || a.summary || '',
+          fermo ? t('tasks.stalled', { m: Math.round((now - (a.editedAt || a.since)) / 60000) }) : '',
+        ]
+          .filter(Boolean)
+          .join(' — ');
       }
       for (const [id, r] of crewRows) {
         if (seen.has(id)) continue;

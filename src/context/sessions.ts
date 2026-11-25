@@ -24,6 +24,8 @@ export interface LiveSession {
   startedAt: number;
   /** The tab name Claude shows: it's the only serious hook onto the real tab. */
   tabName: string;
+  /** Where it works: the project folder, or one of its worktrees. */
+  cwd: string;
 }
 
 /** Is a process alive? No signal is sent: we only check that it exists. */
@@ -45,8 +47,13 @@ function forget(file: string) {
   }
 }
 
-/** Removes our own session file when the chat closes the conversation. */
-export function forgetSession(sessionId: string) {
+/**
+ * Removes a conversation's session file. With `since` (when our engine started) only
+ * the file our own engine wrote goes: the same conversation can be open in another
+ * process too — a terminal, another window — and that one's file is not ours to drop.
+ * Without it (you closed that card yourself) every file of the conversation goes.
+ */
+export function forgetSession(sessionId: string, since?: number) {
   if (!sessionId) return;
   let files: string[];
   try {
@@ -59,15 +66,49 @@ export function forgetSession(sessionId: string) {
     const full = path.join(sessionsDir(), f);
     try {
       const meta = JSON.parse(fs.readFileSync(full, 'utf8'));
-      if (meta?.sessionId === sessionId) forget(full);
+      if (meta?.sessionId !== sessionId) continue;
+      // Ours started after our engine was spawned; another process with the same id
+      // started before it. shortcut: one started in the same instant would pass too.
+      if (since !== undefined && !(Number(meta.startedAt) >= since)) continue;
+      forget(full);
     } catch {
       /* unreadable: leave it where it is */
     }
   }
 }
 
-/** The live sessions of this project, freshest first. */
-export function liveSessions(cwd: string): LiveSession[] {
+/** Is any Claude process alive on this machine, in any folder? */
+export function anyLiveSession(): boolean {
+  try {
+    return fs.readdirSync(sessionsDir()).some((f) => /^\d+\.json$/.test(f) && pidAlive(parseInt(f, 10)));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Same folder? On Windows `c:\x` and `C:\x\` are one folder: the CLI and VS Code
+ * don't always agree on how to write it.
+ */
+export function samePath(a: string, b: string, platform: string = process.platform): boolean {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const norm = (s: string) => {
+    const r = p.resolve(s);
+    return platform === 'win32' ? r.toLowerCase() : r;
+  };
+  return norm(a) === norm(b);
+}
+
+/** Is `dir` one of the worktrees the parallel-sessions method makes inside `cwd`? */
+export function inWorktreeOf(dir: string, cwd: string): boolean {
+  return samePath(path.dirname(dir), path.join(cwd, '.claude', 'worktrees'));
+}
+
+/**
+ * The live sessions of this project, freshest first. With `worktrees`, also the ones
+ * that moved into a worktree of it: same project, separate copy of the files.
+ */
+export function liveSessions(cwd: string, opts: { worktrees?: boolean } = {}): LiveSession[] {
   const out: LiveSession[] = [];
   let files: string[];
   try {
@@ -103,7 +144,8 @@ export function liveSessions(cwd: string): LiveSession[] {
       forget(full);
       continue;
     }
-    if (meta.cwd && cwd && meta.cwd !== cwd) continue; // the current project only
+    // the current project only (and its worktrees, when asked)
+    if (meta.cwd && cwd && !samePath(meta.cwd, cwd) && !(opts.worktrees && inWorktreeOf(meta.cwd, cwd))) continue;
     const file = path.join(projectsDirFor(meta.cwd || cwd), meta.sessionId + '.jsonl');
     let mtimeMs = meta.startedAt || 0;
     try {
@@ -118,6 +160,7 @@ export function liveSessions(cwd: string): LiveSession[] {
       mtimeMs,
       startedAt: meta.startedAt || 0,
       tabName: meta.name || '',
+      cwd: meta.cwd || cwd,
     });
   }
   // Freshest first; between two files for the same conversation the newer

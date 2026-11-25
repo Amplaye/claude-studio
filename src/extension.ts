@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { sweepAttachments } from './chat/attach';
 import { ChatController } from './chat/controller';
 import { registerDiffProvider } from './chat/editor';
 import { ChatPanel } from './chat/panel';
@@ -14,6 +15,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   // Before the chat: the greeting carries the first tip, and the bag of unseen ones
   // lives in globalState, which only exists once the context is in hand.
   tips.init(ctx);
+  void sweepAttachments(ctx);
   const chat = new ChatController(ctx);
   // The context bar lives in the same process as the chat: that's how it sees the
   // conversations opened from here without having to guess them off the disk.

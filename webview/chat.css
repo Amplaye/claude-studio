@@ -230,6 +230,14 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
     display: none;
   }
 }
+@container chat (max-width: 400px) {
+  /* Accanto all'ufficio la testata ha un bottone in piu' (il ritorno alla chat):
+     fra 340 e 400 pixel lo stato tornava "Work…". Mentre lavora restano il modo in
+     cui sei e lo stato; gli altri due modi tornano a fine turno, e Alt+M li gira. */
+  body.inoffice .top.busy .modeseg-btn:not(.on) {
+    display: none;
+  }
+}
 @container chat (max-width: 340px) {
   /* Narrower than this and the pill would be a dot again. It takes a line of its
      own instead — still in the header, still one strip, just wrapped. */
@@ -240,6 +248,16 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
   .top.busy .activity {
     order: 1;
     flex: 1 0 100%;
+  }
+  /* Accanto all'ufficio la colonna non scende mai sotto i ~340 pixel e, con i modi
+     raccolti, ci sta in una riga: andare a capo la faceva piu' alta della fascia
+     dell'ufficio, uno scalino in mezzo allo schermo. */
+  body.inoffice .top {
+    flex-wrap: nowrap;
+  }
+  body.inoffice .top.busy .activity {
+    order: 0;
+    flex: 0 1 auto;
   }
 }
 
@@ -1511,6 +1529,9 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
   animation: cs-draw 0.4s ease forwards;
 }
 /* room for the strip: without it the first line of code runs under the button */
+/* With `.msg.assistant` in front: the plain `.code-wrap pre` lost to the 10px of
+   `.msg.assistant pre`, and the first line of code ran under the label and COPY. */
+.msg.assistant .code-wrap pre,
 .code-wrap pre {
   padding-top: 26px;
 }
@@ -1585,6 +1606,68 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
   border-color: color-mix(in srgb, var(--fam) 45%, var(--line));
   background: color-mix(in srgb, var(--fam) 8%, transparent);
   color: var(--fam-2);
+}
+
+/* Other sessions in this project: small, quiet, there when it matters. */
+.nbchip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--run) 55%, var(--line));
+  border-radius: var(--pill);
+  color: var(--run);
+  font-size: 11px;
+  font-weight: 750;
+  cursor: default;
+}
+.nbchip[hidden] {
+  display: none;
+}
+@container chat (max-width: 456px) {
+  .top.busy .nbchip {
+    display: none;
+  }
+}
+
+/* Tested or not: what ran after the last edit, in the colour of how it went. */
+.recap-chip.tested {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--line));
+  color: var(--ok);
+}
+.recap-chip.testbad {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line));
+  color: var(--bad);
+}
+.recap-chip.untested {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+  color: var(--warn);
+}
+.recap-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--claude-1) 45%, var(--line));
+  border-radius: var(--pill);
+  background: color-mix(in srgb, var(--claude-1) 10%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.recap-review:hover {
+  background: color-mix(in srgb, var(--claude-1) 20%, transparent);
+}
+.recap-review:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* The names themselves. Buttons, because every one of them opens the file. */

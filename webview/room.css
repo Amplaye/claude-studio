@@ -79,17 +79,17 @@
     );
 }
 
-/* Le stanze in alto sono lastricate: il muro di riga 7 cade esatto sul cambio
-   di materiale, 8 caselle da 16. Sta in uno pseudo-elemento e non in un div
-   perche' la pianta la scrive room.js in mobili, e il lastricato non e' un
-   mobile: e' il pavimento stesso. */
+/* Il fondo del piano di sotto — sotto il soppalco, fra l'angolo coi faldoni e il
+   bar — e' lastricato: dal bordo del soppalco (riga 15) al muro del bar (riga 22),
+   dove comincia il salone. Sta in uno pseudo-elemento e non in un div perche' il
+   lastricato non e' un mobile: e' il pavimento stesso. */
 .of-floor::after {
   content: '';
   position: absolute;
   left: 0;
-  top: 0;
+  top: 240px;
   right: 0;
-  height: 128px;
+  height: 112px;
   background-color: var(--sand);
   background-image:
     repeating-linear-gradient(
@@ -1161,4 +1161,202 @@
   height: 100%;
   width: 0;
   transition: width 0.5s ease;
+}
+
+/* =====================================================================
+   I DUE PIANI — il soppalco in fondo, la scala, e quello che ci sta sopra
+   =====================================================================
+
+   Visto dall'alto il soppalco e' la fascia in cima alla pianta: un altro
+   pavimento (e' un altro piano), il suo bordo e' un muro con la ringhiera, e la
+   scala e' una striscia di gradini che ci sale. Quanto e' alto lo dice il 3D;
+   qui basta che si legga "di la' e' un altro piano". Stesse regole dei mobili
+   disegnati: colori pieni a stop netti, la sagoma prima del dettaglio. */
+.of-stage {
+  --up-floor: #b98a5e;
+  --up-floor-lo: #9c6f47;
+  --up-floor-hi: #cfa173;
+  --rail: #e9dcc8;
+  --rail-lo: #8b7a6a;
+}
+.of-soppalco {
+  position: absolute;
+  pointer-events: none;
+  background-color: var(--up-floor);
+  background-image:
+    repeating-linear-gradient(90deg, var(--up-floor-lo) 0 1px, var(--up-floor-hi) 1px 2px, transparent 2px 12px),
+    repeating-linear-gradient(180deg, transparent 0 47px, rgba(60, 30, 15, 0.18) 47px 48px);
+}
+/* Il bordo del soppalco: il muro, e in cima la ringhiera — un corrimano chiaro e i
+   montanti ogni dodici. E' quello che dice "da qui si cade". */
+.of-wall.bordo {
+  background-image:
+    linear-gradient(180deg, var(--rail) 0 2px, var(--rail-lo) 2px 3px, transparent 3px),
+    repeating-linear-gradient(90deg, transparent 0 10px, var(--rail-lo) 10px 12px),
+    linear-gradient(180deg, transparent 0 3px, var(--wall) 3px);
+  background-size:
+    100% 100%,
+    100% 7px,
+    100% 100%;
+  background-repeat: no-repeat;
+}
+/* Le pareti della sala riunioni sono vetro: un telaio, e dentro si vede. */
+.of-wall.vetro {
+  background-color: rgba(190, 230, 240, 0.35);
+  background-image:
+    linear-gradient(90deg, var(--rail-lo) 0 2px, transparent 2px calc(100% - 2px), var(--rail-lo) calc(100% - 2px)),
+    repeating-linear-gradient(180deg, var(--rail-lo) 0 1px, transparent 1px 32px);
+  box-shadow: 2px 2px 0 rgba(46, 28, 44, 0.18);
+}
+/* La scala: dodici gradini di legno, il filo chiaro del bordo di ognuno in cima. */
+.of-scala {
+  position: absolute;
+  pointer-events: none;
+  background-color: var(--wood);
+  background-image:
+    repeating-linear-gradient(180deg, var(--wood-hi) 0 2px, var(--wood) 2px 7px, var(--wood-lo) 7px 9px, transparent 9px 9.33px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px calc(100% - 2px), rgba(0, 0, 0, 0.18) calc(100% - 2px));
+  box-shadow: inset 0 0 0 1px var(--of-contorno);
+}
+.of-ringhiera {
+  position: absolute;
+  background: repeating-linear-gradient(180deg, var(--rail) 0 2px, var(--rail-lo) 2px 3px, transparent 3px 8px);
+  box-shadow:
+    inset 1px 0 0 var(--rail),
+    2px 2px 0 var(--shade);
+}
+
+/* ---- il bagno: il water e il lavabo, bianchi, e il cartello sul muro ---- */
+.of-wc {
+  position: absolute;
+  background:
+    radial-gradient(ellipse 5px 6px at 50% 64%, #cfe3ea 0 99%, transparent 100%),
+    radial-gradient(ellipse 7px 8px at 50% 62%, #fbfbf8 0 99%, transparent 100%),
+    linear-gradient(#e8ecec 0 0) 2px 0 / 12px 6px no-repeat;
+  filter: drop-shadow(1px 1px 0 var(--of-contorno)) drop-shadow(2px 2px 0 var(--shade));
+}
+.of-lavabo {
+  position: absolute;
+  background:
+    radial-gradient(ellipse 5px 4px at 50% 60%, #bcd6e0 0 99%, transparent 100%),
+    linear-gradient(#5c6a72 0 0) 7px 1px / 2px 4px no-repeat,
+    linear-gradient(180deg, #fbfbf8 0 70%, #d9dddd 70%);
+  border-radius: 2px;
+  filter: drop-shadow(1px 1px 0 var(--of-contorno)) drop-shadow(2px 2px 0 var(--shade));
+}
+.of-cartello {
+  position: absolute;
+  background: #2f6f7a;
+  color: #fff;
+  font: 700 7px/10px var(--font, sans-serif);
+  letter-spacing: 1px;
+  text-align: center;
+  box-shadow:
+    inset 0 0 0 1px #f4f1ea,
+    1px 1px 0 var(--of-contorno);
+  pointer-events: none;
+}
+
+/* ---- la sala svago ---- */
+/* Il divano rosa ad angolo: lo schienale contro la vetrata, il bracciolo a sinistra, tre cuscini. */
+.of-divano {
+  position: absolute;
+  background:
+    linear-gradient(#e64f93 0 0) 0 0 / 100% 9px no-repeat,
+    linear-gradient(#e64f93 0 0) 0 0 / 8px 100% no-repeat,
+    repeating-linear-gradient(90deg, #f27bb0 0 11px, #d9447f 11px 12px) 8px 9px / calc(100% - 8px) calc(100% - 13px) no-repeat,
+    linear-gradient(#c23a73 0 0) 0 100% / 100% 4px no-repeat;
+  box-shadow: inset 0 0 0 1px var(--of-contorno);
+  filter: drop-shadow(2px 2px 0 var(--shade));
+}
+/* Il cucinino: un mobile basso col piano chiaro, il bollitore e due tazze sopra. */
+.of-cucinino {
+  position: absolute;
+  background:
+    linear-gradient(#3d4b55 0 0) 4px 2px / 6px 6px no-repeat,
+    linear-gradient(#e96c58 0 0) 14px 4px / 4px 4px no-repeat,
+    linear-gradient(#5fb7c3 0 0) 21px 4px / 4px 4px no-repeat,
+    linear-gradient(180deg, transparent 0 8px, #f1e9dc 8px 11px, var(--wood) 11px calc(100% - 2px), var(--wood-lo) calc(100% - 2px));
+  filter: drop-shadow(2px 2px 0 var(--shade));
+}
+.of-cucinino::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  bottom: 0;
+  box-shadow: inset 0 0 0 1px var(--of-contorno);
+}
+/* Il frigo: bianco, la maniglia, e la riga del freezer. */
+.of-frigo {
+  position: absolute;
+  background:
+    linear-gradient(#9aa7b0 0 0) 13px 4px / 2px 6px no-repeat,
+    linear-gradient(#9aa7b0 0 0) 13px 14px / 2px 8px no-repeat,
+    linear-gradient(180deg, #fdfdfb 0 11px, #b9c2c6 11px 12px, #f1f3f1 12px);
+  box-shadow: inset 0 0 0 1px var(--of-contorno);
+  filter: drop-shadow(2px 2px 0 var(--shade));
+}
+/* Il ping-pong: il tavolo blu col bordo bianco, la linea in mezzo e la rete. */
+.of-pingpong {
+  position: absolute;
+  background:
+    linear-gradient(#f4f1ea 0 0) 50% 0 / 2px 100% no-repeat,
+    linear-gradient(#f4f1ea 0 0) 0 50% / 100% 1px no-repeat,
+    linear-gradient(#2c5d8f 0 0) 2px 2px / calc(100% - 4px) calc(100% - 8px) no-repeat,
+    linear-gradient(180deg, #f4f1ea 0 calc(100% - 4px), #1f3f61 calc(100% - 4px));
+  box-shadow: inset 0 0 0 1px var(--of-contorno);
+  filter: drop-shadow(2px 2px 0 var(--shade));
+}
+/* Il calcetto: il campo verde, le stecche di traverso con le loro manopole. */
+.of-calcetto {
+  position: absolute;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 7px, #c9ced2 7px 8px, transparent 8px 12px),
+    linear-gradient(#3e8f4f 0 0) 4px 3px / calc(100% - 8px) calc(100% - 9px) no-repeat,
+    linear-gradient(180deg, var(--wood) 0 calc(100% - 4px), var(--wood-lo) calc(100% - 4px));
+  box-shadow: inset 0 0 0 1px var(--of-contorno);
+  filter: drop-shadow(2px 2px 0 var(--shade));
+}
+
+/* ---- la sala riunioni: il tavolo tondo, dodici sedie attorno, la lavagna ---- */
+.of-sedieTonde {
+  position: absolute;
+  pointer-events: none;
+  --sedia: #e64f93;
+  background-image:
+    linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0),
+    linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0),
+    linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0),
+    linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0);
+  background-size: 8px 8px;
+  background-repeat: no-repeat;
+  background-position:
+    59px 32px, 51px 43px, 38px 49px, 22px 49px, 9px 43px, 1px 32px,
+    1px 20px, 9px 9px, 22px 3px, 38px 3px, 51px 9px, 59px 20px;
+  filter: drop-shadow(1px 1px 0 var(--of-contorno));
+}
+.of-tavoloTondo {
+  position: absolute;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 45%, #5aa35f 0 3px, transparent 3.5px),
+    radial-gradient(ellipse at 50% 40%, var(--wood-hi) 0 55%, var(--wood) 56% 80%, var(--wood-lo) 81%);
+  box-shadow:
+    0 0 0 1px var(--of-contorno),
+    2px 2px 0 var(--shade);
+}
+/* La lavagna bianca sul cavalletto: il telaio, due righe scritte, e le gambe. */
+.of-lavagna {
+  position: absolute;
+  background:
+    linear-gradient(#e96c58 0 0) 6px 6px / 14px 1px no-repeat,
+    linear-gradient(#5fb7c3 0 0) 6px 10px / 20px 1px no-repeat,
+    linear-gradient(#5fb7c3 0 0) 12px 14px / 10px 1px no-repeat,
+    linear-gradient(#fdfdfb 0 0) 2px 2px / calc(100% - 4px) 18px no-repeat,
+    linear-gradient(var(--rail-lo) 0 0) 0 0 / 100% 22px no-repeat,
+    linear-gradient(var(--rail-lo) 0 0) 4px 22px / 2px 8px no-repeat,
+    linear-gradient(var(--rail-lo) 0 0) calc(100% - 6px) 22px / 2px 8px no-repeat;
+  filter: drop-shadow(2px 2px 0 var(--shade));
 }

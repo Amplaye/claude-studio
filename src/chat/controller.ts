@@ -24,7 +24,7 @@ import { pickFiles, previewFile, stashFile } from './attach';
 import { type CommandHost, runLocalCommand } from './commands';
 import { inPlans, planDecision } from './planGuard';
 import { planName, planSavedMessage } from './planReady';
-import { plansDir } from '../context/paths';
+import { defaultMode, plansDir } from '../context/paths';
 import { Checkpoints } from './checkpoints';
 import { DEFAULT_PREFS } from '../engine/protocol';
 import { ideServer } from '../engine/ide';
@@ -44,11 +44,11 @@ import {
 } from './editor';
 import type { AskRequest } from '../engine/session';
 import { Session } from '../engine/session';
-import { recentSessions, replaySession } from './history';
+import { recentSessions, replaySession, replayUntil } from './history';
 import { type Past, page, seqIndex, slimToolEnd } from './pages';
 import { sound } from './sound';
 import { tips } from './tips';
-import { forgetSession, liveSessions, neighbourNotice, readSessionNames, writeSessionName } from '../context/sessions';
+import { forgetSession, inWorktreeOf, liveSessions, neighbourNotice, readSessionNames, writeSessionName } from '../context/sessions';
 import { announceLang, t } from '../shared/i18n';
 import { openWeb } from '../shared/browser';
 import { tasks } from '../tasks/store';
@@ -94,6 +94,9 @@ const COMMANDS_KEY = 'claudeStudio.commands.v2';
  * Sta in workspaceState perche' una sessione appartiene al progetto, non a te.
  */
 const LAST_SESSION_KEY = 'claudeStudio.lastSession';
+
+/** L'ultima modalita' scelta dalla testata: il punto di partenza se i settings tacciono. */
+const MODE_KEY = 'claudeStudio.lastMode';
 
 /**
  * Il modello da mettere quando non ce n'e' uno scelto. Non essendoci piu'
@@ -248,6 +251,14 @@ export class ChatController {
   private fixRound = 0;
   private mode: Mode = 'bypassPermissions';
   /**
+   * La modalita' l'hai scelta tu (o non c'e' un `defaultMode` nei settings, e allora
+   * vale Yolo, com'e' sempre stato): si dice al motore. Altrimenti si tace, e la CLI
+   * parte da quella dei settings — e' cosi' che "/permissions" conta qualcosa.
+   */
+  private modeChosen = true;
+  /** L'hai cambiata dalla testata, in questa chat. */
+  private picked = false;
+  /**
    * L'ultima modalita' detta dalla CLI. Conta solo quando cambia: lo stesso valore
    * ripetuto a ogni turno non dice niente, e puo' arrivare in ritardo su un cambio
    * appena chiesto dalla testata — preso per buono, riporterebbe indietro il bottone.
@@ -261,7 +272,7 @@ export class ChatController {
   /** Quando e' partito l'ultimo messaggio tuo: il ripiego per trovare il piano. */
   private turnSince = 0;
   /** Conversazione da riprendere alla prossima accensione del motore. */
-  private resume?: { id: string; fork: boolean };
+  private resume?: { id: string; fork: boolean; at?: string };
   /**
    * La conversazione che questa chat ha davanti adesso, motore acceso o spento.
    * Va detta alle facce (wire `sid`): e' quello che ognuna si mette da parte per
@@ -332,6 +343,7 @@ export class ChatController {
     this.modelsFrom = ctx.globalState.get<string>(MODELS_CLI_KEY) ?? '';
     this.commands = ctx.globalState.get<{ name: string; description: string }[]>(COMMANDS_KEY) ?? [];
     this.freshModels(false);
+    this.startMode();
     // L'aggiornamento automatico gira mezzo minuto dopo l'avvio, cioe' a schede gia'
     // aperte: quando cambia la CLI, ognuna ricontrolla il suo elenco.
     this.offCli = onCliReset(() => this.freshModels(true));
@@ -450,6 +462,7 @@ export class ChatController {
     s.post({ k: 'prefs', value: this.prefs });
     if (this.models.length) s.post({ k: 'models', items: this.models });
     if (this.commands.length) s.post({ k: 'commands', items: this.commands });
+    s.post({ k: 'neighbours', items: this.neighbours });
     // La coda della conversazione, in un colpo solo. Il resto la pagina lo chiede
     // scorrendo in su (vedi `older`): rimandarla tutta, un evento per messaggio, era
     // quello che rendeva lento ogni cambio di conversazione.
@@ -585,9 +598,22 @@ export class ChatController {
         `(Read for text, PDFs and notebooks) before answering.`;
       full = full.trim();
     }
+    // I file viaggiano a parte dall'eco: nel messaggio vero sono gia' dentro `full`
+    // come percorsi, qui servono solo perche' la chat possa disegnarli attaccati al
+    // messaggio, esattamente come fa con le immagini. Checkpoint e partita nuova
+    // dell'autofix li apre `starting`, quando il messaggio parte davvero.
+    this.ensureSession().send(full, images, text, files);
+  }
+
+  /**
+   * Un tuo messaggio entra nel discorso (vedi `starting` in engine/session.ts): non
+   * quando l'hai scritto, ma quando parte — uno in fila dietro a un turno in corso,
+   * aperto subito, spezzerebbe a meta' il checkpoint e l'autofix di quel turno.
+   */
+  private starting(prompt: string, uuid: string): number {
     // Da qui in poi le modifiche appartengono a questo messaggio: e' il punto a
     // cui "/rewind" sa tornare.
-    const cp = this.checkpoints.begin(text);
+    const cp = this.checkpoints.begin(prompt, uuid);
     // Un messaggio tuo apre una partita nuova per l'autofix: i file toccati tornano a
     // zero, i giri pure, e si fotografa com'erano gli errori *prima*, che e' l'unico
     // modo per distinguere quelli che nascono adesso da quelli di ieri.
@@ -597,10 +623,7 @@ export class ChatController {
     this.errorsBefore = errorSnapshot();
     this.planWritten = '';
     this.turnSince = Date.now();
-    // I file viaggiano a parte dall'eco: nel messaggio vero sono gia' dentro `full`
-    // come percorsi, qui servono solo perche' la chat possa disegnarli attaccati al
-    // messaggio, esattamente come fa con le immagini.
-    this.ensureSession().send(full, images, text, files, false, cp);
+    return cp;
   }
 
   /** Il fermaglio: il selettore di VS Code, senza filtri. */
@@ -772,12 +795,9 @@ export class ChatController {
       showHelp: () => void this.showHelp(),
       showStatus: () => void this.showStatus(),
       // Non ripassa da send(): li' verrebbe riletto come comando e non partirebbe
-      // mai. Un checkpoint pero' si apre lo stesso — cambia file come un turno
-      // qualsiasi, e "/rewind" deve poterlo disfare.
-      askEngine: (prompt) => {
-        const cp = this.checkpoints.begin(prompt);
-        this.ensureSession().send(prompt, undefined, prompt, undefined, false, cp);
-      },
+      // mai. Un checkpoint pero' si apre lo stesso (in `starting`) — cambia file come
+      // un turno qualsiasi, e "/rewind" deve poterlo disfare.
+      askEngine: (prompt) => this.ensureSession().send(prompt, undefined, prompt),
     };
   }
 
@@ -841,6 +861,8 @@ export class ChatController {
     const what = await vscode.window.showQuickPick(choices, { title: t(lang, 'rewind.what') });
     if (!what) return;
 
+    // Prima del ripristino, che il punto lo butta via.
+    const uuid = this.checkpoints.uuidOf(pick.id);
     if (what.action === 'both' || what.action === 'code') {
       const { restored, skipped } = await this.checkpoints.restore(pick.id);
       if (skipped.length) {
@@ -855,10 +877,14 @@ export class ChatController {
     }
 
     if (what.action === 'both' || what.action === 'talk') {
-      // La conversazione torna indietro riaprendo la sessione su un ramo nuovo:
-      // quella di prima resta intera, come quando si sceglie un punto passato.
+      // La conversazione torna indietro riaprendo la sessione su un ramo nuovo, fermo
+      // a prima del messaggio scelto: quella di prima resta intera.
       const mine = owned.all().find((s) => s.key === this.key);
-      if (mine?.id) await this.open(mine.id, true);
+      const point = mine?.id && uuid ? await replayUntil(mine.id, currentCwd(), uuid) : null;
+      if (point && !point.at) this.newSession(); // era il primo: prima non c'era niente
+      else if (point) await this.open(mine!.id, true, point.past, point.at);
+      // Il messaggio nella trascrizione non c'e' (CLI vecchia): almeno il ramo nuovo.
+      else if (mine?.id) await this.open(mine.id, true);
     }
   }
 
@@ -942,12 +968,12 @@ export class ChatController {
    * motore di riprenderla al prossimo messaggio. `fork` la lascia intatta e
    * lavora su un ramo nuovo.
    */
-  async open(id: string, fork = false, past?: Wire[]) {
+  async open(id: string, fork = false, past?: Wire[], at?: string) {
     // `wait`: la pagina non disegna la schermata vuota per il decimo di secondo che
     // serve a leggere la trascrizione — la conversazione arriva subito dietro.
     this.clear({ wait: true });
     const epoch = this.epoch;
-    this.resume = { id, fork };
+    this.resume = { id, fork, at };
     // La barra di contesto lo sa subito, non al prossimo messaggio: il motore
     // parte solo quando scrivi, e fino ad allora il pannello indicherebbe ancora
     // la conversazione di prima. Un fork non ha ancora un id suo: quello arriva
@@ -1070,12 +1096,35 @@ export class ChatController {
     this.checkpoints.clear(); // i punti di prima appartenevano alla conversazione andata
     owned.end(this.key); // la card della barra di contesto non ha piu' niente da mostrare
     tasks.clear(this.key); // le task erano di quella conversazione
+    this.startMode(); // un "/permissions" cambiato nel frattempo vale da qui
     this.broadcast({ k: 'reset', tip: tips.next(), ...(opts?.wait ? { wait: true } : {}) });
     this.broadcast({ k: 'mode', value: this.mode });
     this.titleChanged();
   }
 
-  setMode(value: Mode) {
+  /**
+   * Da dove parte una conversazione: il `defaultMode` dei settings, se c'e'; se no
+   * l'ultima che hai scelto; se no Yolo. Una scelta fatta in questa chat vale finche'
+   * resta aperta.
+   */
+  private startMode() {
+    if (this.picked) return;
+    const set = defaultMode(currentCwd());
+    const last = this.ctx.globalState.get<string>(MODE_KEY) ?? '';
+    // `dontAsk` e `auto` la testata non li sa mostrare: si vede "default", ma alla CLI
+    // non si dice niente e vale quello dei settings.
+    this.mode = (MODES.has(set) ? set : set ? 'default' : MODES.has(last) ? last : 'bypassPermissions') as Mode;
+    this.modeChosen = !set;
+  }
+
+  /** `picked`: dalla testata. L'uscita dal plan mode dopo un piano approvato non lo e'. */
+  setMode(value: Mode, picked = true) {
+    // Scelta tua: vale per il resto di questa chat, e per la prossima se i settings tacciono.
+    this.modeChosen = true;
+    if (picked) {
+      this.picked = true;
+      void this.ctx.globalState.update(MODE_KEY, value);
+    }
     if (this.mode === value) return;
     this.mode = value;
     void this.session?.setPermissionMode(value);
@@ -1245,6 +1294,7 @@ export class ChatController {
   }
 
   dispose() {
+    clearInterval(this.neighbourTimer);
     this.offCli();
     this.closeAllPending('Extension closed.');
     this.endEngine();
@@ -1261,14 +1311,14 @@ export class ChatController {
    * the ones who know it's over.
    */
   private endEngine() {
-    // Il motore sa il suo id solo se e' acceso. Riaprendo una conversazione dalla
-    // cronologia non lo e' — riparte al primo messaggio — e senza il ripiego su
-    // `owned` l'annuncio su disco restava li' a farsi disegnare come una card di
-    // qualcun altro, con l'aggravante che la nostra non c'era piu' per assorbirla.
-    const id = this.session?.sessionId ?? owned.all().find((s) => s.key === this.key)?.id;
-    this.session?.dispose();
+    // Solo il file del nostro motore, se e' acceso: quello di un altro processo sulla
+    // stessa conversazione (un terminale, un'altra finestra) e' vivo e non e' nostro.
+    // Uno morto lo spazza via `liveSessions` da solo.
+    const s = this.session;
+    const id = s?.sessionId;
+    s?.dispose();
     this.session = undefined;
-    if (id) forgetSession(id);
+    if (id && s?.startedAt) forgetSession(id, s.startedAt);
   }
 
   // ---- permessi ----------------------------------------------------------
@@ -1381,7 +1431,7 @@ export class ChatController {
     // Il piano approvato deve poter essere eseguito: restare in "plan" bloccherebbe
     // ogni scrittura subito dopo aver detto di si'.
     if (p.kind === 'plan') {
-      this.setMode(choice === 'always' ? 'acceptEdits' : 'default');
+      this.setMode(choice === 'always' ? 'acceptEdits' : 'default', false);
       this.emit({
         k: 'ask_done',
         id,
@@ -1450,7 +1500,8 @@ export class ChatController {
       cliPath: cli,
       emit: (e) => this.emit(e),
       ask: this.ask,
-      permissionMode: this.mode,
+      // Detta solo se scelta: altrimenti la CLI parte dal `defaultMode` dei settings.
+      ...(this.modeChosen ? { permissionMode: this.mode } : {}),
       model: this.prefs.model,
       effort: this.prefs.effort,
       thinking: this.prefs.thinking,
@@ -1469,7 +1520,8 @@ export class ChatController {
         };
       },
       neighbours: (selfId) => neighbourNotice(liveSessions(currentCwd()).filter((s) => s.id !== selfId)),
-      ...(this.resume ? { resume: this.resume.id, fork: this.resume.fork } : {}),
+      ...(this.resume ? { resume: this.resume.id, fork: this.resume.fork, resumeAt: this.resume.at } : {}),
+      starting: (prompt, uuid) => this.starting(prompt, uuid),
     });
     // La ripresa vale per l'accensione, non per sempre: se poi si azzera la
     // conversazione non deve tornare fuori quella di prima.
@@ -1608,6 +1660,7 @@ export class ChatController {
     // conversazione, o l'aiutante lanciato da quella chiamata Agent — e lo store sa
     // chi e' il destinatario. Mai da una trascrizione riletta (vedi `replaying`).
     if (e.k === 'tool_start' && !this.replaying) {
+      tasks.usedTool(this.key, e.parent ?? null, e.name);
       if (MEMORY_TOOL.test(e.name)) tasks.consulting(this.key, e.id, e.parent ?? null, e.name, e.input);
       else if (e.name === 'SendMessage') tasks.messaged(this.key, e.id, e.parent ?? null, e.input);
     }
@@ -1826,6 +1879,31 @@ export class ChatController {
 
   private broadcast(e: Wire) {
     for (const s of this.surfaces) s.post(e);
+  }
+
+  /**
+   * Chi altro lavora in questo progetto, adesso. Lo si guarda ogni dieci secondi e si
+   * manda solo quando cambia: e' la stessa domanda che si fa il modello a ogni
+   * messaggio (vedi `neighbours` della sessione), detta anche a te.
+   */
+  private neighbours: { name: string; worktree: string }[] = [];
+  private neighbourTimer = setInterval(() => this.paintNeighbours(), 10_000);
+  private paintNeighbours() {
+    let items: { name: string; worktree: string }[] = [];
+    try {
+      const cwd = currentCwd();
+      items = liveSessions(cwd, { worktrees: true })
+        .filter((n) => n.id !== this.sid)
+        .map((n) => ({
+          name: n.tabName || readSessionNames()[n.id] || n.id.slice(0, 8),
+          worktree: inWorktreeOf(n.cwd, cwd) ? nodePath.basename(n.cwd) : '',
+        }));
+    } catch {
+      return; // una cartella delle sessioni illeggibile: resta quello che c'era
+    }
+    if (JSON.stringify(items) === JSON.stringify(this.neighbours)) return;
+    this.neighbours = items;
+    this.broadcast({ k: 'neighbours', items });
   }
 
   /**

@@ -1716,6 +1716,41 @@ for (const surface of ['view', 'panel']) {
   if (bad.length > 8) fails.push(`[widths] …and ${bad.length - 8} more`);
 }
 
+// ---- the office tab, from just past the split (1001px) to a 2900px monitor ----
+// The office strip and the chat header sit side by side: neither may overflow,
+// clip the state or a meter label, or be taller than the other (a step in the
+// middle of the screen).
+{
+  const bad = [];
+  const page = await browser.newPage({ viewport: { width: 1001, height: 500 }, colorScheme: 'dark' });
+  await page.goto(url + '?office');
+  await page.waitForTimeout(900);
+  await page.evaluate(() => window.postMessage({ k: 'busy', value: true }, '*'));
+  for (let w = 1001; w <= 2900; w += 63) {
+    await page.setViewportSize({ width: w, height: 500 });
+    await page.waitForTimeout(60);
+    const r = await page.evaluate(() => {
+      const bar = document.querySelector('.of-bar');
+      const top = document.querySelector('.top');
+      const what = document.getElementById('actWhat');
+      const cut = (n) => n && n.offsetWidth > 0 && n.scrollWidth > n.clientWidth + 1;
+      return {
+        step: Math.abs(bar.getBoundingClientRect().height - top.getBoundingClientRect().height),
+        barOver: bar.scrollWidth - bar.clientWidth,
+        topOver: top.scrollWidth - top.clientWidth,
+        state: cut(what),
+        meter: [...document.querySelectorAll('.of-cell-lab, .of-cell-short')].some(cut),
+      };
+    });
+    if (r.step > 1) bad.push(`${w}px: office strip and chat header differ by ${r.step}px`);
+    if (r.barOver > 1 || r.topOver > 1) bad.push(`${w}px: the top bar overflows (${r.barOver}/${r.topOver})`);
+    if (r.state) bad.push(`${w}px: the state beside the office is clipped`);
+    if (r.meter) bad.push(`${w}px: a usage label is clipped`);
+  }
+  await page.close();
+  for (const b of bad.slice(0, 8)) fails.push('[office bar] ' + b);
+}
+
 await browser.close();
 
 if (fails.length) {

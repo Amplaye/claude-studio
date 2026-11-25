@@ -94,6 +94,39 @@ async function main() {
   const f = cp.begin('just reads');
   await cp.before('Read', { file_path: file });
   t(cp.filesAt(f) === 0, 'una lettura si e’ messa da parte un file: ' + cp.filesAt(f));
+
+  // Un file binario torna byte per byte: letto come testo, un PNG tornava rovinato.
+  const png = path.join(tmp, 'pic.bin');
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80, 0xc3]);
+  fs.writeFileSync(png, bytes);
+  const g = cp.begin('touches a binary', 'u-g');
+  t(cp.uuidOf(g) === 'u-g', 'il punto non ricorda l’uuid del suo messaggio: ' + cp.uuidOf(g));
+  await cp.before('Write', { file_path: png });
+  fs.writeFileSync(png, 'garbage');
+  await cp.restore(g);
+  t(Buffer.compare(fs.readFileSync(png), bytes) === 0, 'un file binario e’ tornato diverso');
+
+  // Uno che non si legge (qui una cartella) non e' "non c'era": non va cancellato.
+  const dir = path.join(tmp, 'a-dir');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep');
+  const h = cp.begin('unreadable target');
+  await cp.before('Write', { file_path: dir });
+  const r3 = await cp.restore(h);
+  t(fs.existsSync(path.join(dir, 'keep.txt')), 'un file illeggibile e’ stato cancellato dal ripristino');
+  t(r3.skipped.includes(dir), 'un file illeggibile non e’ detto saltato: ' + JSON.stringify(r3));
+
+  // Senza permesso di lettura: prima valeva "non c'era", e il ripristino lo cancellava.
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    const locked = path.join(tmp, 'locked.txt');
+    fs.writeFileSync(locked, 'mine');
+    fs.chmodSync(locked, 0o200);
+    const k = cp.begin('locked target');
+    await cp.before('Edit', { file_path: locked });
+    await cp.restore(k);
+    t(fs.existsSync(locked), 'un file senza permesso di lettura e’ stato cancellato dal ripristino');
+    fs.chmodSync(locked, 0o600);
+  }
 }
 
 main()

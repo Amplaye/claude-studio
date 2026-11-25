@@ -151,6 +151,12 @@ export interface AgentItem {
   summary?: string;
   /** Le note della memoria che ha consultato. */
   consulted?: string[];
+  /** Il modello chiesto quando e' stato lanciato ("opus"); vuoto = quello della conversazione. */
+  model?: string;
+  /** Quanti strumenti ha usato finora. */
+  tools?: number;
+  /** L'ultima volta che ha scritto in un file (epoch ms). */
+  editedAt?: number;
   /**
    * Una faccenda di casa — un osservatore, una task che la CLI tiene per se': nel
    * pannello delle task si vede, ma non e' qualcuno al lavoro, e nell'ufficio non entra.

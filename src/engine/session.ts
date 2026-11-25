@@ -4,6 +4,7 @@
 // vivo fra un turno e l'altro, ed e' l'unica in cui funzionano interrupt,
 // setPermissionMode e canUseTool. Il generatore di input si sblocca a ogni messaggio
 // e si chiude solo con dispose(), altrimenti il processo non morirebbe mai.
+import { randomUUID } from 'node:crypto';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type {
   HookInput,
@@ -59,6 +60,8 @@ export interface SessionOptions {
   resume?: string;
   /** Riprendi su un ramo nuovo, lasciando intatta quella originale. */
   fork?: boolean;
+  /** Con `resume`: riprendi solo fino a questo messaggio compreso (e' "/rewind"). */
+  resumeAt?: string;
   /** '' = il modello predefinito della CLI, quello che useresti da terminale. */
   model?: string;
   /** '' solo se il modello non prende livelli d'impegno. */
@@ -81,6 +84,13 @@ export interface SessionOptions {
    * sola. Riceve l'id di questa conversazione, che non conta come vicina.
    */
   neighbours?: (selfId: string) => string | null;
+  /**
+   * Un tuo messaggio entra davvero nel discorso: adesso, non quando l'hai scritto —
+   * uno scritto a turno in corso aspetta in fila, e aprire il suo checkpoint prima
+   * spezzerebbe a meta' quello del turno che sta ancora lavorando. Riceve l'uuid
+   * che il messaggio avra' nella trascrizione e torna l'id del checkpoint.
+   */
+  starting?: (prompt: string, uuid: string) => number | undefined;
 }
 
 /**
@@ -185,6 +195,36 @@ const WORKING = [
   '- Subagents that write code at the same time get explicit, disjoint file lists; if',
   '  their files cannot be kept apart, run them one after the other.',
 ].join('\n');
+
+/**
+ * Un comando che sta fermo ad aspettare in primo piano, o null se puo' andare.
+ * Passano: quelli in background, le pause brevi (fino a 30 s) e i giri che
+ * finiscono da soli entro un minuto (`seq` contato, o un `timeout` corto) — per
+ * aspettare che parta un server locale servono. Si fermano: `gh run watch` in
+ * primo piano, un `sleep` lungo, e i giri senza fine con dentro uno `sleep`.
+ */
+export function waitingLoop(input: Record<string, unknown>): string | null {
+  if (input.run_in_background === true) return null;
+  const cmd = String(input.command ?? '');
+  const sleeps = [...cmd.matchAll(/\bsleep\s+(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+  const watch = /\bgh\s+run\s+watch\b/.test(cmd);
+  const loop = /\b(until|while)\b|\bfor\s+\w+\s+in\b/.test(cmd);
+  const longest = Math.max(0, ...sleeps);
+  let bound = Infinity; // quanto puo' durare il giro, se si sa
+  const seq = cmd.match(/\$\(\s*seq\s+(?:(\d+)\s+)?(\d+)\s*\)/);
+  if (seq) bound = (Number(seq[2]) - Number(seq[1] ?? 1) + 1) * longest;
+  const cap = cmd.match(/\btimeout\s+(\d+)/);
+  if (cap) bound = Math.min(bound, Number(cap[1]));
+  const waits = watch || longest > 30 || (loop && sleeps.length > 0 && bound > 60);
+  if (!waits) return null;
+  return (
+    'Claude Studio stopped this command: it waits in the foreground (polling, a long sleep or ' +
+    '`gh run watch`), and nothing else happens while it waits. Run it with `run_in_background: true` ' +
+    'and keep working: you are notified when it finishes. For CI, one background `gh run watch`. ' +
+    'Short waits still pass: a sleep up to 30s, or a loop bounded to about a minute ' +
+    '(e.g. `for i in $(seq 1 20); do curl -sf localhost:3000 && break; sleep 2; done`).'
+  );
+}
 
 /**
  * Piu' sessioni nella stessa cartella: un worktree a testa, e git fa da lucchetto.
@@ -294,8 +334,8 @@ type Outgoing = {
   dopo?: number;
   /** Mandato dall'estensione, non da te: nel discorso non ci va. */
   silent?: boolean;
-  /** Il checkpoint che ha aperto: viaggia con l'eco, non verso il motore. */
-  cp?: number;
+  /** L'uuid che avra' nella trascrizione: e' il punto a cui "/rewind" sa tornare. */
+  uuid: string;
 };
 
 /**
@@ -314,6 +354,10 @@ export class Session {
   private disposed = false;
   private q?: Query;
   private running?: Promise<void>;
+  /** Quale accensione e' quella buona: il generatore di un motore morto non deve rubare messaggi. */
+  private gen = 0;
+  /** Quando e' partito l'ultimo motore: il suo file in ~/.claude/sessions e' nato dopo. */
+  startedAt = 0;
 
   /**
    * Con un sub-agent al lavoro ci sono piu' messaggi in volo insieme, e i loro
@@ -401,16 +445,14 @@ export class Session {
     files?: SentFile[],
     /** Non e' roba tua: non entra nel discorso come se l'avessi scritto tu. Chi lo
         manda si disegna la sua card (vedi l'autofix in chat/controller.ts). */
-    silent?: boolean,
-    /** L'indice del checkpoint aperto per questo messaggio (vedi chat/checkpoints.ts). */
-    cp?: number
+    silent?: boolean
   ) {
     if (this.disposed) return;
     // `files` non viaggia verso il motore: i percorsi sono gia' dentro `text`,
     // rimandarli vorrebbe dire scriverli due volte nello stesso messaggio. Resta qui
     // solo per le pastiglie, che sono roba da guardare.
     const queued = this.busy;
-    const one: Outgoing = { id: `q${++seq}`, text, images, echo, files, queued, silent: !!silent, cp };
+    const one: Outgoing = { id: `q${++seq}`, text, images, echo, files, queued, silent: !!silent, uuid: randomUUID() };
     // La finestra e' solo per la roba tua: l'autofix non si corregge a mano, e non
     // deve infilarsi in un turno in corso solo perche' e' scattato un timer.
     if (queued && !silent) this.apri(one);
@@ -418,7 +460,7 @@ export class Session {
     if (silent) {
       /* niente eco: chi l'ha mandato lo racconta a modo suo */
     } else if (queued) this.o.emit({ k: 'queued', id: one.id, text: echo ?? text, images, files });
-    else this.o.emit({ k: 'user', text: echo ?? text, images, files, cp });
+    else this.o.emit({ k: 'user', text: echo ?? text, images, files, cp: this.o.starting?.(echo ?? text, one.uuid) });
     this.setBusy(true);
     if (!this.running) this.running = this.run();
     this.wake?.();
@@ -490,6 +532,8 @@ export class Session {
   }
 
   async setPermissionMode(mode: PermissionMode) {
+    // Tenuta anche qui: se il motore muore, quello che riparte deve avere questa.
+    this.o.permissionMode = mode;
     try {
       await this.q?.setPermissionMode(mode);
     } catch {
@@ -541,8 +585,8 @@ export class Session {
 
   // ---- input streaming --------------------------------------------------
 
-  private async *input(): AsyncGenerator<SDKUserMessage> {
-    while (!this.disposed) {
+  private async *input(gen: number): AsyncGenerator<SDKUserMessage> {
+    while (!this.disposed && gen === this.gen) {
       // Un messaggio per volta, e il prossimo quando la sua finestra e' scaduta.
       //
       // L'SDK tira da questo generatore appena puo': senza una condizione qui il
@@ -559,22 +603,27 @@ export class Session {
       // momento in cui puo' ancora cambiare quello che sta per succedere.
       const next = this.pending[0];
       if (!next || (this.turning && next.dopo != null && Date.now() < next.dopo)) {
+        let mine: (() => void) | undefined;
         await new Promise<void>((r) => {
-          this.wake = r;
+          this.wake = mine = r;
         });
-        this.wake = undefined;
-        continue;
+        // Solo la sua: quella di un motore nuovo, nel frattempo, non si tocca.
+        if (this.wake === mine) this.wake = undefined;
+        continue; // e se il suo motore e' morto, il `while` lo fa uscire senza prendere niente
       }
       const out = this.pending.shift()!;
       // Da qui il turno e' suo, e nessun altro messaggio passa finche' non finisce.
       this.turning = true;
+      // Uno che era in fila parte a turno di prima gia' chiuso, cioe' con `busy` spento.
+      this.setBusy(true);
       // Adesso parte davvero: la pastiglia sopra la barra di scrittura lascia il posto
       // al messaggio nel discorso. Quello che non era in fila l'ha gia' fatto in
       // `send`, ed e' il caso normale — la chat non deve aspettare il motore per
       // mostrarti quello che hai appena scritto.
       if (out.queued && !out.silent) {
         this.o.emit({ k: 'unqueued', id: out.id, sent: true });
-        this.o.emit({ k: 'user', text: out.echo ?? out.text, images: out.images, files: out.files, cp: out.cp });
+        const cp = this.o.starting?.(out.echo ?? out.text, out.uuid);
+        this.o.emit({ k: 'user', text: out.echo ?? out.text, images: out.images, files: out.files, cp });
       }
       // Le immagini incollate viaggiano come blocchi, prima del testo: e' l'ordine
       // in cui si guardano.
@@ -596,6 +645,7 @@ export class Session {
         message: { role: 'user', content },
         parent_tool_use_id: null,
         session_id: this.sessionId ?? '',
+        uuid: out.uuid as SDKUserMessage['uuid'],
       };
     }
   }
@@ -698,7 +748,8 @@ export class Session {
       includePartialMessages: true, // e' questo che fa arrivare il testo parola per parola
       // senza questo del sub-agent arrivano solo i tool: il suo discorso resta muto
       forwardSubagentText: true,
-      permissionMode: this.o.permissionMode ?? 'default',
+      // Solo se scelta: senza, la CLI parte dal `defaultMode` dei settings.
+      ...(this.o.permissionMode ? { permissionMode: this.o.permissionMode } : {}),
       canUseTool: this.canUseTool,
       // Le istruzioni di Claude Code, chieste per nome.
       //
@@ -729,13 +780,28 @@ export class Session {
       // ragionamento adattivo, cioe' la stessa cosa di "acceso", ma decisa altrove.
       thinking:
         this.o.thinking === 'off' ? { type: 'disabled' as const } : { type: 'adaptive' as const },
-      ...(this.o.resume ? { resume: this.o.resume, forkSession: !!this.o.fork } : {}),
+      // Un motore che riparte dopo essere morto riprende la sua conversazione, non
+      // quella da cui era nato: senza, il messaggio dopo ne apriva una nuova.
+      ...(this.sessionId
+        ? { resume: this.sessionId, forkSession: false }
+        : this.o.resume
+          ? {
+              resume: this.o.resume,
+              forkSession: !!this.o.fork,
+              ...(this.o.resumeAt ? { resumeSessionAt: this.o.resumeAt } : {}),
+            }
+          : {}),
       ...(this.o.ide ? { mcpServers: this.o.ide } : {}),
       // Il ricordo automatico. La CLI non lo fa da se' — provato: dall'Agent SDK non
       // arriva nessun `system/memory_recall` — quindi le note giuste le aggiunge un
       // hook, al momento in cui il tuo messaggio entra (vedi `onPrompt`).
       // Lo stesso hook dice anche se la cartella e' condivisa con altre sessioni vive.
-      ...(this.o.recall || this.o.neighbours ? { hooks: { UserPromptSubmit: [{ hooks: [this.onPrompt] }] } } : {}),
+      // PreToolUse e non canUseTool per checkpoint e guardiano: canUseTool la CLI lo
+      // salta in Yolo e per gli strumenti gia' permessi nei settings — provato.
+      hooks: {
+        ...(this.o.recall || this.o.neighbours ? { UserPromptSubmit: [{ hooks: [this.onPrompt] }] } : {}),
+        PreToolUse: [{ hooks: [this.onTool] }],
+      },
       // Chiamiamo la CLI installata sul PC: senza questo l'SDK cerca il proprio
       // binario nativo, che apposta non impacchettiamo.
       ...(this.o.cliPath ? { pathToClaudeCodeExecutable: this.o.cliPath } : {}),
@@ -749,7 +815,8 @@ export class Session {
 
     try {
       this.cliVersion = this.o.cliPath ? versionOf(this.o.cliPath) : '';
-      this.q = query({ prompt: this.input(), options });
+      this.startedAt = Date.now();
+      this.q = query({ prompt: this.input(++this.gen), options });
       for await (const m of this.q) this.onMessage(m);
     } catch (e) {
       if (!this.disposed) {
@@ -758,6 +825,8 @@ export class Session {
     } finally {
       this.setBusy(false);
       this.running = undefined;
+      // Il turno di un motore morto non finira' mai: chi e' in fila non deve aspettarlo.
+      this.turning = false;
     }
   }
 
@@ -853,6 +922,26 @@ export class Session {
     return out([shared, got.context].filter(Boolean).join('\n\n'));
   };
 
+  /**
+   * Prima di ogni strumento, in ogni modo (anche Yolo, anche per i sub-agent):
+   * il checkpoint prende com'era il file, e il guardiano ferma le attese in primo
+   * piano — misurato sulle sessioni vere: ore di `sleep` e di giri a interrogare
+   * CI e produzione mentre nessuno lavorava.
+   */
+  private onTool = async (input: HookInput): Promise<HookJSONOutput> => {
+    const i = input as { hook_event_name?: string; tool_name?: string; tool_input?: Record<string, unknown> };
+    if (i.hook_event_name !== 'PreToolUse' || !i.tool_name) return {};
+    const ti = i.tool_input ?? {};
+    // Com'era prima si prende adesso: qui il file e' ancora quello di partenza.
+    try {
+      await this.o.beforeTool?.(i.tool_name, ti);
+    } catch {
+      /* un checkpoint mancato non deve fermare lo strumento */
+    }
+    const why = i.tool_name === 'Bash' ? waitingLoop(ti) : null;
+    return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {};
+  };
+
   private canUseTool = async (
     toolName: string,
     input: Record<string, unknown>,
@@ -866,10 +955,6 @@ export class Session {
       mcpServer?: { name: string; source: string };
     }
   ): Promise<PermissionResult> => {
-    // Com'era prima si prende adesso: qui il file e' ancora quello di partenza.
-    // Prima di chiedere il permesso, non dopo — a permesso dato lo strumento
-    // scrive subito, e chi arrivasse dopo copierebbe gia' il lavoro fatto.
-    await this.o.beforeTool?.(toolName, input);
     return this.o.ask({
       id: opts.toolUseID,
       tool: toolName,
@@ -902,6 +987,7 @@ export class Session {
         {
           const pm = (m as { permissionMode?: unknown }).permissionMode;
           if ((m.subtype === 'init' || (m as any).subtype === 'status') && typeof pm === 'string' && pm) {
+            this.o.permissionMode = pm as PermissionMode; // anche quella cambiata da Claude
             this.o.emit({ k: 'cli_mode', value: pm });
           }
         }

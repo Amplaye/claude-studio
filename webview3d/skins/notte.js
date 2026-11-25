@@ -108,12 +108,15 @@
  * grandi — e' gia' stata bocciata una volta: qui il filo al neon sta fermo, la
  * citta' non lampeggia, di aloni non ce ne sono, e di suo si muovono solo le nuvole.
  */
+import { quota } from '../quota.js';
 import { rnd, TAU, U } from '../kit.js';
 
 const C = {
   // la stanza
   slab: '#141736', vuoto: '#0a0b20',
   wall: '#3d4375', wallHi: '#59619f', wallLo: '#2b305c', infisso: '#4a5189',
+  // Il soppalco: moquette scura a fasce, il neon lo fa la ringhiera.
+  soppalco: ['#262b4a', '#21253f', '#161a31'], ringhiera: '#5ef1ff',
   // i mobili
   wood: '#5b63a6', woodTop: '#757ec2', woodHi: '#9aa4e4', woodLo: '#434a82', woodDk: '#262b56',
   chair: '#6d5899', chairLo: '#4b3d72',
@@ -388,7 +391,12 @@ function sfondo(g, w, h) {
    una sfumatura — e tutte in una trama sola stesa sotto il blocco dei banchi: una
    chiamata al disegno, quante che siano le scrivanie. */
 function extra(K) {
-  const D = K.R.DESKS;
+  // Una trama per piano: le scrivanie di sotto e quelle del soppalco.
+  pozze(K, K.R.DESKS.slice(0, K.R.DI_SOTTO));
+  pozze(K, K.R.DESKS.slice(K.R.DI_SOTTO));
+}
+
+function pozze(K, D) {
   if (!D.length) return;
   const x0 = Math.min(...D.map((b) => b.x)) - 30;
   const y0 = Math.min(...D.map((b) => b.b)) - 50;
@@ -406,7 +414,7 @@ function extra(K) {
     }
   }
   tex.needsUpdate = true;
-  K.decalco(tex, x0, y0, w, d, 0.08, { somma: true });
+  K.decalco(tex, x0, y0, w, d, 0.08 + quota(D[0].x, D[0].b), { somma: true });
 }
 
 export default {

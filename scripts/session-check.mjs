@@ -1,0 +1,198 @@
+// The engine across its rough edges: a dead CLI, a message written mid-turn, /rewind.
+// node scripts/session-check.mjs          the file rules only, instant
+// node scripts/session-check.mjs --live   plus real turns through the CLI (model 'sonnet')
+//
+// Live, one conversation goes through all three:
+//   #5  a message written while a turn runs opens its checkpoint when it leaves the
+//       queue, not when it is written (that split the running turn's checkpoint);
+//   #2  the engine dies, the mode is changed while it is dead, and the next message
+//       must land in the SAME conversation with the NEW mode;
+//   #3  resuming at the point before a message forgets that message and what came
+//       after, and keeps what came before.
+import * as esbuild from 'esbuild';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const load = async (rel) => {
+  // Inside the project, so the bundle finds the SDK in node_modules.
+  const out = path.join(root, 'node_modules', '.cache', `claude-studio-sc-${process.pid}-${path.basename(rel)}.cjs`);
+  await esbuild.build({ entryPoints: [path.join(root, rel)], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent', external: ['@anthropic-ai/claude-agent-sdk', 'vscode'] });
+  try {
+    return createRequire(import.meta.url)(out);
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+};
+
+// ---- the session files, in a fake home ----------------------------------------
+const sessions = await load('src/context/sessions.ts');
+const procs = await load('src/context/procs.ts');
+{
+  const { samePath, forgetSession, anyLiveSession } = sessions;
+  assert.ok(samePath('c:\\Users\\x\\proj', 'C:\\Users\\X\\proj\\', 'win32'), 'win32: case and trailing slash are one folder');
+  assert.ok(!samePath('/a/Proj', '/a/proj', 'linux'), 'posix: case matters');
+  assert.ok(samePath('/a/proj/', '/a/proj', 'linux'), 'posix: trailing slash does not');
+
+  const realHome = process.env.HOME;
+  const realProfile = process.env.USERPROFILE;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-home-'));
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  try {
+    const dir = path.join(home, '.claude', 'sessions');
+    fs.mkdirSync(dir, { recursive: true });
+    const put = (pid, startedAt) =>
+      fs.writeFileSync(path.join(dir, `${pid}.json`), JSON.stringify({ pid, sessionId: 'S', startedAt, cwd: '/x' }));
+    assert.equal(anyLiveSession(), false, 'no files: nothing alive');
+    put(process.pid, 1000); // another process on the same conversation, started earlier
+    put(process.ppid, 5000); // our engine, started after `since`
+    assert.equal(anyLiveSession(), true, 'a live pid counts');
+    forgetSession('S', 4000);
+    assert.ok(fs.existsSync(path.join(dir, `${process.pid}.json`)), 'closing our tab deleted another process’s file');
+    assert.ok(!fs.existsSync(path.join(dir, `${process.ppid}.json`)), 'our own engine’s file was left behind');
+    forgetSession('S'); // you closed that card yourself: all of it goes
+    assert.ok(!fs.existsSync(path.join(dir, `${process.pid}.json`)), 'an explicit close left the file');
+  } finally {
+    for (const [k, v] of [['HOME', realHome], ['USERPROFILE', realProfile]]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  // Missing from the process list is "don't know", never "recycled" (Windows can't
+  // read StartTime of elevated processes, and that deleted live sessions' files).
+  await new Promise((r) => {
+    procs.refreshProcs(r);
+    setTimeout(r, 10000);
+  });
+  // Positive control: a file "born" in 1970 with our pid is a recycled number — so the snapshot is real.
+  assert.equal(procs.recycledPid(process.pid, 1, undefined), true, 'the process snapshot is empty or wrong');
+  const born = Date.now() - process.uptime() * 1000;
+  assert.equal(procs.recycledPid(process.pid, born, undefined), false, 'our own process was called recycled');
+  assert.equal(procs.recycledPid(2 ** 22 + 12345, 1, undefined), false, 'a pid missing from the snapshot was called recycled');
+}
+console.log('rules ok');
+
+if (process.argv.includes('--live')) {
+  const { Session } = await load('src/engine/session.ts');
+  const { claudeCli } = await load('src/engine/cli.ts');
+  const { replayUntil } = await load('src/chat/history.ts');
+  const { defaultMode, sessionsDir } = await load('src/context/paths.ts');
+  /** #8: our engine's own file in ~/.claude/sessions must be one `forgetSession(id, since)` takes. */
+  const ownFile = (x, what) => {
+    const mine = fs
+      .readdirSync(sessionsDir())
+      .filter((f) => /^\d+\.json$/.test(f))
+      .map((f) => {
+        try {
+          return JSON.parse(fs.readFileSync(path.join(sessionsDir(), f), 'utf8'));
+        } catch {
+          return null;
+        }
+      })
+      .filter((m) => m?.sessionId === x.sessionId && Number(m.startedAt) >= x.startedAt);
+    assert.ok(mine.length, `${what}: no session file with this id started after the engine was spawned`);
+  };
+  const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sc-live-')));
+  const cliPath = claudeCli()?.path;
+
+  /** One Session, with a promise per "busy went off". */
+  const open = (extra) => {
+    const st = { starts: [], text: '', modes: [], errors: [], idle: null };
+    let idle;
+    const nextIdle = () => (st.idle = new Promise((r) => (idle = r)));
+    nextIdle();
+    let busy = false;
+    const s = new Session({
+      cwd,
+      cliPath,
+      model: 'sonnet',
+      permissionMode: 'bypassPermissions',
+      ask: async (r) => ({ behavior: 'allow', updatedInput: r.input }),
+      starting: (prompt, uuid) => {
+        st.starts.push({ prompt, uuid });
+        return st.starts.length;
+      },
+      emit: (e) => {
+        if (e.k === 'block_final' && e.kind === 'text') st.text += e.text + '\n';
+        if (e.k === 'cli_mode') st.modes.push(e.value);
+        if (e.k === 'error') st.errors.push(e.message);
+        if (e.k === 'busy' && e.value) busy = true;
+        if (e.k === 'busy' && !e.value && busy) {
+          busy = false;
+          const r = idle;
+          nextIdle();
+          r();
+        }
+      },
+      ...extra,
+    });
+    return { s, st };
+  };
+  const within = (p, ms, what) =>
+    Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error('timeout: ' + what)), ms))]);
+  /** Until nothing runs and nothing waits in the queue. */
+  const quiet = async (x, what) => {
+    do await within(x.st.idle, 180000, what);
+    while (x.s.busy || x.s.pending.length);
+  };
+
+  const { s, st } = open();
+  s.send('Remember the code word PELICAN. Reply only: ok');
+  await quiet({ s, st }, 'first turn');
+  assert.equal(st.starts.length, 1, 'the first message did not open its checkpoint');
+
+  // #5: written while a turn runs → no checkpoint until it leaves the queue.
+  s.send('Run this Bash command in the foreground and wait for it: sleep 8 && echo done. Then reply only: finished');
+  await new Promise((r) => setTimeout(r, 1500));
+  s.send('Reply only: second');
+  assert.equal(st.starts.length, 2, 'a queued message opened its checkpoint while the turn was still running');
+  await quiet({ s, st }, 'queued message');
+  assert.equal(st.starts.length, 3, 'the queued message never opened its checkpoint');
+  assert.equal(st.starts[2].prompt, 'Reply only: second', 'the queued message opened the wrong checkpoint');
+  const sid = s.sessionId;
+  assert.ok(sid, 'no session id');
+  ownFile(s, 'first engine');
+
+  // #2: the engine dies; the mode changes while it is dead; the next message.
+  s.q.close();
+  for (let i = 0; i < 100 && s.running; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(!s.running, 'the engine did not stop');
+  await s.setPermissionMode('plan');
+  st.modes.length = 0;
+  st.text = '';
+  s.send('What was the code word? Reply with just the word.');
+  await quiet({ s, st }, 'after the death');
+  assert.equal(s.sessionId, sid, 'the restarted engine opened a new conversation instead of resuming');
+  assert.match(st.text, /PELICAN/, 'the restarted engine forgot the conversation: ' + st.text.slice(0, 200));
+  assert.equal(st.modes[0], 'plan', 'the restarted engine came back with the old mode: ' + JSON.stringify(st.modes));
+  ownFile(s, 'restarted engine');
+  s.dispose();
+
+  // #3: back to before the second message (the sleep one): PELICAN stays, the sleep goes.
+  const point = await replayUntil(sid, cwd, st.starts[1].uuid);
+  assert.ok(point && point.at, 'the message is not in the transcript under the uuid we gave it');
+  assert.ok(point.past.some((e) => e.k === 'user' && /PELICAN/.test(e.text)), 'the replay lost what came before');
+  assert.ok(!point.past.some((e) => e.k === 'user' && /sleep 8/.test(e.text)), 'the replay kept the message rewound away');
+  // #4 too: no mode passed, so the CLI must start from the settings' defaultMode.
+  const b = open({ resume: sid, fork: true, resumeAt: point.at, permissionMode: undefined });
+  b.s.send('Two questions, answer as "WORD yes|no" only: what is the code word, and did I ever ask you to run a sleep command in this conversation?');
+  await quiet(b, 'rewound turn');
+  ownFile(b.s, 'forked engine');
+  b.s.dispose();
+  assert.equal(b.st.modes[0], defaultMode(cwd) || 'default', 'with no mode passed the CLI ignored the settings');
+  assert.notEqual(b.s.sessionId, sid, 'the rewind did not branch off');
+  assert.match(b.st.text, /PELICAN/, 'the rewind lost what came before: ' + b.st.text);
+  assert.match(b.st.text, /\bno\b/i, 'the rewind kept the message after the point: ' + b.st.text);
+  assert.deepEqual([...st.errors, ...b.st.errors], [], 'errors');
+
+  fs.rmSync(cwd, { recursive: true, force: true });
+  console.log('live ok — queued checkpoint, resume after death with the new mode, rewind to a point');
+}
+process.exit(0);

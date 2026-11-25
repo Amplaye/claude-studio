@@ -44,6 +44,8 @@ export class ContextMonitor {
   private status?: vscode.StatusBarItem;
   private timer?: NodeJS.Timeout;
   private watchers: fs.FSWatcher[] = [];
+  /** Il watch da riarmare dopo un errore: uno solo, e si spegne col monitor. */
+  private rearm?: ReturnType<typeof setTimeout>;
   private sinks = new Set<(d: CtxData) => void>();
   private disposables: vscode.Disposable[] = [];
   private queued = false;
@@ -126,6 +128,7 @@ export class ContextMonitor {
 
   dispose() {
     if (this.timer) clearInterval(this.timer);
+    clearTimeout(this.rearm);
     for (const w of this.watchers) {
       try {
         w.close();
@@ -179,7 +182,15 @@ export class ContextMonitor {
     this.watchers = [];
     for (const dir of [sessionsDir(), projectsDirFor(workspaceRoot())]) {
       try {
-        this.watchers.push(fs.watch(dir, { persistent: false }, () => this.tickSoon()));
+        const w = fs.watch(dir, { persistent: false }, () => this.tickSoon());
+        // Senza, una cartella cancellata o un EPERM su Windows buttava giu' l'estensione.
+        // Si riarma dopo un po': la cartella puo' tornare, e intanto c'e' il timer.
+        w.on('error', () => {
+          w.close();
+          clearTimeout(this.rearm);
+          this.rearm = setTimeout(() => this.watch(), 5000);
+        });
+        this.watchers.push(w);
       } catch {
         /* cartella non ancora esistente: ci pensa il timer */
       }
@@ -572,21 +583,31 @@ let gitCache: { ts: number; cwd: string; val: { branch: string; dirty: boolean }
   val: null,
 };
 
+let gitAsking = false;
+
+/**
+ * Quello che si sa adesso, e la domanda nuova parte in sottofondo: due git sincroni
+ * dentro il tick fermavano tutta l'estensione per il tempo di uno `status` su una
+ * repo grossa. Il valore fresco lo usa il tick dopo.
+ */
 function gitInfo(cwd: string) {
   const now = Date.now();
-  if (gitCache.cwd === cwd && now - gitCache.ts < 5000) return gitCache.val;
-  let val: { branch: string; dirty: boolean } | null = null;
-  try {
+  if (!gitAsking && (gitCache.cwd !== cwd || now - gitCache.ts >= 5000)) {
+    gitAsking = true;
     // execFile senza shell: gli argomenti sono costanti e non c'e' niente da citare.
     const git = (args: string[]) =>
-      cp.execFileSync('git', args, { cwd, timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
-    val = {
-      branch: git(['branch', '--show-current']).trim(),
-      dirty: git(['status', '--porcelain']).trim().length > 0,
-    };
-  } catch {
-    val = null; // non e' una repo, o git non c'e': si tace
+      new Promise<string>((ok, ko) =>
+        cp.execFile('git', args, { cwd, timeout: 1500 }, (e, out) => (e ? ko(e) : ok(String(out))))
+      );
+    Promise.all([git(['branch', '--show-current']), git(['status', '--porcelain'])])
+      .then(
+        ([branch, status]) => ({ branch: branch.trim(), dirty: status.trim().length > 0 }),
+        () => null // non e' una repo, o git non c'e': si tace
+      )
+      .then((val) => {
+        gitCache = { ts: Date.now(), cwd, val };
+        gitAsking = false;
+      });
   }
-  gitCache = { ts: now, cwd, val };
-  return val;
+  return gitCache.cwd === cwd ? gitCache.val : null;
 }

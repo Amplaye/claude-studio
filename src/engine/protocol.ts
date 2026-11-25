@@ -498,7 +498,9 @@ export type Wire =
    * striscia di linguette e si passa dall'una all'altra restando dove sei. Le
    * schede normali non ricevono mai questo filo, e la striscia non compare.
    */
-  | { k: 'tabs'; items: TabItem[] };
+  | { k: 'tabs'; items: TabItem[] }
+  /** Le altre sessioni vive in questo progetto: nella stessa cartella o in un suo worktree. */
+  | { k: 'neighbours'; items: { name: string; worktree: string }[] };
 
 /** I passi e i file di un turno cominciato prima del taglio di una pagina. */
 export interface PageCarry {

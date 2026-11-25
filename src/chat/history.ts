@@ -3,7 +3,7 @@
 // here — the list for the dropdown, and the redraw of an entire conversation as the
 // same events the webview would receive live.
 import * as fs from 'node:fs';
-import { getSessionMessages, listSessions } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { HistoryItem, Wire } from '../engine/protocol';
 import { planName, savedPlanPath } from './planReady';
 
@@ -27,14 +27,36 @@ export async function recentSessions(cwd: string, limit = 24): Promise<HistoryIt
  * exist and aren't needed.
  */
 export async function replaySession(id: string, cwd: string): Promise<Wire[]> {
-  const out: Wire[] = [];
-  let msgs;
+  try {
+    return toWire(await getSessionMessages(id, { dir: cwd }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * "/rewind" sulla conversazione: quello che c'era prima del messaggio `uuid`, e il
+ * punto da cui riprenderla (`at`, l'ultimo prima di lui; '' = era il primo).
+ * `null` se quel messaggio nella trascrizione non c'e'.
+ */
+export async function replayUntil(
+  id: string,
+  cwd: string,
+  uuid: string
+): Promise<{ at: string; past: Wire[] } | null> {
+  let msgs: SessionMessage[];
   try {
     msgs = await getSessionMessages(id, { dir: cwd });
   } catch {
-    return out;
+    return null;
   }
+  const i = msgs.findIndex((m) => m.uuid === uuid);
+  if (i < 0) return null;
+  return { at: msgs[i - 1]?.uuid ?? '', past: toWire(msgs.slice(0, i)) };
+}
 
+function toWire(msgs: SessionMessage[]): Wire[] {
+  const out: Wire[] = [];
   /** Le ExitPlanMode di questa conversazione, con quello che si portavano dietro. */
   const exits = new Map<string, Record<string, unknown>>();
 

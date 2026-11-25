@@ -55,7 +55,6 @@ window.OFFICE = (() => {
   let stage;
   let crowd;
   let empty;
-  let gente;
   let scheda;
   let uso;
   let usoS;
@@ -108,21 +107,28 @@ window.OFFICE = (() => {
     const box = el('div', 'of-cell');
     const top = el('div', 'of-cell-top');
     const lab = el('span', 'of-cell-lab');
+    // "5h" / "7d": quello che resta della parola quando la fascia e' stretta.
+    const short = el('span', 'of-cell-short');
     const val = el('span', 'of-cell-val');
-    top.append(lab, val);
+    top.append(lab, short, val);
     const bar = el('div', 'of-cell-bar');
     const fill = el('div', 'of-cell-fill');
     fill.addEventListener('animationend', () => fill.classList.remove('glide'));
     bar.append(fill);
     const reset = el('div', 'of-cell-reset');
     box.append(top, bar, reset);
-    return { el: box, lab, val, fill, reset };
+    return { el: box, lab, short, val, fill, reset };
   }
 
   function paintCella(c, chiave, pct, quando) {
     c.lab.textContent = t(chiave);
+    c.short.textContent = t(chiave).split('·').pop().trim();
     c.val.textContent = pct == null ? '—' : Math.round(pct) + '%';
     c.reset.textContent = quando ? t('ctx.resets', { when: quando }) : '';
+    // Una finestra che il piano non ha (l'Ultra non ha le cinque ore) non si mostra:
+    // una barra vuota con un trattino occupa posto e non dice niente.
+    c.el.hidden = pct == null;
+    c.el.title = [t(chiave), c.val.textContent, c.reset.textContent].filter(Boolean).join(' · ');
     const w = (pct == null ? 0 : Math.max(0, Math.min(100, pct))) + '%';
     if (c.fill.style.width !== w) {
       c.fill.classList.remove('glide');
@@ -352,80 +358,25 @@ window.OFFICE = (() => {
     return out;
   }
 
-  /** Le pedine della fila, per chiave: si ridipingono invece di rifarle. */
-  const pedine = new Map();
   /** Chi si sta guardando adesso, se si sta guardando qualcuno. */
   let guardato = null;
 
+  /* La fila delle pedine in cima non c'e' piu': la fascia serve ad altro, e chi c'e'
+     lo dice gia' la stanza. La scheda di una persona si apre cliccandola li', nella
+     stanza piatta come in quella in 3D (lo specchio ci rimette sopra lo stesso
+     bottone). Il nome resta perche' lo chiamano in tanti: ridipinge la scheda. */
   function paintGente() {
-    if (!gente) return;
-    const tutti = abitanti().filter((a) => a.fila !== false);
-    const vive = new Set(tutti.map((a) => a.key));
-    for (const [k, p] of pedine) {
-      if (!vive.has(k)) {
-        p.el.remove();
-        pedine.delete(k);
-      }
-    }
-    let prima = null;
-    for (const a of tutti) {
-      let p = pedine.get(a.key);
-      if (!p) {
-        const b = el('button', 'of-chi');
-        b.type = 'button';
-        const faccia = el('span', 'of-facciola');
-        const corpo = el('span', 'of-body');
-        faccia.append(corpo);
-        const nome = el('span', 'of-chi-nome');
-        // Il segno del rimpallo: due frecce e quante buste. Nascosto finche' non serve.
-        const scritti = el('span', 'of-chi-rimpallo');
-        scritti.hidden = true;
-        b.append(faccia, nome, scritti);
-        b.onclick = () => apriScheda(a.key, b);
-        p = { el: b, corpo, nome, scritti };
-        pedine.set(a.key, p);
-      }
-      // Rimessa in fila senza toccarla se e' gia' al posto giusto: riappendere un
-      // elemento fa ripartire l'animazione della striscia, e una fila di facce
-      // che sbattono a ogni aggiornamento non si guarda.
-      const dopo = prima ? prima.el.nextSibling : gente.firstChild;
-      if (dopo !== p.el) gente.insertBefore(p.el, dopo);
-      prima = p;
-      window.ROOM.vesti(p.corpo, a.seme, a.posa);
-      p.nome.textContent = a.nome;
-      p.el.classList.toggle('of-sub', !!a.capo);
-      // Il rientro e' per livello: chi lavora per un aiutante sta un passo piu' in
-      // la' di chi lavora per la conversazione.
-      p.el.dataset.livello = String(a.livello);
-      p.el.style.setProperty('--lv', String(a.livello));
-      p.el.classList.toggle('deep', a.livello > 1);
-      p.el.classList.toggle('focused', a.focused);
-      p.el.classList.toggle('busy', a.busy);
-      p.el.classList.toggle('asking', !!a.asking);
-      p.el.classList.toggle('aperta', guardato === a.key);
-      p.el.classList.toggle('rimpallo', !!a.rimpallo);
-      p.scritti.hidden = !a.rimpallo;
-      p.scritti.textContent = a.rimpallo ? '⇄ ' + a.rimpallo.n : '';
-      p.el.title =
-        (a.capo ? t('office.worksFor', { name: a.genitore }) + ' - ' + a.cosa : a.nome + ' - ' + a.cosa) +
-        (a.rimpallo ? ' - ' + t('office.pingPong', { n: a.rimpallo.n, name: a.rimpallo.nome }) : '');
-      p.el.setAttribute('aria-label', p.el.title);
-      p.el.setAttribute('aria-expanded', guardato === a.key ? 'true' : 'false');
-    }
     paintScheda();
   }
 
   /* ---- e cosa sta facendo ----
    *
-   * Cliccare una pedina apre una scheda sotto la fascia con quello che quella
-   * persona sta facendo adesso, e resta viva finche' e' aperta: il piano cambia
-   * al ritmo di Claude, e una scheda ferma al momento in cui l'hai aperta dice
-   * una cosa che non e' piu' vera.
-   *
-   * Cliccare il capo nella stanza porta alla sua conversazione; cliccarlo qui
-   * dice cosa sta facendo. Sono due domande diverse e hanno due posti diversi.
-   * Gli impiegati invece si aprono anche dalla stanza: dietro di loro non c'e'
-   * nessuna conversazione dove andare, e quello che hanno da dire e' tutto qui.
+   * Cliccare una persona nella stanza apre una scheda con quello che sta facendo
+   * adesso, e resta viva finche' e' aperta: il piano cambia al ritmo di Claude, e
+   * una scheda ferma al momento in cui l'hai aperta dice una cosa che non e' piu'
+   * vera. Per una conversazione la scheda ha anche il bottone che porta alla chat:
+   * prima ci portava il clic stesso, ma da quando la fila in cima non c'e' piu' la
+   * stanza e' l'unico posto da cui chiedere «cosa sta facendo».
    */
   function apriScheda(key, ancora) {
     guardato = guardato === key ? null : key;
@@ -529,6 +480,9 @@ window.OFFICE = (() => {
       scheda.pctFill.style.width = Math.max(0, Math.min(100, a.pct)) + '%';
       scheda.pctFill.style.background = barColor(a.pct);
     }
+    // Solo la conversazione ha una chat dove andare; aiutanti e passi no.
+    scheda.apri.hidden = !!(ag || a.passo);
+    scheda.apri.textContent = t('office.askOpen');
     piazzaScheda();
     // L'orologio vivo: "da quanto lavora" fermo al momento in cui hai aperto la
     // scheda dice un'ora che non e' piu' quella.
@@ -548,7 +502,7 @@ window.OFFICE = (() => {
     // --- la fascia in cima ---
     const bar = el('header', 'of-bar');
     const title = el('span', 'of-lab');
-    const titleText = document.createTextNode(t('office.title'));
+    const titleText = el('span', 'of-lab-t', t('office.title'));
     const ico = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     ico.setAttribute('class', 'ico');
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -559,8 +513,9 @@ window.OFFICE = (() => {
        di stringersi: con dieci persone in ufficio i nomi si ridurrebbero a due
        lettere — e due lettere non sono un nome — oppure schiaccerebbero i
        consumi, e una barra tagliata dice una percentuale che non e' quella vera. */
-    gente = el('div', 'of-gente');
-    gente.setAttribute('role', 'list');
+    // Il posto che era della fila: vuoto, e si prende quello che avanza, cosi' i
+    // consumi restano contro il bordo destro.
+    const spazio = el('div', 'of-spazio');
 
     uso = el('div', 'of-uso');
     usoS = cella();
@@ -582,6 +537,13 @@ window.OFFICE = (() => {
     const sMemo = el('div', 'of-scheda-memo');
     // Il rimpallo: due che si scrivono di continuo. Si dice e basta, non ferma niente.
     const sRimpallo = el('div', 'of-scheda-rimpallo');
+    // Alla conversazione ci si va da qui: il clic sulla persona apre la scheda.
+    const sApri = el('button', 'of-scheda-apri');
+    sApri.type = 'button';
+    sApri.addEventListener('click', () => {
+      const a = guardato && abitanti().find((x) => x.key === guardato);
+      if (a) send({ cmd: 'focus', id: a.id });
+    });
     const sPct = el('div', 'of-scheda-pct');
     const sPctLab = el('span', null, t('office.ctxUsed'));
     const sPctVal = el('span', 'of-scheda-val');
@@ -591,7 +553,7 @@ window.OFFICE = (() => {
     const sPctFill = el('div', 'of-cell-fill');
     sPctBar.append(sPctFill);
     sPct.append(sPctTop, sPctBar);
-    box.append(sNome, sRuolo, sCompito, sCosa, sExtra, sMemo, sRimpallo, sPct);
+    box.append(sNome, sRuolo, sCompito, sCosa, sExtra, sMemo, sRimpallo, sPct, sApri);
     scheda = {
       el: box,
       nome: sNome,
@@ -605,6 +567,7 @@ window.OFFICE = (() => {
       pctLab: sPctLab,
       pctVal: sPctVal,
       pctFill: sPctFill,
+      apri: sApri,
     };
 
     /* La pelle della stanza: il legno di sempre, la notte in citta', Bali. Un
@@ -678,7 +641,7 @@ window.OFFICE = (() => {
     // Il nome del posto, chi c'e', la pelle e i consumi. La fila in mezzo si prende
     // lo spazio che avanza ed e' lei a spingere i consumi contro il bordo destro: la
     // pelle sta subito prima, perche' i consumi restano dove l'occhio li cerca.
-    bar.append(title, gente, vistaBox, pelleBtn, uso);
+    bar.append(title, spazio, vistaBox, pelleBtn, uso);
 
     // --- il piano ---
     const wrap = el('div', 'of-wrap');
@@ -747,7 +710,7 @@ window.OFFICE = (() => {
     // ne' su una pedina — se no aprirne una la chiuderebbe subito dopo.
     root.addEventListener('click', (e) => {
       if (!guardato) return;
-      if (scheda.el.contains(e.target) || e.target.closest('.of-chi') || e.target.closest('.of-staff')) return;
+      if (scheda.el.contains(e.target) || e.target.closest('.of-guy')) return;
       guardato = null;
       paintGente();
     });
@@ -779,7 +742,7 @@ window.OFFICE = (() => {
     setInterval(chiacchierata, GIRO_CHIACCHIERE);
 
     window.I18N.onChange(() => {
-      titleText.nodeValue = t('office.title');
+      titleText.textContent = t('office.title');
       vestiBacheca();
       scriviPelli();
       vestiVista();
@@ -1049,14 +1012,13 @@ window.OFFICE = (() => {
       asks: [],
     };
 
-    // Un clic normale porta alla sua conversazione — e ci porta restando in
-    // ufficio. Ma se quella persona sta aspettando una risposta, il clic apre
+    // Un clic apre la sua scheda: cosa sta facendo, e il bottone per andare alla
+    // conversazione. Ma se quella persona sta aspettando una risposta, il clic apre
     // prima la domanda: e' l'unica cosa che si puo' fare da qui e che senza di
     // questo non faresti mai, perche' non sapresti che c'e'. Legge `chi` e non i
     // dati di adesso: la persona si costruisce una volta e vive finche' vive la
     // conversazione, quello che aspetta cambia a ogni giro.
-    b.onclick = () =>
-      chi.asks.length ? apriDomande(chi.id) : send({ cmd: 'focus', id: chi.id });
+    b.onclick = () => (chi.asks.length ? apriDomande(chi.id) : apriScheda('c:' + chi.id, b));
 
     return chi;
   }
@@ -1182,6 +1144,10 @@ window.OFFICE = (() => {
 
   function buildStaff(chiave, capo, it, passo) {
     const b = el('span', passo ? 'of-guy of-staff of-passo busy' : 'of-guy of-staff busy');
+    // Si apre la sua scheda cliccandolo, e la fila in cima che ci arrivava da tastiera
+    // non c'e' piu': e' un bottone, col fuoco, cosi' Esc la richiude.
+    b.tabIndex = 0;
+    b.setAttribute('role', 'button');
     const who = el('span', 'of-body');
     const bubble = el('span', 'of-bubble');
     const dots = el('span', 'of-dots');
@@ -1206,9 +1172,13 @@ window.OFFICE = (() => {
       seme: capo.seme + '/' + nome,
     };
     // Dietro un impiegato non c'e' nessuna conversazione dove andare: cliccarlo
-    // dice cosa sta facendo, che e' l'unica cosa che ha da dire. Dalla fila in
-    // cima si arriva alla stessa scheda, e da li' anche con la tastiera.
+    // dice cosa sta facendo, che e' l'unica cosa che ha da dire.
     b.onclick = () => apriScheda('s:' + chiave, b);
+    b.onkeydown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      b.click();
+    };
     window.ROOM.vesti(who, chi.seme, 'cammina');
     return chi;
   }
@@ -1259,7 +1229,8 @@ window.OFFICE = (() => {
         // Le scrivanie vengono prima degli sgabelli a qualunque distanza: un
         // posto col computer e' un posto migliore di uno col portatile, e la
         // sala riunioni si riempie solo quando il salone e' pieno davvero.
-        const d = Math.hypot(p.x - ancora.x, p.y - ancora.y) + (sgabello(i) ? 1e4 : 0);
+        // E di sotto prima che sul soppalco: le nove di sopra sono i posti in piu'.
+        const d = Math.hypot(p.x - ancora.x, p.y - ancora.y) + (sgabello(i) ? 1e4 : i >= window.ROOM.DI_SOTTO ? 5e3 : 0);
         if (d < quanto) {
           quanto = d;
           scelto = i;
@@ -2323,12 +2294,53 @@ window.OFFICE = (() => {
     '{c}, quasi fatto',
   ];
 
+  /* Le stesse battute in inglese, per chi ha l'interfaccia in un'altra lingua: le
+     nuvolette parlavano italiano anche con tutto il resto in inglese. */
+  const EN = {
+    ADULAZIONE_N: ['{n} things done already, boss. Raise?', '{n} tasks closed, boss!', 'Boss, {n} this morning!', 'You closed {n}. Me, zero', 'With {n} like that, who can stop us?'],
+    ADULAZIONE: [
+      'Great vision as always, boss',
+      'I was just about to do that!',
+      'Nice tie today, boss',
+      'What a pace, boss',
+      'Best boss ever. Really.',
+      'How do you do it, boss?',
+      'I said that was the way',
+      'If you say so, boss',
+      'I thought of that too. Later',
+      'You’re always right, boss',
+      'Taking notes, boss',
+      'Rest, boss, I’ve got it',
+      'Can’t do better than that',
+      'Can I get you a coffee?',
+    ],
+    PETTEGOLEZZI: [
+      'Has that one ever written a line?',
+      'Another “quick sync” for an hour',
+      'Took my task and called it theirs',
+      'Says yes, then changes their mind',
+      'Watered a plant. Their own.',
+      'Thirty minutes to say “we’ll see”',
+      'At the bar for half an hour, eh',
+      'Who’s telling them it’s wrong?',
+      'Did they read the email? Doubt it',
+      'A meeting to plan the meeting',
+      'Their screen is always off',
+      'Takes notes, never reads them',
+      'Delegates the coffee too',
+    ],
+    AVANTI: ['Nearly there', 'Longer than expected', 'Give me two minutes', 'Working on it', 'I’ll close this one', 'Almost done', 'Half done', 'Not what it looked like', 'Finding where it is', 'One last check', 'Needs a bit more', 'Better than yesterday'],
+    SULLAVORO: ['On {c}', 'Took {c}', '{c}, nearly there', 'Doing {c}, then done', 'My turn: {c}', '{c}. Then we’ll see', 'Deep in {c}', '{c}, almost done'],
+  };
+  /** Il mucchio nella lingua dell'interfaccia: l'italiano, o l'inglese per tutte le altre. */
+  const inLingua = (it, k) => (!window.I18N || window.I18N.lang === 'it' ? it : EN[k]);
+
   function suLavoro(cosa) {
     const c = (cosa || '').trim();
-    if (!c || c.length > 18 || CODICE.test(c)) return caso(AVANTI);
+    if (!c || c.length > 18 || CODICE.test(c)) return caso(inLingua(AVANTI, 'AVANTI'));
     // Iniziale minuscola: "Cercando i file" dentro "Sto su ..." con la maiuscola
     // sembra una citazione, non una cosa detta.
-    return caso(SULLAVORO).replace('{c}', c[0].toLowerCase() + c.slice(1));
+    return caso(inLingua(SULLAVORO, 'SULLAVORO')).replace('{c}', c[0].toLowerCase() + c.slice(1));
   }
 
   const PETTEGOLEZZI = [
@@ -2371,6 +2383,8 @@ window.OFFICE = (() => {
   const piedi = (n) => [parseFloat(n.style.left) + 8, parseFloat(n.style.top) + 24];
 
   function aura() {
+    // Nascosto (scheda dietro, o l'ufficio dietro la chat) nessuno guarda: niente giro.
+    if (document.hidden || !stage || !stage.offsetWidth) return;
     const ora = Date.now();
     for (const chi of staff.values()) {
       if (chi.va || chi.esce || chi.dice || chi.archivio || chi.inDialogo) continue;
@@ -2392,7 +2406,7 @@ window.OFFICE = (() => {
         const fatte =
           ((board[chi.capoId] && board[chi.capoId].done) || 0) +
           aiutanti(chi.capoId).filter((a) => a.status === 'completed').length;
-        const pescate = fatte > 0 ? ADULAZIONE_N.concat(ADULAZIONE) : ADULAZIONE;
+        const pescate = fatte > 0 ? inLingua(ADULAZIONE_N, 'ADULAZIONE_N').concat(inLingua(ADULAZIONE, 'ADULAZIONE')) : inLingua(ADULAZIONE, 'ADULAZIONE');
         const battuta = caso(pescate).replace('{n}', fatte);
         // E una volta su due il capo risponde: un'adulazione che cade nel vuoto e'
         // un cartello, una a cui il capo risponde «adulatore» e' un ufficio.
@@ -2420,11 +2434,11 @@ window.OFFICE = (() => {
         if (r) {
           collega.zitto = ora;
           window.ROOM.dialogo([
-            { chi, a: collega, testo: caso(PETTEGOLEZZI) },
+            { chi, a: collega, testo: caso(inLingua(PETTEGOLEZZI, 'PETTEGOLEZZI')) },
             ...r.map((b) => ({ chi: collega, a: chi, testo: b.testo })),
           ]);
         } else {
-          window.ROOM.parla(chi, caso(PETTEGOLEZZI));
+          window.ROOM.parla(chi, caso(inLingua(PETTEGOLEZZI, 'PETTEGOLEZZI')));
         }
       } else if (Math.random() < 0.25) {
         // Ne' vicino al capo ne' abbastanza lontano da sparlarne: allora si parla
@@ -2747,7 +2761,7 @@ window.OFFICE = (() => {
   let prossimaVisita = Date.now() + 20000;
 
   function chiacchierata() {
-    if (!window.ROOM || !window.DIALOGHI || document.hidden) return;
+    if (!window.ROOM || !window.DIALOGHI || document.hidden || !stage || !stage.offsetWidth) return;
     const ora = Date.now();
     if (ora >= prossimaVisita) {
       prossimaVisita = ora + OGNI_VISITA[0] + Math.random() * (OGNI_VISITA[1] - OGNI_VISITA[0]);
@@ -2759,7 +2773,9 @@ window.OFFICE = (() => {
     const tutti = presenti().filter((c) => pronto(c, ora));
     const coppie = [];
     const alBar = (c) => c.fuori && (c.meta === 'caffe' || c.meta === 'spuntino');
-    const inRiunione = (c) => c.fuori && c.meta === 'riunione';
+    const inRiunione = (c) => c.fuori && (c.meta === 'riunione' || c.meta === 'tavolino');
+    // La sala svago del soppalco: il divano e il ping-pong.
+    const inSvago = (c) => c.fuori && (c.meta === 'svago' || c.meta === 'pingpong');
     const seduto = (c) => !c.fuori;
     for (let i = 0; i < tutti.length; i++) {
       for (let j = i + 1; j < tutti.length; j++) {
@@ -2772,6 +2788,7 @@ window.OFFICE = (() => {
         else if (a.capoId && a.capoId === b.capoId && d <= 110) coppie.push({ a, b, tipo: 'colleghi', peso: 2 });
         else if (alBar(a) && alBar(b) && d <= 90) coppie.push({ a, b, tipo: 'bar', peso: 4 });
         else if (inRiunione(a) && inRiunione(b) && d <= 90) coppie.push({ a, b, tipo: 'riunione', peso: 3 });
+        else if (inSvago(a) && inSvago(b) && d <= 90) coppie.push({ a, b, tipo: 'svago', peso: 3 });
         else if (seduto(a) && seduto(b) && d <= 100) coppie.push({ a, b, tipo: 'vicini', peso: 1 });
       }
     }
@@ -3034,7 +3051,7 @@ window.OFFICE = (() => {
       // di chi sta seduto nell'ultima.
       let fila = null;
       if (seat < 0) {
-        fila = [56 + (spare % 6) * 54, 276 - Math.floor(spare++ / 6) * 26];
+        fila = [56 + (spare % 6) * 54, window.ROOM.H - 44 - Math.floor(spare++ / 6) * 26];
         if (chi.entrato && !chi.fuori) {
           chi.el.style.left = fila[0] + 'px';
           chi.el.style.top = fila[1] + 'px';

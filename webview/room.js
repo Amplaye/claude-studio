@@ -16,30 +16,45 @@
  *
  * I mobili sono ritagli di SeasonVale (`interiors/All Tileset`), impacchettati
  * in un foglio solo da `scripts/sv-sheet.mjs`, che scrive anche la mappa dei
- * nomi in `sv-room.js`. Le persone no: quelle le disegna `npc.js` dal seme, e la
- * ghiaia dell'atrio nemmeno — quella la fa `ghiaia.js`, dallo stesso seme.
+ * nomi in `sv-room.js`. Le persone no: quelle le disegna `npc.js` dal seme.
  *
- * Misure: tutto in pixel di stanza, 384x320. Un mobile non e' grande quanto la
+ * Misure: tutto in pixel di stanza, 512x544. Un mobile non e' grande quanto la
  * sua casella — SeasonVale li disegna alti, perche' si vede anche il fianco —
  * quindi ognuno ha la sua misura vera e si appoggia per terra dal basso.
  */
 window.ROOM = (() => {
   const TILE = 16;
-  const COLS = 24;
-  const ROWS = 20;
+  const COLS = 32;
+  const ROWS = 34;
 
-  /* ---- la misura del disegno, e quella vera ----
+  /* ---- due piani ----
    *
-   * La pianta e' disegnata 384 per 320 e quella misura non cambia mai: e' il
-   * disegno. Quella vera puo' essere piu' grande, perche' una scheda non ha
-   * quasi mai le stesse proporzioni e quello che avanzava avanzava nero.
+   * La stanza e' alta due piani, come quella dell'amico che l'ha rifatta: in fondo,
+   * rialzato e dietro un parapetto, il soppalco — l'open space con nove scrivanie,
+   * la sala svago a sinistra e la sala riunioni a vetri a destra; davanti, al piano
+   * di sotto, l'ufficio di sempre — l'angolo coi faldoni e la bacheca, il bar, il
+   * bagno, e le otto scrivanie delle conversazioni. In mezzo una scala.
    *
-   * Quello che si aggiunge non si aggiunge dappertutto. In larghezza va tutto
-   * nel corridoio in mezzo: le due stanze di sopra restano attaccate ai loro
-   * angoli — coi loro scaffali contro i loro muri — e il passaggio fra le due
-   * si allarga. In verticale va tutto nel salone, che e' la stanza senza niente
-   * contro i muri e quindi l'unica che puo' crescere senza staccare un mobile
-   * dalla parete a cui e' appoggiato.
+   * Vista dall'alto il soppalco e' semplicemente la fascia in cima alla pianta
+   * (righe 1-13), e il suo bordo (riga 14) e' un muro con un buco: la scala. Chi sta
+   * sopra ha i piedi piu' in alto di dodici righe di pianta, e sta dietro a tutto il
+   * piano di sotto — che e' quello che fa gia' la regola della profondita'. Quanto
+   * e' alto davvero lo sa solo il 3D (webview3d/quota.js), che lo legge da
+   * `SOPPALCO` e `SCALA` qui sotto.
+   *
+   * ---- la misura del disegno, e quella vera ----
+   *
+   * La pianta e' disegnata 512 per 544 e quella misura non cambia mai: e' il
+   * disegno. Quella vera puo' essere piu' grande, perche' una scheda non ha quasi
+   * mai le stesse proporzioni.
+   *
+   * Quello che si aggiunge in larghezza non va tutto in un corridoio: a una scheda
+   * larga tre metri la stanza era due stanzette agli angoli e un chilometro di
+   * pavimento in mezzo. Si spartisce: le stanze contro i muri di fianco restano
+   * attaccate ai loro muri (ancora 0 o 1), e quello che sta in mezzo si allarga a
+   * passi — le colonne delle scrivanie si aprono (vedi DESKS0), la porta e il
+   * passaggio stanno a meta'. In verticale va tutto nel salone di sotto, che e'
+   * la stanza senza niente contro i muri.
    */
   const W0 = COLS * TILE;
   const H0 = ROWS * TILE;
@@ -49,31 +64,36 @@ window.ROOM = (() => {
   let GX = 0;
   let GY = 0;
 
+  /** Il bordo del soppalco: la riga di muro fra i due piani, `y0`-`y1` in pixel di disegno. */
+  const SOPPALCO0 = { y0: 224, y1: 240 };
+  /** La scala: fra il fianco dell'angolo coi faldoni e la sua ringhiera, dal bordo del soppalco (in cima) a `yb` (in fondo). */
+  const SCALA0 = { x0: 176, x1: 208, ya: 224, yb: 336 };
+
   /* Dove va a finire un punto della pianta quando la stanza cresce: `a` vale 0
      se sta col muro di sinistra (o di sopra), 1 se sta con quello di destra (o
      di sotto), 0.5 se sta in mezzo e si sposta di meta'. */
   const AX = (x, a) => x + GX * a;
   const AY = (y, a) => y + GY * a;
 
-  /* E a quale muro sta un mobile lo dice gia' dove sta, senza bisogno di
-     scriverlo trenta volte: a sinistra del muro della sala riunioni sta col
-     muro di sinistra, oltre il muro del bar con quello di destra, e in mezzo —
-     nel corridoio — c'e' solo la porta, che infatti resta in mezzo. Nel salone
-     quello che sta sotto la meta' della stanza appartiene al muro di sotto.
+  /* E a quale muro sta un punto lo dice gia' dove sta. Sul soppalco: la sala svago
+     col muro di sinistra, la sala riunioni con quello di destra, l'open space in
+     mezzo. Di sotto: l'angolo coi faldoni e la scala col muro di sinistra, il bar
+     con quello di destra, il passaggio con la porta in mezzo. E quello che sta
+     sotto la meta' del salone appartiene al muro di sotto.
 
      Vale per i mobili e per i punti dove si va: gli sgabelli, le mete, le
-     commissioni. Non vale per le scrivanie, che non stanno contro niente — sono
-     un blocco in mezzo al salone, e in mezzo restano: vedi DESKS. */
-  const ancoraX = (x) => (x < 176 ? 0 : x >= 240 ? 1 : 0.5);
-  const ancoraY = (y) => (y >= 216 ? 1 : 0);
-  const pt = ([x, y]) => [AX(x, ancoraX(x)), AY(y, ancoraY(y))];
+     commissioni. Non per le scrivanie, che hanno ognuna la sua ancora: vedi DESKS0. */
+  const ancoraX = (x, y) =>
+    y < SOPPALCO0.y1 ? (x < 160 ? 0 : x >= 384 ? 1 : 0.5) : x < 212 ? 0 : x >= 368 ? 1 : 0.5;
+  const ancoraY = (y) => (y >= 440 ? 1 : 0);
+  const pt = ([x, y]) => [AX(x, ancoraX(x, y)), AY(y, ancoraY(y))];
 
-  /* La pianta come sta adesso: le tavole qui sotto finiscono in `NOME0`, che e'
-     il disegno e non cambia mai, e ricalcola() ne ricava queste — le stesse cose
-     ai posti che occupano davvero. Tutto il resto della stanza legge queste, e
-     non si accorge di niente quando la stanza cresce. */
+  /* La pianta come sta adesso: le tavole qui sotto finiscono in `NOME0`, che e' il
+     disegno e non cambia mai, e ricalcola() ne ricava queste — le stesse cose ai
+     posti che occupano davvero. Tutto il resto della stanza legge queste, e non si
+     accorge di niente quando la stanza cresce. */
   let WALLS, PROPS, DISEGNATI, DESKS, SGABELLI, BACHECHE, BAR, SCAFFALI, SPORCHE;
-  let METE, COMMISSIONI, DESTINAZIONI, INGRESSO, VANO, PORTA, ARCHIVIO;
+  let METE, COMMISSIONI, DESTINAZIONI, INGRESSO, VANO, PORTA, ARCHIVIO, SCALA;
 
   const SV = window.SV;
 
@@ -91,37 +111,50 @@ window.ROOM = (() => {
     return n;
   };
 
+  /* La lingua delle nuvolette. Le frasi di riempimento sono scritte in italiano e
+     in inglese; in un'altra lingua si parla inglese. Si chiede ogni volta: la
+     lingua si cambia dalle impostazioni senza rimontare la stanza. */
+  const italiano = () => !window.I18N || window.I18N.lang === 'it';
+
   // ---------- la pianta ----------
   //
   // I muri sono bande, `{c, r, w, h}` in caselle. I vani delle porte non sono un
   // tipo a parte: sono il pezzo di muro che non c'e'.
+  //
+  // `ax`/`ay` dicono di quanto si sposta lo spigolo in alto a sinistra quando la
+  // stanza cresce, `aw`/`ah` di quanto si allunga il muro. `k` e' che muro e': la
+  // vetrata in fondo (`nord`), il bordo del soppalco (`bordo`), le pareti a vetri
+  // della sala riunioni (`vetro`); senza, e' un divisorio basso.
   const MURI = [
-    // Il muro di sopra ha un vano: due caselle in mezzo al corridoio fra la sala
-    // riunioni e il bar, ed e' la porta d'ingresso. E' l'unico punto della
-    // pianta dove il muro si apre su niente invece che su un'altra stanza —
-    // dietro c'e' il resto del palazzo, che non si disegna.
-    //
-    // `ax`/`ay` dicono di quanto si sposta lo spigolo in alto a sinistra quando
-    // la stanza cresce, `aw`/`ah` di quanto si allunga il muro. Il vano della
-    // porta sta in mezzo al corridoio: e' per questo che i due pezzi del muro di
-    // sopra si allungano di meta' ciascuno invece che uno solo di tutto.
-    { c: 0, r: 0, w: 12, h: 1, aw: 0.5 },
-    { c: 14, r: 0, w: 10, h: 1, ax: 0.5, aw: 0.5 },
+    // Il muro di fondo e' tutto vetrata: la porta non sta piu' qui, sta sotto il
+    // soppalco (vedi VANO0).
+    { c: 0, r: 0, w: COLS, h: 1, aw: 1, k: 'nord' },
     { c: 0, r: ROWS - 1, w: COLS, h: 1, aw: 1, ay: 1 },
     { c: 0, r: 0, w: 1, h: ROWS, ah: 1 },
     { c: COLS - 1, r: 0, w: 1, h: ROWS, ax: 1, ah: 1 },
-    // I due muri delle stanze in alto. Il buco fra i pezzi e' la porta: righe 3
-    // e 4, ed e' da li' che si entra al bar e in riunione.
-    { c: 10, r: 1, w: 1, h: 2 },
-    { c: 10, r: 5, w: 1, h: 3 },
-    { c: 15, r: 1, w: 1, h: 2, ax: 1 },
-    { c: 15, r: 5, w: 1, h: 3, ax: 1 },
-    // Il muro che divide le due stanze dal salone. Arriva fino a colonna 10,
-    // dove trova lo spigolo della sala riunioni: fermandosi a 9 restava un buco
-    // quadrato nell'angolo, il pezzo di muro che manca in una pianta disegnata a
-    // mano. Il passaggio e' quello fra le due stanze, colonne 11-14.
-    { c: 1, r: 7, w: 9, h: 1 },
-    { c: 15, r: 7, w: 8, h: 1, ax: 1 },
+    // --- il soppalco: la sala svago a sinistra, la sala riunioni a destra. Le
+    //     porte sono il buco fra i due pezzi (righe 9-11): la corsia fra la seconda
+    //     e la terza fila di scrivanie ci porta dritta.
+    { c: 9, r: 1, w: 1, h: 8 },
+    { c: 9, r: 12, w: 1, h: 2 },
+    { c: 24, r: 1, w: 1, h: 8, ax: 1, k: 'vetro' },
+    { c: 24, r: 12, w: 1, h: 2, ax: 1, k: 'vetro' },
+    // --- il bordo del soppalco, col buco della scala. La porta d'ingresso sta
+    //     disegnata su questo muro, ma non e' un buco: dietro c'e' il sotto del
+    //     soppalco, e chi entra compare gia' dentro (INGRESSO).
+    { c: 0, r: 14, w: 11, h: 1, k: 'bordo' },
+    { c: 13, r: 14, w: COLS - 13, h: 1, aw: 1, k: 'bordo' },
+    // --- di sotto: il fianco dell'angolo coi faldoni, che e' anche la sponda
+    //     sinistra della scala. L'angolo e' aperto verso il salone, come nella
+    //     foto: ci si entra da davanti.
+    { c: 10, r: 15, w: 1, h: 7 },
+    // --- il bar: la sua porta e' il buco nel muro di sinistra (righe 17-18).
+    { c: 23, r: 15, w: 1, h: 2, ax: 1 },
+    { c: 23, r: 19, w: 1, h: 3, ax: 1 },
+    { c: 23, r: 21, w: 8, h: 1, ax: 1 },
+    // --- il bagno, nell'angolo in basso a sinistra: aperto sotto.
+    { c: 1, r: 25, w: 3, h: 1 },
+    { c: 4, r: 25, w: 1, h: 4 },
   ];
 
   /* Un mobile: `s` il ritaglio, `x` il bordo sinistro e `b` il bordo di sotto,
@@ -131,194 +164,137 @@ window.ROOM = (() => {
      numero intero di caselle, e allinearli alla griglia li lasciava sbilenchi in
      mezzo alle stanze. Cosi' invece si centrano davvero. */
   const PROPS0 = [
-    // --- sala riunioni: due posti uno di fronte all'altro sui lati lunghi del
-    //     tavolo, e la bacheca sul muro. Si siede su sgabelli e basta: la sedia
-    //     di SeasonVale ha uno schienale alto che dal davanti copre mezzo
-    //     tavolo, e in una stanza vista dall'alto era l'unico mobile di
-    //     traverso. ---
-    // Una bacheca sola, e centrata sul muro come il tavolo e gli sgabelli sotto.
-    // La bacheca di sughero che le stava accanto era arredamento: aveva i suoi
-    // fogli gia' disegnati sopra, e due bacheche appaiate — una vera e una finta —
-    // erano soprattutto un modo di non far capire quale delle due si guarda.
-    { s: 'board', x: 66, b: 36 },
-    // Fra la bacheca e il tavolo non ci va niente. Ci stava uno sgabello — il
-    // quarto posto del tavolo, quello di sopra — e sedersi li' voleva dire dare
-    // le spalle al muro con la bacheca a venti pixel dalla nuca: chi ci stava
-    // copriva per meta' l'unica cosa di questa stanza che si guarda da lontano.
-    // Un posto a sedere davanti a un pannello non e' un posto a sedere, e' una
-    // tenda.
-    // E due a capotavola, uno per lato corto. Il tavolo ne teneva due su quattro
-    // lati: i posti in piu' servono quando le scrivanie sono finite, e un capo
-    // tavola vuoto mentre qualcuno sta in piedi in corsia e' un posto sprecato.
-    { s: 'stoolRound', x: 45, b: 78 },
-    { s: 'meetTable', x: 64, b: 84 },
-    { s: 'stoolRound', x: 117, b: 78 },
-    { s: 'stoolRound', x: 81, b: 100 },
-    // E ai due capi del muro di sopra i mobili dell'ufficio: lo scaffale dei
-    // faldoni a sinistra, l'armadio a destra. Non sono arredamento — sono le due
-    // mezze pareti che restavano nude ai fianchi della lavagna, e una sala
-    // riunioni con tre pareti vuote e' una stanza svuotata per il trasloco. Alti
-    // quaranta, come la dispensa del bar: contro il muro in fondo la roba alta
-    // sta bene, e' davanti che darebbe fastidio.
-    //
-    // Appoggiati a quarantotto e non piu' in basso, che e' la stessa riga della
-    // dispensa del bar. Non e' per pareggiare il disegno: sotto il muro di sopra
-    // passa la sola corsia che porta ai due posti in fondo alla stanza e alla
-    // bacheca, e un mobile che scende quattro pixel piu' giu' la chiude — la
-    // strada non ci arrivava piu' e chi ci andava si fermava a meta'.
-    { s: 'shelfFull', x: 22, b: 48 },
-    { s: 'cabinet', x: 130, b: 48 },
+    // --- di sotto, l'angolo coi faldoni: la bacheca sul muro, lo scaffale dei
+    //     faldoni e l'armadio ai suoi fianchi, e il tavolino basso con gli
+    //     sgabelli. Si siede su sgabelli e basta: la sedia di SeasonVale ha uno
+    //     schienale alto che dal davanti copre mezzo tavolo.
+    // Fra la bacheca e il tavolo non ci va niente: chi ci sedesse coprirebbe per
+    // meta' l'unica cosa di quest'angolo che si guarda da lontano.
+    { s: 'board', x: 66, b: 260 },
+    { s: 'stoolRound', x: 45, b: 302 },
+    { s: 'meetTable', x: 64, b: 308 },
+    { s: 'stoolRound', x: 117, b: 302 },
+    { s: 'stoolRound', x: 81, b: 324 },
+    // Alti quaranta, contro il muro: e' davanti che la roba alta darebbe fastidio.
+    { s: 'shelfFull', x: 22, b: 272 },
+    { s: 'cabinet', x: 130, b: 272 },
     // Il cestino sta in `DISEGNATI`, qui sotto: nel foglio non c'e'.
 
-    // --- in mezzo non c'e' niente: e' il passaggio, e serve libero ---
-
-    // --- il bar: la dispensa in fila sul muro, il tavolino e due sgabelli ---
+    // --- il bar: la dispensa in fila sul muro, il tavolino e tre sgabelli ---
     // Lo scaffale in mezzo e' vuoto apposta: e' la rastrelliera delle tazze, e le
-    // tazze che ci stanno sopra sono quelle che ci sono davvero. Su uno scaffale
-    // gia' pieno di roba disegnata non si sarebbe visto niente.
-    { s: 'shelfJars', x: 258, b: 48 },
-    { s: 'shelfEmpty', x: 288, b: 48 },
-    // La macchina del caffe' e il lavandino stanno in `DISEGNATI`: nel foglio non
-    // c'e' ne' l'una ne' l'altro, e finivano il primo su un armadietto e il
-    // secondo su un comodino.
-    // Il tavolo del bar sta sei pixel piu' in alto di prima, e i due capotavola
-    // cinque sopra il suo bordo di sotto: e' la misura che mette il sedile alla
-    // stessa altezza del piano. Prima uno dei due era attaccato al bordo e
-    // l'altro dieci pixel piu' su, e due posti a capotavola a due altezze diverse
-    // si leggono come due sgabelli lasciati li'.
-    { s: 'stoolRound', x: 270, b: 85 },
-    { s: 'meetTable', x: 288, b: 90 },
-    // Davanti al tavolo e non nell'angolo a destra: li' il posto a sedere finiva
-    // dentro l'ingombro della pianta, e uno sgabello su cui non ci si puo' sedere
-    // e' arredamento che occupa un posto.
-    { s: 'stoolRound', x: 305, b: 108 },
-    { s: 'stoolRound', x: 341, b: 85 },
+    // tazze che ci stanno sopra sono quelle che ci sono davvero.
+    { s: 'shelfJars', x: 386, b: 272 },
+    { s: 'shelfEmpty', x: 416, b: 272 },
+    // La macchina del caffe' e il lavandino stanno in `DISEGNATI`.
+    { s: 'stoolRound', x: 398, b: 309 },
+    { s: 'meetTable', x: 416, b: 314 },
+    { s: 'stoolRound', x: 433, b: 332 },
+    { s: 'stoolRound', x: 469, b: 309 },
 
     /* --- il verde ---
      *
-     * Sei piante e sei sagome diverse. Erano due ritagli soli — lo stesso
-     * cespuglio nel vaso viola e nel vaso azzurro — ripetuti in tutti e sei gli
-     * angoli: in una stanza dove ogni persona nasce diversa dalla sua vicina,
-     * la pianta era l'unica cosa che si vedeva tre volte uguale.
-     *
-     * I quattro vasi nuovi vengono da un altro pacchetto (la casa di craftpix,
-     * `b` in sv-sheet): e' l'unico che ha piante da appartamento invece che
-     * cespugli di campagna. Sono piccoli e appoggiati per terra, quindi il fatto
-     * che la loro palette sia un filo piu' fredda non si legge come un altro
-     * disegno — si legge come un vaso comprato da un'altra parte, che e'
-     * esattamente quello che sono le piante di un ufficio vero. */
-    { s: 'vasoAloe', x: 23, b: 110 },
-    { s: 'vasoFiori', x: 353, b: 112 },
-    { s: 'plantPurple', x: 22, b: 150 },
-    { s: 'plantBlue', x: 350, b: 150 },
-    // Una per angolo e non due. Appaiate erano una siepe: due piante alte una
-    // accanto all'altra nello stesso angolo si leggono come un solo cespuglio
-    // sfocato, e l'angolo smette di essere un angolo.
-    { s: 'vasoFoglie', x: 22, b: 300 },
-    { s: 'vasoErba', x: 350, b: 300 },
-
-    /* --- e la fontanella, in mezzo all'atrio ---
-     *
-     * Al centro del corridoio davanti alla porta d'ingresso. E' l'unica cosa di
-     * questa pianta che non sta contro un muro, ed e' voluto: quello e' l'unico
-     * pezzo di pavimento che si vede per intero entrando, e finora era vuoto.
-     *
-     * `anima` sono i tre fotogrammi dell'acqua. E' l'unica cosa della stanza che
-     * si muove da sola anche quando non c'e' nessuno — e in un ufficio vuoto e'
-     * proprio quello a farlo sembrare un posto e non una figura.
-     *
-     * ⚠️ Sedici pixel di larghezza, e non puo' crescere. Il corridoio, alla
-     * misura del disegno, e' largo sessantaquattro pixel fra i due muri; la
-     * griglia dei passi gonfia ogni ostacolo di mezza persona per parte, e fra i
-     * muri gonfiati restano sei caselle. Un ostacolo da ventiquattro le mangia
-     * tutte e sei e sigilla la stanza: dalla porta non si entra piu' e dentro non
-     * si esce, e non lo si vede finche' non tocca a qualcuno. */
-    { s: 'fontana1', x: 200, b: 76, anima: ['fontana1', 'fontana2', 'fontana3'] },
+     * Una per angolo, e sagome diverse: in una stanza dove ogni persona nasce
+     * diversa dalla sua vicina, la pianta era l'unica cosa che si vedeva tre volte
+     * uguale. I vasi piccoli vengono dalla casa di craftpix (`b` in sv-sheet). */
+    { s: 'vasoAloe', x: 23, b: 334 },
+    { s: 'vasoFiori', x: 481, b: 336 },
+    { s: 'plantPurple', x: 22, b: 374 },
+    { s: 'plantBlue', x: 478, b: 374 },
+    { s: 'vasoFoglie', x: 22, b: 524 },
+    { s: 'vasoErba', x: 478, b: 524 },
+    // E sul soppalco: una accanto al frigo, una nell'angolo della sala riunioni.
+    { s: 'vasoErba', x: 126, b: 60 },
+    { s: 'plantPurple', x: 474, b: 216 },
   ];
 
   /* ---- i mobili che nel foglio non ci sono ----
    *
-   * SeasonVale e' una fattoria medievale: il cestino della carta e la macchina
-   * del caffe' non ce li ha. Al loro posto stavano i due ritagli che ci
-   * somigliavano di piu' — un barilotto e un armadietto — e si leggevano per
-   * quello che erano davvero, una cassa da magazzino e un armadio. Un mobile che
-   * la scena da' per esistente e che a guardarlo e' un altro mobile e' peggio
-   * che non averlo: meta' della vita di questa stanza gira attorno al caffe', e
-   * la macchina del caffe' non si vedeva da nessuna parte.
+   * SeasonVale e' una fattoria medievale: il cestino, la macchina del caffe', il
+   * divano, il ping-pong e il gabinetto non ce li ha. Si disegnano, con la stessa
+   * regola del computer: colori pieni a stop netti, mai una sfumatura, e la sagoma
+   * prima del dettaglio. Il disegno sta in `room.css`; qui c'e' solo dove stanno e
+   * quanto sono grandi, e il 3D ne fa il gemello a volumi (webview3d/arredi.js).
    *
-   * Quindi si disegnano, con la stessa regola del computer: colori pieni a stop
-   * netti, mai una sfumatura, e la sagoma prima del dettaglio. Il disegno sta in
-   * `room.css`, che di questi due sa tutto; qui c'e' solo dove stanno e quanto
-   * sono grandi.
-   *
-   * `w` e `h` non sono un vezzo: servono a marcarli nella griglia di dove si
-   * mettono i piedi. Un mobile disegnato che non blocca e' un mobile che si
-   * attraversa.
-   *
-   * Da qui passa anche la ghiaia dell'atrio, che pero' non e' disegnata in
-   * `room.css` ma generata dal seme da `ghiaia.js` — mille sassi non si scrivono
-   * a mano. Chi ha `seme` se lo fa dare da li' invece che dal foglio di stile.
+   * `w` e `h` servono a marcarli nella griglia di dove si mettono i piedi: un mobile
+   * disegnato che non blocca e' un mobile che si attraversa. `piatto` e' quello che
+   * sta dentro il pavimento — la scala, il cerchio delle sedie della sala riunioni:
+   * si disegna sotto tutto e non ferma nessuno. `testo` e' quello che c'e' scritto
+   * sopra un cartello, ed e' una chiave: la parola la sceglie la lingua.
    */
   const DISEGNATI0 = [
-    // Il cestino, in sala riunioni. E' l'unico mobile messo per una commissione e
-    // non per la pianta: senza, "buttare la carta" non ha dove andare.
-    { s: 'cestino', x: 141, b: 108, w: 12, h: 15 },
+    // --- di sotto ---
+    // Il cestino, nell'angolo coi faldoni: senza, "buttare la carta" non ha dove andare.
+    { s: 'cestino', x: 141, b: 332, w: 12, h: 15 },
     // La macchina del caffe', al bar, in fila con la dispensa e giusto sopra il
     // punto dove ci si ferma a farselo.
-    { s: 'macchina', x: 319, b: 48, w: 24, h: 40 },
-    // E il lavandino in fondo alla fila, dove si va a lavare la tazza. Anche
-    // questo la scena lo dava per esistente: chi lava dice "la lavo e la rimetto"
-    // stando davanti a un comodino.
-    { s: 'lavandino', x: 348, b: 48, w: 18, h: 28 },
+    { s: 'macchina', x: 447, b: 272, w: 24, h: 40 },
+    // E il lavandino in fondo alla fila, dove si va a lavare la tazza.
+    { s: 'lavandino', x: 476, b: 272, w: 18, h: 28 },
+    // La scala: trentadue di larghezza, dal bordo del soppalco fino a meta' del
+    // fianco dell'angolo coi faldoni. Piatta: ci si cammina sopra, e a tenere i piedi
+    // sui gradini sono il fianco a sinistra e la ringhiera a destra.
+    { s: 'scala', x: 176, b: 336, w: 32, h: 112, piatto: true },
+    { s: 'ringhiera', x: 208, b: 336, w: 4, h: 96 },
+    // Il bagno: il water, il lavabo, e il cartello sul muro.
+    { s: 'wc', x: 22, b: 446, w: 16, h: 22 },
+    { s: 'lavabo', x: 44, b: 436, w: 16, h: 16 },
+    { s: 'cartello', x: 18, b: 414, w: 24, h: 10, testo: 'wc' },
 
-    /* ---- la ghiaia dell'atrio ----
-     *
-     * L'anello di sassi bianchi attorno alla fontanella: e' l'unica cosa
-     * disegnata invece che ritagliata, perche' nel pacchetto un'aiuola vista
-     * dall'alto non c'e'. Piatta e senza bordo in rilievo: sta DENTRO il
-     * pavimento, e un bordo la farebbe diventare una fioriera.
-     *
-     * `piatto` vuol dire due cose che, per una cosa dentro il pavimento, sono la
-     * stessa: si disegna sotto tutto — e chi ci cammina sopra le passa sopra,
-     * non dietro — e non ferma nessuno. A fermare i piedi e' la fontanella, che
-     * e' un mobile suo. */
-    { s: 'ghiaia', seme: 'atrio', x: 194, b: 82, w: 28, h: 12, piatto: true },
+    // --- il soppalco, la sala svago: il divano rosa nell'angolo, il cucinino e il
+    //     frigo contro la vetrata, il ping-pong e il calcetto davanti ---
+    { s: 'cartello', x: 30, b: 28, w: 52, h: 10, testo: 'svago' },
+    { s: 'divano', x: 20, b: 62, w: 44, h: 30 },
+    { s: 'cucinino', x: 70, b: 44, w: 32, h: 24 },
+    { s: 'frigo', x: 104, b: 48, w: 18, h: 32 },
+    { s: 'pingpong', x: 36, b: 136, w: 64, h: 34 },
+    { s: 'calcetto', x: 44, b: 204, w: 48, h: 24 },
+
+    // --- la sala riunioni: il tavolo tondo con le sue sedie, e la lavagna bianca
+    //     sul cavalletto ---
+    { s: 'sedieTonde', x: 414, b: 158, w: 68, h: 64, piatto: true },
+    { s: 'tavoloTondo', x: 428, b: 140, w: 40, h: 30 },
+    { s: 'lavagna', x: 410, b: 50, w: 36, h: 30 },
   ];
 
-  /* Otto scrivanie, due file da quattro, centrate nel salone. Le corsie fra una
-     colonna e l'altra sono quelle da cui si sale al passaggio: e' il motivo per
-     cui non sono attaccate fra loro.
+  /* Le scrivanie. Le prime otto sono quelle di sempre, due file da quattro nel
+     salone di sotto: sono le scrivanie delle conversazioni, e si riempiono prima.
+     Le altre nove sono l'open space sul soppalco, tre per tre: sono i posti in
+     piu', per quando la gente e' di piu' (i sub-agent, le conversazioni oltre
+     l'ottava).
 
-     In orizzontale erano gia' centrate — cinquantadue di margine per parte — ma
-     in verticale no: il blocco partiva dalla targhetta della prima fila, che
-     stava due pixel sotto il muro, e sotto la seconda fila avanzavano
-     quarantadue pixel di pavimento vuoto. Il salone e' alto centosettantasei
-     (dal muro di mezzo a quello in fondo) e il blocco ne occupa
-     centotrentadue: ventidue sopra e ventidue sotto, che vuol dire venti piu'
-     in basso di dov'erano.
+     Di sotto quattro scrivanie da quarantotto con corsie da trentadue: trentadue
+     e' esattamente due persone di larghezza, il minimo perche' una corsia sia una
+     corsia e non una fessura. E il conto torna anche per chi ci sta in piedi
+     accanto: gli impiegati si mettono a quaranta pixel dai piedi del capo
+     (`POSTI_STAFF` in office.js), il centro della corsia.
 
-     Erano sei, tre per fila, e il conto orizzontale era comodo: cinquantadue di
-     margine e cinquantadue di corsia. Con quattro per fila il salone e' lo
-     stesso — dentro i muri sono trecentocinquantadue pixel — e quattro
-     scrivanie da quarantotto ne prendono centonovantadue: i centosessanta che
-     restano si dividono in cinque passaggi da trentadue, i due margini e le tre
-     corsie. Trentadue e' esattamente due persone di larghezza, che e' il minimo
-     perche' una corsia sia una corsia e non una fessura.
+     Sopra il passo e' lo stesso in orizzontale, e sessanta in verticale: la
+     scrivania, chi ci siede davanti, e la corsia dove si cammina.
 
-     E il conto torna anche per chi ci sta in piedi accanto: gli impiegati si
-     mettono a quaranta pixel dai piedi del capo (`POSTI_STAFF` in office.js), e
-     quaranta e' il centro della corsia sia a destra che a sinistra di qualunque
-     scrivania di questa griglia. */
+     `ax` e' l'ancora di ogni colonna: quando la stanza si allarga le colonne si
+     aprono, invece di restare un blocco in mezzo a un pavimento vuoto. */
   const DESKS0 = [
-    { x: 48, b: 196 },
-    { x: 128, b: 196 },
-    { x: 208, b: 196 },
-    { x: 288, b: 196 },
-    { x: 48, b: 266 },
-    { x: 128, b: 266 },
-    { x: 208, b: 266 },
-    { x: 288, b: 266 },
+    { x: 112, b: 420, ax: 0.2, ay: 0.5 },
+    { x: 192, b: 420, ax: 0.4, ay: 0.5 },
+    { x: 272, b: 420, ax: 0.6, ay: 0.5 },
+    { x: 352, b: 420, ax: 0.8, ay: 0.5 },
+    { x: 112, b: 490, ax: 0.2, ay: 0.5 },
+    { x: 192, b: 490, ax: 0.4, ay: 0.5 },
+    { x: 272, b: 490, ax: 0.6, ay: 0.5 },
+    { x: 352, b: 490, ax: 0.8, ay: 0.5 },
+    // Il soppalco: prima la fila davanti, la piu' vicina alla scala.
+    { x: 168, b: 192, ax: 0.35, ay: 0 },
+    { x: 248, b: 192, ax: 0.5, ay: 0 },
+    { x: 328, b: 192, ax: 0.65, ay: 0 },
+    { x: 168, b: 132, ax: 0.35, ay: 0 },
+    { x: 248, b: 132, ax: 0.5, ay: 0 },
+    { x: 328, b: 132, ax: 0.65, ay: 0 },
+    { x: 168, b: 72, ax: 0.35, ay: 0 },
+    { x: 248, b: 72, ax: 0.5, ay: 0 },
+    { x: 328, b: 72, ax: 0.65, ay: 0 },
   ];
+  /** Le scrivanie del piano di sotto: le prime, nell'ordine. */
+  const DI_SOTTO = 8;
 
   const SW = SV.desk.w;
   const SH = SV.desk.h;
@@ -326,45 +302,19 @@ window.ROOM = (() => {
   /** Dove siede chi lavora alla scrivania `i`: angolo in alto a sinistra della figura. */
   const posto = (i) => ({ x: DESKS[i].x + 16, y: DESKS[i].b + 16 - 24 });
 
-  /* ---- e i posti che non sono scrivanie ----
-   *
-   * Sette sgabelli: quattro c'erano gia' — due sui lati lunghi del tavolo della
-   * sala riunioni, due a quello del bar — e tre sono i capotavola, aggiunti
-   * perche' quattro finivano. Finche' le scrivanie bastavano erano arredamento.
-   * Non bastano piu' — due schede aperte sono due capi e fino a otto sub-agent,
-   * e sei posti non tengono dieci persone — e un ufficio con delle sedie vuote e
-   * qualcuno in piedi in corsia non e' un ufficio pieno, e' un ufficio che non sa
-   * dove metterlo.
-   *
-   * `x`/`y` e' l'angolo in alto a sinistra della figura, come `posto`. Sul
-   * tavolo un computer non c'e' — e' un tavolo — quindi chi ci si siede se lo
-   * porta: `lap` e' dove finisce il portatile e `lz` la profondita' del tavolo
-   * piu' uno, perche' il portatile sta sul tavolo e non dietro.
-   *
-   * `verso` e' da che parte guarda lo schermo, cioe' dove siede il suo padrone.
-   * Il disegno di `room.css` e' un portatile visto da chi ce l'ha davanti: tenuto
-   * uguale per tutti, chi sta di sopra e chi sta a capotavola lavorava sul retro
-   * del proprio schermo. Quattro versi e quattro posti attorno a un tavolo: ogni
-   * portatile guarda la sua sedia.
-   *
-   * L'ordine e' quello in cui si riempiono, e i due della sala riunioni vengono
-   * prima: e' la stanza chiusa, ed e' li' che ha senso mandare chi lavora per
-   * qualcun altro. Il bar e' il posto dove si finisce quando la riunione e'
-   * piena, che e' esattamente quello che succede in un ufficio vero.
-   */
   /* ---- la porta ----
    *
-   * Il vano sta a meta' del muro di sopra, nel corridoio fra le due stanze, e
-   * `INGRESSO` e' dove si mettono i piedi appena dentro: da li' si entra e da li'
-   * si esce, e non c'e' un altro modo di arrivare in questa stanza.
+   * Sta sul bordo del soppalco, a destra della scala: due ante sul muro del piano di
+   * sotto, e dietro il sotto del soppalco. `INGRESSO` e' dove si mettono i piedi
+   * appena dentro: da li' si entra e da li' si esce.
    *
    * Non e' la stessa `PORTA` della posta: quella e' il bordo di sotto della
    * cornice, cioe' "fuori dallo schermo, verso chi guarda", ed e' da li' che
    * volano le buste. Questa e' una porta vera, con due ante che si aprono.
    */
-  const INGRESSO0 = [208, 30];
+  const INGRESSO0 = [240, 254];
   /** Il vano: bordo sinistro e larghezza, in pixel. Due caselle. */
-  const VANO0 = [192, 32];
+  const VANO0 = [224, 32];
   /** Quanto resta aperta dopo che qualcuno ci e' passato. */
   const PORTA_APERTA = 1600;
 
@@ -375,16 +325,18 @@ window.ROOM = (() => {
   let nodiMuro = [];
   let nodiProp = [];
   let nodiDis = [];
-  /** Per terra, solo in una pelle: una pozza di luce per scrivania, e il tappeto. */
+  /** Per terra, solo in una pelle: una pozza di luce per scrivania, e i due tappeti. */
   let luci = [];
   let tappeto;
+  let tappetoAlto;
+  /** Il pavimento del soppalco: un altro colore, perche' e' un altro piano. */
+  let soppalco;
   let scrivanie = [];
 
   /**
    * Apre la porta, e la richiude da sola.
    *
-   * Chi entra e chi esce la chiama e basta: non c'e' un conto di quanti ci sono
-   * dentro il vano, perche' non serve — ogni passaggio rimanda avanti la
+   * Chi entra e chi esce la chiama e basta: ogni passaggio rimanda avanti la
    * chiusura, e una porta che resta aperta un secondo di troppo mentre entra il
    * secondo di due e' esattamente quello che fa una porta vera.
    */
@@ -395,62 +347,49 @@ window.ROOM = (() => {
     chiudiPorta = setTimeout(() => ante.classList.remove('aperta'), PORTA_APERTA);
   }
 
+  /* ---- e i posti che non sono scrivanie ----
+   *
+   * Sei sgabelli: tre al tavolino dell'angolo coi faldoni, tre a quello del bar.
+   * Servono quando anche il soppalco e' pieno.
+   *
+   * `x`/`y` e' l'angolo in alto a sinistra della figura, come `posto`. Sul tavolo
+   * un computer non c'e', quindi chi ci si siede se lo porta: `lap` e' dove finisce
+   * il portatile e `lz` la profondita' del tavolo piu' uno. `verso` e' da che parte
+   * guarda lo schermo, cioe' dove siede il suo padrone.
+   */
   const SGABELLI0 = [
-    // Sala riunioni: uno solo sul lato lungo, quello di sotto. Quello di sopra
-    // c'era e non c'e' piu': stava fra il tavolo e la bacheca, e chi ci sedeva
-    // dava le spalle al muro coprendo il pannello. Vedi la nota in PROPS0.
-    { x: 80, y: 76, lap: [82, 70], lz: 85, verso: 'giu' },
-    // E i due capotavola, di fianco ai lati corti. Il portatile ce lo si mette
-    // davanti sul tavolo, dalla propria parte: due portatili nello stesso punto
-    // sono un portatile solo con due padroni.
-    { x: 44, y: 54, lap: [66, 60], lz: 85, verso: 'sx' },
-    { x: 116, y: 54, lap: [97, 60], lz: 85, verso: 'dx' },
-    // Bar: uno per capotavola e uno davanti.
-    { x: 269, y: 61, lap: [290, 66], lz: 91, verso: 'sx' },
-    { x: 304, y: 84, lap: [306, 68], lz: 91, verso: 'giu' },
-    { x: 340, y: 61, lap: [320, 66], lz: 91, verso: 'dx' },
+    { x: 80, y: 300, lap: [82, 294], lz: 309, verso: 'giu' },
+    { x: 44, y: 278, lap: [66, 284], lz: 309, verso: 'sx' },
+    { x: 116, y: 278, lap: [97, 284], lz: 309, verso: 'dx' },
+    { x: 397, y: 285, lap: [418, 290], lz: 315, verso: 'sx' },
+    { x: 432, y: 308, lap: [434, 292], lz: 315, verso: 'giu' },
+    { x: 468, y: 285, lap: [448, 290], lz: 315, verso: 'dx' },
   ];
 
   /* La bacheca, e basta.
    *
    * Un foglietto e' cinque per quattro con la puntina sopra, e non ci sta scritto
-   * niente: a questa misura il testo non c'e' e il colore basta. Giallo da fare,
-   * azzurro in mano a qualcuno, rosso andato storto, verde archiviato — sono
-   * quattro colori e quattro stati, ed e' tutto quello che una bacheca dice
-   * davvero anche quando i foglietti sono scritti.
-   *
-   * Una sola, e sul muro ce n'e' una sola. Le rosse in cima e le gialle sotto
-   * stanno benissimo sullo stesso legno: e' il colore a dividerle, e tre bacheche
-   * per una manciata di foglietti sono tre bacheche quasi vuote. La bacheca di
-   * sughero che le stava accanto non c'e' piu': aveva i suoi fogli gia' disegnati
-   * sopra, e appaiata a quella vera serviva soprattutto a non far capire quale
-   * delle due si guarda.
+   * niente: giallo da fare, azzurro in mano a qualcuno, rosso andato storto, verde
+   * archiviato — quattro colori e quattro stati.
    *
    * `griglia` e' l'angolo in alto a sinistra del primo foglietto: da li' in poi
-   * quattro per riga, passo otto in orizzontale e sei in verticale. `posto` e'
-   * dove ci si ferma davanti, e ci si arriva camminando come dappertutto. `z` e'
-   * la profondita' del mobile a cui il foglio e' appeso, piu' uno: la stanza
-   * ordina tutto sul bordo di sotto, e un foglio che non lo rispetta finisce
-   * dietro al tavolo su cui dovrebbe stare.
+   * quattro per riga, passo otto in orizzontale e sei in verticale. `posto` e' dove
+   * ci si ferma davanti. `z` e' la profondita' del mobile a cui il foglio e'
+   * appeso, piu' uno.
    */
   const BACHECHE0 = {
     // Il posto sta a destra della bacheca e non davanti: davanti c'e' gia' quello
-    // della commissione, e due che leggono lo stesso muro nello stesso punto sono
-    // una persona sola disegnata due volte.
-    muro: { griglia: [71, 10], posto: [112, 52], z: 37 },
+    // della commissione.
+    muro: { griglia: [71, 234], posto: [112, 276], z: 261 },
   };
 
   /* ---- l'archivio ----
    *
-   * Lo scaffale dei faldoni, in sala riunioni contro il muro di sopra (`shelfFull`
-   * in PROPS0): e' la memoria del progetto fatta mobile. Chi cerca nella memoria ci
-   * va davvero, a passo svelto, si prende un faldone e se lo porta alla scrivania.
-   *
-   * Nessun mobile nuovo: lo scaffale c'era gia', e il corridoio non regge niente di
-   * piu' largo di ventidue pixel. Questo e' solo il punto dove ci si ferma davanti —
-   * sotto il bordo del mobile, a meta' della sua larghezza.
+   * Lo scaffale dei faldoni, contro il bordo del soppalco nell'angolo di sinistra:
+   * e' la memoria del progetto fatta mobile. Questo e' il punto dove ci si ferma
+   * davanti — sotto il bordo del mobile, a meta' della sua larghezza.
    */
-  const ARCHIVIO0 = [36, 60];
+  const ARCHIVIO0 = [36, 284];
 
   /* ---- il bar, e le tazze che ci girano ----
    *
@@ -458,194 +397,160 @@ window.ROOM = (() => {
    * caffe' ne prende una dalla rastrelliera, la porta alla macchina, e da li'
    * torna alla scrivania dove la tazza resta a fumare accanto al monitor. Al giro
    * dopo se la riporta al bar: sei volte su dieci la ricarica e basta, quattro la
-   * lascia sporca nel lavandino — e se ne vuole un altro, se ne prende una pulita.
-   *
-   * Il conto e' l'unica cosa che rende la scena una scena e non un'animazione:
-   * quando le tazze finiscono, la rastrelliera e' vuota davvero. Chi vuole un
-   * caffe' e non ne trova lava quelle che stanno nel lavandino, le rimette a posto
-   * e solo dopo si prende la sua — nessuno lava una tazza finche' ce n'e' una
-   * pulita — e se nel lavandino non ce ne sono (sono tutte in giro sulle
-   * scrivanie) torna indietro a mani vuote. E' quello a far leggere il bar come un
-   * posto invece che come un mobile.
+   * lascia sporca nel lavandino. Quando le tazze finiscono, la rastrelliera e'
+   * vuota davvero, e chi vuole un caffe' lava quelle che stanno nel lavandino.
    */
   const MAX_TAZZE = 4;
-  const BAR0 = { rastrelliera: [302, 60], macchina: [330, 60], lavandino: [356, 60] };
+  const BAR0 = { rastrelliera: [430, 284], macchina: [458, 284], lavandino: [484, 284] };
   /** Dove stanno le tazze sulla rastrelliera: due per ripiano. */
   const SCAFFALI0 = [
-    [292, 22],
-    [301, 22],
-    [292, 32],
-    [301, 32],
+    [420, 246],
+    [429, 246],
+    [420, 256],
+    [429, 256],
   ];
   /** E dove stanno quelle sporche: sul bordo del lavandino, ai due lati del rubinetto, una sull'altra. */
   const SPORCHE0 = [
-    [348, 26],
-    [360, 26],
-    [348, 22],
-    [360, 22],
+    [476, 250],
+    [488, 250],
+    [476, 246],
+    [488, 246],
   ];
   /** Presa, erogazione, lavaggio, deposito, il broncio di chi non ne trova, e il faldone sfilato dallo scaffale. */
   const TEMPI = { prende: 800, fa: 2600, lava: 2400, posa: 600, broncio: 1600, faldone: 900 };
-  /* E quello che si dice al bar mentre lo si fa. Un mucchio per gesto: la
-     ricarica, il lavaggio, la tazza presa dalla rastrelliera e il broncio di
-     chi non ne trova. Sono i quattro momenti del giro del caffe', e uno che
-     dice sempre la stessa riga davanti alla stessa macchina e' un'insegna
-     luminosa, non una persona. */
-  const AL_BAR = {
-    ricarica: [
-      'Me ne faccio un altro',
-      'Il secondo. Forse il terzo',
-      'Questo e’ l’ultimo, giuro',
-      'Ancora mezza tazza',
-      'Ricarico e torno',
-    ],
-    lava: [
-      'La lavo e la rimetto',
-      'Due secondi e la lascio pulita',
-      'La rendo meglio di com’era',
-      'Le lavo io, tutte',
-    ],
-    prende: [
-      'Ne metto su uno',
-      'Questa sembra pulita',
-      'La mia era l’altra',
-      'Ci vuole, a quest’ora',
-    ],
-    vuoto: [
-      'Non c’e’ piu’ una tazza pulita',
-      'Sono sparite tutte',
-      'Qualcuno le tiene in ostaggio',
-      'Nemmeno una. Bene.',
-    ],
+  /* E quello che si dice al bar mentre lo si fa: la ricarica, il lavaggio, la tazza
+     presa dalla rastrelliera e il broncio di chi non ne trova. */
+  const AL_BAR_IT = {
+    ricarica: ['Me ne faccio un altro', 'Il secondo. Forse il terzo', 'Questo e’ l’ultimo, giuro', 'Ancora mezza tazza', 'Ricarico e torno'],
+    lava: ['La lavo e la rimetto', 'Due secondi e la lascio pulita', 'La rendo meglio di com’era', 'Le lavo io, tutte'],
+    prende: ['Ne metto su uno', 'Questa sembra pulita', 'La mia era l’altra', 'Ci vuole, a quest’ora'],
+    vuoto: ['Non c’e’ piu’ una tazza pulita', 'Sono sparite tutte', 'Qualcuno le tiene in ostaggio', 'Nemmeno una. Bene.'],
   };
+  const AL_BAR_EN = {
+    ricarica: ['One more', 'The second. Maybe third', 'This is the last one, promise', 'Half a cup more', 'Refill and back'],
+    lava: ['Wash it, put it back', 'Two seconds and it’s clean', 'Cleaner than I found it', 'I’ll wash them all'],
+    prende: ['Putting one on', 'This one looks clean', 'Mine was the other one', 'I need it, at this hour'],
+    vuoto: ['Not one clean cup left', 'They all vanished', 'Someone’s holding them hostage', 'Not even one. Great.'],
+  };
+  const alBar = (k) => (italiano() ? AL_BAR_IT : AL_BAR_EN)[k];
 
   /* Dove si va quando ci si alza. Sono punti dove si mettono i piedi, non
      tragitti: la strada per arrivarci la trova la stanza, che sa dove sono i
-     mobili. Prima erano catene di tappe scritte a mano, e bastava spostare uno
-     scaffale perche' qualcuno ci camminasse dentro senza accorgersene.
+     mobili — scala compresa.
 
      Al bar ci sono due posti separati perche' due che ci vanno insieme sono una
      pausa, mentre due fermi nello stesso punto sono una persona sola disegnata
-     due volte. Si sta al bancone, fra la dispensa e il tavolino: davanti al
-     tavolino la fascia libera e' due pixel e la stanza sigillata. */
+     due volte. Sul soppalco: la sala riunioni (davanti al tavolo tondo), il divano
+     della sala svago e il ping-pong. Di sotto, il tavolino dell'angolo coi faldoni. */
   const METE0 = {
-    caffe: [280, 62],
-    spuntino: [320, 62],
-    riunione: [52, 100],
+    caffe: [408, 286],
+    spuntino: [448, 286],
+    riunione: [448, 176],
+    tavolino: [52, 326],
+    svago: [80, 80],
+    pingpong: [112, 120],
   };
-  /* Il bar pesa quattro volte il resto, ed e' giusto cosi': in un ufficio vero
-     si va piu' spesso a prendere un caffe' che in sala riunioni. Pesare
-     ripetendo il nome e' tutto quello che serve — una tabella di probabilita'
-     sarebbe la stessa cosa scritta in dieci righe. */
-  const NOMI_METE = ['caffe', 'spuntino', 'caffe', 'spuntino', 'riunione'];
+  /* Il bar pesa piu' del resto, ed e' giusto cosi': in un ufficio vero si va piu'
+     spesso a prendere un caffe' che in sala riunioni. Pesare ripetendo il nome e'
+     tutto quello che serve. */
+  const NOMI_METE = ['caffe', 'spuntino', 'svago', 'caffe', 'riunione', 'spuntino', 'tavolino', 'pingpong'];
 
   /* ---- le commissioni ----
    *
    * Le cose che in ufficio si fanno alzandosi e che non sono ne' lavoro ne'
    * caffe': annaffiare le piante, guardare cosa c'e' in dispensa, leggere la
-   * bacheca, buttare la carta nel cestino.
+   * bacheca, buttare la carta nel cestino, il bagno.
    *
    * `posto` e' dove ci si ferma, `fx` dove va disegnato quello che si vede —
    * niente, per l'annaffiatoio, che sta addosso a chi annaffia — e `durata`
-   * quanto ci si sta.
-   *
-   * Ce ne sono quattro tipi e non sette: finestre da aprire in questa pianta non
-   * ce ne sono, il boccione dell'acqua non c'e', e il sigaro del capo vorrebbe un
-   * ufficio del capo che qui non esiste. Una commissione senza il suo mobile e'
-   * una persona che mima.
-   *
-   * Il boccione e la stampante c'erano stati, contro le pareti del salone, con la
-   * loro commissione ciascuno. Sono durati una versione: nel salone i muri devono
-   * restare liberi — e' la stanza grande, quella che si guarda per prima, e
-   * quello che ci sta contro i muri lo stringe. Ci restano le piante negli
-   * angoli, che ci stavano da sempre.
+   * quanto ci si sta. `dice` e' un mucchio per lingua: la stessa commissione
+   * capita a giri di distanza, e sentirsi dire due volte la stessa riga davanti
+   * alla stessa pianta e' il momento in cui si capisce che e' un'animazione.
    */
-  /* `dice` e' un mucchio come le altre: la stessa commissione capita a giri di
-     distanza, e sentirsi dire due volte "tocca a te, bella" davanti alla stessa
-     pianta e' il momento in cui si capisce che e' un'animazione. */
-  const ANNAFFIA = [
-    'Queste crescono in fretta',
-    'Un goccio d’acqua e via',
-    'Tocca a te, bella',
-    'Questa l’avevo dimenticata',
-    'Ha sete piu’ di me',
-    'Meno di ieri, pero’',
-    'Chi ti ha ridotta cosi’?',
-    'Una foglia gialla. Vabbe’',
-    'Ci vorrebbe piu’ luce',
-    'Sei l’unica che ascolta',
-  ];
+  const ANNAFFIA = {
+    it: [
+      'Queste crescono in fretta',
+      'Un goccio d’acqua e via',
+      'Tocca a te, bella',
+      'Questa l’avevo dimenticata',
+      'Ha sete piu’ di me',
+      'Meno di ieri, pero’',
+      'Chi ti ha ridotta cosi’?',
+      'Una foglia gialla. Vabbe’',
+      'Ci vorrebbe piu’ luce',
+      'Sei l’unica che ascolta',
+    ],
+    en: [
+      'These grow fast',
+      'A drop of water and done',
+      'Your turn, beautiful',
+      'Forgot about this one',
+      'Thirstier than me',
+      'Less than yesterday, though',
+      'Who did this to you?',
+      'A yellow leaf. Oh well',
+      'Needs more light',
+      'You’re the only one who listens',
+    ],
+  };
   const COMMISSIONI0 = [
-    { k: 'annaffia', posto: [48, 146], durata: 4500, dice: ANNAFFIA },
-    { k: 'annaffia', posto: [330, 140], durata: 4500, dice: ANNAFFIA },
-    { k: 'annaffia', posto: [48, 296], durata: 4500, dice: ANNAFFIA },
-    { k: 'annaffia', posto: [326, 296], durata: 4500, dice: ANNAFFIA },
+    { k: 'annaffia', posto: [48, 370], durata: 4500, dice: ANNAFFIA },
+    { k: 'annaffia', posto: [458, 364], durata: 4500, dice: ANNAFFIA },
+    { k: 'annaffia', posto: [48, 520], durata: 4500, dice: ANNAFFIA },
+    { k: 'annaffia', posto: [454, 520], durata: 4500, dice: ANNAFFIA },
     {
       k: 'dispensa',
-      posto: [272, 60],
-      fx: [262, 22],
+      posto: [400, 284],
+      fx: [390, 246],
       durata: 3200,
-      dice: [
-        'C’e’ rimasto qualcosa?',
-        'Chi ha finito i biscotti?',
-        'Solo quelli integrali. Certo',
-        'Qui dentro c’e’ il vuoto',
-        'Mangio e non lo dico',
-        'Questi scadono domani',
-      ],
+      dice: {
+        it: ['C’e’ rimasto qualcosa?', 'Chi ha finito i biscotti?', 'Solo quelli integrali. Certo', 'Qui dentro c’e’ il vuoto', 'Mangio e non lo dico', 'Questi scadono domani'],
+        en: ['Anything left?', 'Who finished the biscuits?', 'Only the wholegrain ones. Sure', 'There’s nothing in here', 'Eating, not telling', 'These expire tomorrow'],
+      },
     },
     {
       k: 'bacheca',
-      posto: [60, 52],
-      fx: [71, 16],
+      posto: [60, 276],
+      fx: [71, 240],
       durata: 4000,
-      dice: [
-        'Qualcosa di nuovo?',
-        'Questo giallo e’ mio?',
-        'Ce n’e’ uno di troppo',
-        'Chi l’ha spostato?',
-        'Leggo e faccio finta',
-        'Sempre le stesse tre cose',
-      ],
+      dice: {
+        it: ['Qualcosa di nuovo?', 'Questo giallo e’ mio?', 'Ce n’e’ uno di troppo', 'Chi l’ha spostato?', 'Leggo e faccio finta', 'Sempre le stesse tre cose'],
+        en: ['Anything new?', 'Is this yellow one mine?', 'One too many up here', 'Who moved this?', 'Reading. Pretending', 'Always the same three things'],
+      },
     },
     {
       k: 'cestino',
-      posto: [126, 104],
-      fx: [128, 84],
+      posto: [126, 328],
+      fx: [128, 308],
       durata: 2600,
-      dice: [
-        'Giornata di pulizie',
-        'Questo non serve piu’',
-        'Via, che ingombra',
-        'Stampato per niente',
-        'Meta’ scrivania sgombra',
-      ],
+      dice: {
+        it: ['Giornata di pulizie', 'Questo non serve piu’', 'Via, che ingombra', 'Stampato per niente', 'Meta’ scrivania sgombra'],
+        en: ['Cleaning day', 'Don’t need this anymore', 'Out, it’s in the way', 'Printed for nothing', 'Half a desk cleared'],
+      },
+    },
+    {
+      k: 'bagno',
+      posto: [52, 470],
+      durata: 3000,
+      dice: {
+        it: ['Torno subito', 'Due minuti', 'Chi ha finito la carta?', 'Occupato!'],
+        en: ['Back in a minute', 'Two minutes', 'Who used up the paper?', 'Occupied!'],
+      },
     },
   ];
+  const diceDi = (c) => (italiano() ? c.dice.it : c.dice.en);
   /** La prima dopo un po', poi ogni tanto: un ufficio non e' un cantiere. */
   const PRIMA_COMMISSIONE = 18000;
   const OGNI_COMMISSIONE = [14000, 32000];
 
   /* Quello che si dice in ufficio, e dove lo si dice.
    *
-   * Erano un mucchio solo, pescate a caso, e si vedeva: uno fermo alla
-   * macchinetta diceva "la stampante s'e' inceppata" e uno seduto alla scrivania
-   * "il latte e' finito". Frasi giuste dette nel posto sbagliato, che e' il modo
-   * piu' veloce di far sembrare finto un posto — una battuta fuori luogo si nota
-   * prima di qualunque dettaglio del disegno. Adesso il mucchio lo sceglie dove
-   * uno sta.
-   *
-   * Frasi corte apposta: a sei pixel una riga lunga esce dalla stanza, e comunque
-   * in piedi vicino alla macchinetta nessuno fa un discorso. Trenta caratteri e'
-   * il tetto, ed e' una misura non un gusto.
-   *
-   * E mucchi larghi. Erano sei o sette per posto: chi guarda l'ufficio per
-   * qualche minuto le sentiva tutte e poi le risentiva, e da li' in poi non e'
-   * piu' un ufficio — e' un carillon. Venticinque per posto vuol dire che nella
-   * stessa mezz'ora una frase ripetuta si nota appena, che e' esattamente quanto
-   * si nota in un ufficio vero.
+   * Il mucchio lo sceglie dove uno sta: frasi giuste dette nel posto sbagliato
+   * sono il modo piu' veloce di far sembrare finto un posto. Frasi corte apposta —
+   * trenta caratteri e' il tetto, ed e' una misura non un gusto — e mucchi larghi,
+   * che nella stessa mezz'ora una frase ripetuta si noti appena.
    */
-  const FRASI = {
+  const FRASI_IT = {
     bar: [
       "Vado a fare un caffe'",
       'Prendi qualcosa anche tu?',
@@ -699,6 +604,20 @@ window.ROOM = (() => {
       'Torniamo al punto',
       'Va scritto sulla bacheca',
     ],
+    svago: [
+      'Una partita veloce?',
+      'Chi perde offre il caffe’',
+      'Cinque minuti di pausa',
+      'Questo divano e’ pericoloso',
+      'Il frigo e’ di nuovo vuoto',
+      'Batti tu',
+      'Undici a nove, rivincita',
+      'Non dirlo al capo',
+      'Pausa meritata',
+      'Al calcetto sono imbattibile',
+      'Chi ha preso il mio yogurt?',
+      'Ancora un punto e torno',
+    ],
     scrivania: [
       'In locale funzionava',
       "La stampante s'e' inceppata",
@@ -730,14 +649,106 @@ window.ROOM = (() => {
       'Ho tutto in testa, giuro',
     ],
   };
+  const FRASI_EN = {
+    bar: [
+      'Getting a coffee',
+      'Want anything?',
+      'Out of milk. Again',
+      'Who took my mug?',
+      'This tastes burnt',
+      'Enough for one more',
+      'Five minutes, then back',
+      'Double, today',
+      'With milk, if there is any',
+      'Sugar ran out yesterday',
+      'This machine has a mind of its own',
+      'Waiting for it to drip',
+      'Short break, promise',
+      'Making you one too',
+      'Good today. Weird',
+      'Who washes the mugs here?',
+      'A biscuit counts as lunch',
+      'Back in ten',
+      'We need a new machine',
+      'Decaf after five',
+      'Your turn to buy it',
+      'That was the last pod',
+      'Better than yesterday’s',
+      'Drink and back to it',
+    ],
+    riunione: [
+      'Quick sync at three?',
+      'This could’ve been an email',
+      'Let’s catch up after lunch',
+      'Put it in the backlog',
+      'Who’s taking notes?',
+      'Quick round of the table',
+      'Let’s take five minutes',
+      'Recap from the top?',
+      'Who owns this?',
+      'Next time, then',
+      'We need a decision today',
+      'I half agree',
+      'Let’s write it down',
+      'Just the last point left',
+      'Running ten minutes over',
+      'The projector won’t start',
+      'Can everyone hear me?',
+      'Over to you',
+      'Push it to Monday',
+      'One last round and done',
+      'Who sends the recap?',
+      'Noted',
+      'Back to the point',
+      'Put it on the board',
+    ],
+    svago: [
+      'Quick game?',
+      'Loser buys coffee',
+      'Five-minute break',
+      'This sofa is dangerous',
+      'The fridge is empty again',
+      'You serve',
+      'Eleven–nine, rematch',
+      'Don’t tell the boss',
+      'Well-earned break',
+      'Unbeatable at foosball',
+      'Who took my yogurt?',
+      'One more point and back',
+    ],
+    scrivania: [
+      'Worked on my machine',
+      'The printer jammed',
+      'I’ll forward it to you',
+      'Two minutes and done',
+      'Tomorrow’s problem',
+      'Call in ten minutes',
+      'No releases on Friday',
+      'Out of ideas, not of work',
+      'Restart and retry',
+      'It was a semicolon',
+      'Who touched my line?',
+      'Now it runs',
+      'It compiles. Don’t ask how',
+      'Just needs testing',
+      'Lost half an hour for nothing',
+      'Closing it before lunch',
+      'Need a second opinion',
+      'Third time reading this',
+      'Saving, then we talk',
+      'This chair keeps sinking',
+      'The file was already open',
+      'Not touching it till Monday',
+      'Faster to rewrite it',
+      'Who wrote this? Me.',
+      'Send, then coffee',
+      'One more try and done',
+      'Waiting for the answer',
+      'It’s all in my head, promise',
+    ],
+  };
   /** Di cosa si parla dove: la meta dove si e' andati lo dice gia'. */
-  const DOVE = { caffe: 'bar', spuntino: 'bar', riunione: 'riunione' };
-
-  /* Tutti i posti dove la stanza puo' mandare qualcuno, in un elenco solo.
-     Non serve a far camminare nessuno — serve al controllo, ed e' l'unica cosa
-     che tiene onesta questa pianta man mano che ci si aggiungono mobili: una
-     meta finita dentro un armadio e' una persona che cammina contro un angolo
-     per sempre, e a occhio non si nota finche' non tocca a lei. */
+  const DOVE = { caffe: 'bar', spuntino: 'bar', riunione: 'riunione', tavolino: 'riunione', svago: 'svago', pingpong: 'svago' };
 
   // ---------- dove si puo' mettere i piedi ----------
   //
@@ -795,21 +806,20 @@ window.ROOM = (() => {
       y: AY(m.r * TILE, m.ay || 0),
       w: m.w * TILE + GX * (m.aw || 0),
       h: m.h * TILE + GY * (m.ah || 0),
+      k: m.k,
     }));
-    PROPS = PROPS0.map((m) => ({ ...m, x: AX(m.x, ancoraX(m.x)), b: AY(m.b, ancoraY(m.b)) }));
+    PROPS = PROPS0.map((m) => ({ ...m, x: AX(m.x, ancoraX(m.x, m.b)), b: AY(m.b, ancoraY(m.b)) }));
     DISEGNATI = DISEGNATI0.map((m) => ({
       ...m,
-      x: AX(m.x, ancoraX(m.x)),
+      x: AX(m.x, ancoraX(m.x, m.b)),
       b: AY(m.b, ancoraY(m.b)),
     }));
-    // Le scrivanie non stanno contro niente: sono un blocco in mezzo al salone, e
-    // in mezzo restano. E' l'unica cosa della pianta che si sposta di meta' in
-    // tutte e due le direzioni.
-    DESKS = DESKS0.map((d) => ({ x: AX(d.x, 0.5), b: AY(d.b, 0.5) }));
+    // Le scrivanie non stanno contro niente: ognuna ha la sua ancora (DESKS0).
+    DESKS = DESKS0.map((d) => ({ x: AX(d.x, d.ax), b: AY(d.b, d.ay) }));
     SGABELLI = SGABELLI0.map((g) => ({
-      x: AX(g.x, ancoraX(g.x)),
+      x: AX(g.x, ancoraX(g.x, g.y)),
       y: g.y,
-      lap: [AX(g.lap[0], ancoraX(g.lap[0])), g.lap[1]],
+      lap: [AX(g.lap[0], ancoraX(g.lap[0], g.y)), g.lap[1]],
       lz: g.lz,
       verso: g.verso,
     }));
@@ -831,7 +841,9 @@ window.ROOM = (() => {
     }));
     INGRESSO = pt(INGRESSO0);
     ARCHIVIO = pt(ARCHIVIO0);
-    VANO = [AX(VANO0[0], ancoraX(VANO0[0])), VANO0[1]];
+    VANO = [AX(VANO0[0], ancoraX(VANO0[0], SOPPALCO0.y1)), VANO0[1]];
+    // La scala sta col fianco dell'angolo coi faldoni, e non si muove.
+    SCALA = { ...SCALA0 };
     // La porta della posta non e' quella dei piedi: e' il bordo di sotto della
     // cornice, cioe' fuori dallo schermo verso chi guarda, e sta sempre in mezzo.
     PORTA = [W / 2, H - TILE];
@@ -865,10 +877,9 @@ window.ROOM = (() => {
       const d = SV[m.s];
       blocca(m.x, m.b - d.h, d.w, d.h);
     }
-    // I disegnati bloccano quanto sono grandi, tranne quelli piatti: la ghiaia
-    // dell'atrio sta dentro il pavimento, e su un pezzo di pavimento ci si
-    // cammina. A fermare i piedi li' in mezzo e' la fontanella, che e' un
-    // mobile del foglio e si e' gia' contata sopra.
+    // I disegnati bloccano quanto sono grandi, tranne quelli piatti: la scala e il
+    // cerchio delle sedie stanno dentro il pavimento, e su un pezzo di pavimento ci
+    // si cammina. A fermare i piedi ci pensano i muri e i mobili veri accanto.
     for (const m of DISEGNATI) {
       if (m.piatto) continue;
       blocca(m.x, m.b - m.h, m.w, m.h);
@@ -989,12 +1000,15 @@ window.ROOM = (() => {
     stage.style.setProperty('--sheet-room', 'url("' + foglio + '")');
     stage.append(el('div', 'of-floor'));
 
+    // Il pavimento del soppalco: sotto tutto, come il pavimento di sotto.
+    soppalco = el('i', 'of-soppalco');
+    stage.append(depth(soppalco, 1));
+
     nodiMuro = WALLS.map((w, i) => {
-      // Il muro di sopra — i due pezzi ai lati della porta — e' l'unico che da'
-      // sul fuori: nelle pelli (skins.css) diventa una vetrata. Nella stanza di
-      // legno la classe non cambia niente.
+      // Che muro e' lo dice la classe: la vetrata in fondo (che nelle pelli diventa
+      // vetro), il bordo del soppalco, le pareti a vetri della sala riunioni.
       const m = MURI[i];
-      const n = el('div', m.r === 0 && m.h === 1 ? 'of-wall nord' : 'of-wall');
+      const n = el('div', m.k ? 'of-wall ' + m.k : 'of-wall');
       stage.append(n);
       return n;
     });
@@ -1011,17 +1025,19 @@ window.ROOM = (() => {
     });
     tappeto = el('i', 'of-tappeto');
     stage.append(depth(tappeto, 1));
+    // E quello dell'open space, sul soppalco: un altro tappeto, chiaro.
+    tappetoAlto = el('i', 'of-tappeto alto');
+    stage.append(depth(tappetoAlto, 1));
     /* La porta. Due ante che si aprono verso i due stipiti, e dietro il buio di
        quello che c'e' fuori. Nel foglio non c'e' — SeasonVale e' una fattoria —
        e comunque e' l'unica parte del muro che deve muoversi, il che vuol dire
        una cosa disegnata e non un ritaglio.
 
-       Profondita' del muro: chi ci passa in mezzo ha i piedi piu' in basso e
-       quindi le passa davanti, che e' giusto — sta entrando, non uscendo dal
-       muro. */
+       Sta sul bordo del soppalco, con la sua profondita': chi entra ha i piedi piu'
+       in basso e quindi le passa davanti. */
     ante = el('div', 'of-porta');
     ante.append(el('i', 'anta sx'), el('i', 'anta dx'));
-    stage.append(depth(ante, TILE));
+    stage.append(depth(ante, SOPPALCO0.y1));
 
     nodiProp = PROPS.map((m) => {
       const n = prop(m.s, m.x, m.b);
@@ -1045,23 +1061,20 @@ window.ROOM = (() => {
       const n = el('div', 'of-' + m.s);
       n.style.width = m.w + 'px';
       n.style.height = m.h + 'px';
-      // La ghiaia non e' un disegno del foglio di stile: e' un PNG generato dal
-      // seme, e ci arriva come indirizzo. Si chiede una volta sola — il
-      // generatore tiene quello che ha gia' fatto — e da li' in poi la stanza
-      // puo' rimontarsi quante volte vuole.
-      if (m.seme) n.style.backgroundImage = 'url("' + window.GHIAIA.disegna(m.seme, m.w, m.h) + '")';
+      if (m.testo) n.dataset.testo = m.testo;
       stage.append(n);
       return n;
     });
+    scriviCartelli();
 
     // Le tazze sulla rastrelliera. Vanno appena sopra lo scaffale — che sta
     // contro il muro in fondo al bar — e sotto chi ci passa davanti.
     rastrelliera = el('div', 'of-tazze');
-    depth(rastrelliera, 49);
+    depth(rastrelliera, BAR0.rastrelliera[1] - 11);
     stage.append(rastrelliera);
     // E quelle sporche, sul bordo del lavandino finche' qualcuno non resta senza.
     lavello = el('div', 'of-tazze of-sporche');
-    depth(lavello, 49);
+    depth(lavello, BAR0.rastrelliera[1] - 11);
     stage.append(lavello);
     disegnaTazze();
 
@@ -1086,6 +1099,17 @@ window.ROOM = (() => {
     posiziona();
     return scrivanie;
   }
+
+  /** Le parole sui cartelli, nella lingua di adesso: SVAGO o LOUNGE, e il WC che e' WC dappertutto. */
+  const CARTELLI = { svago: ['SVAGO', 'LOUNGE'], wc: ['WC', 'WC'] };
+  function scriviCartelli() {
+    if (!palco) return;
+    for (const n of palco.querySelectorAll('.of-cartello')) {
+      const t = CARTELLI[n.dataset.testo];
+      if (t) n.textContent = t[italiano() ? 0 : 1];
+    }
+  }
+  if (window.I18N && window.I18N.onChange) window.I18N.onChange(scriviCartelli);
 
   /**
    * Rimette ogni cosa al posto che le tocca adesso.
@@ -1142,18 +1166,29 @@ window.ROOM = (() => {
       l.style.left = d.x + SW / 2 + 'px';
       l.style.top = d.b - 20 + 'px';
     });
-    if (tappeto && DESKS.length) {
-      const x0 = Math.min(...DESKS.map((d) => d.x)) - 18;
-      const x1 = Math.max(...DESKS.map((d) => d.x)) + SW + 18;
-      const y0 = Math.min(...DESKS.map((d) => d.b)) - SH - 24;
-      const y1 = Math.max(...DESKS.map((d) => d.b)) + 30;
-      tappeto.style.left = x0 + 'px';
-      tappeto.style.top = y0 + 'px';
-      tappeto.style.width = x1 - x0 + 'px';
-      tappeto.style.height = y1 - y0 + 'px';
+    // Un tappeto per piano, ognuno sotto le sue scrivanie.
+    const stendi = (n, dd) => {
+      if (!n || !dd.length) return;
+      const x0 = Math.min(...dd.map((d) => d.x)) - 18;
+      const x1 = Math.max(...dd.map((d) => d.x)) + SW + 18;
+      const y0 = Math.min(...dd.map((d) => d.b)) - SH - 24;
+      const y1 = Math.max(...dd.map((d) => d.b)) + 30;
+      n.style.left = x0 + 'px';
+      n.style.top = y0 + 'px';
+      n.style.width = x1 - x0 + 'px';
+      n.style.height = y1 - y0 + 'px';
+    };
+    stendi(tappeto, DESKS.slice(0, DI_SOTTO));
+    stendi(tappetoAlto, DESKS.slice(DI_SOTTO));
+    if (soppalco) {
+      soppalco.style.left = TILE + 'px';
+      soppalco.style.top = TILE + 'px';
+      soppalco.style.width = W - 2 * TILE + 'px';
+      soppalco.style.height = SOPPALCO0.y0 - TILE + 'px';
     }
     if (ante) {
       ante.style.left = VANO[0] + 'px';
+      ante.style.top = SOPPALCO0.y0 + 'px';
       ante.style.width = VANO[1] + 'px';
     }
     // Le tazze stanno sulla rastrelliera, e la rastrelliera si e' spostata col bar.
@@ -1446,7 +1481,7 @@ window.ROOM = (() => {
     if (palco && siPesta(chi)) return 0;
     // Senza testo si pesca dal mucchio di dove si sta: al bar si parla di caffe',
     // in riunione di riunioni, e alla propria scrivania del proprio lavoro.
-    const detto = accorcia(testo || caso(FRASI[DOVE[chi.meta] || 'scrivania']));
+    const detto = accorcia(testo || caso((italiano() ? FRASI_IT : FRASI_EN)[DOVE[chi.meta] || 'scrivania']));
     // Vicino ai muri la nuvoletta si allunga verso il centro, qualunque cosa dica il
     // verso: tagliata dal bordo della scheda e' una frase a meta'.
     const [x] = piedi(chi);
@@ -1649,7 +1684,7 @@ window.ROOM = (() => {
     if (chi.tazza) {
       if (Math.random() < 0.6) {
         if (await vai(chi, ...BAR.macchina, true)) {
-          parla(chi, caso(AL_BAR.ricarica));
+          parla(chi, caso(alBar('ricarica')));
           await gesto(chi, 'caffe', TEMPI.fa);
         }
         return;
@@ -1682,7 +1717,7 @@ window.ROOM = (() => {
     }
     prendi(chi);
     if (await vai(chi, ...BAR.macchina, true)) {
-      parla(chi, caso(AL_BAR.prende));
+      parla(chi, caso(alBar('prende')));
       await gesto(chi, 'caffe', TEMPI.fa);
     }
   }
@@ -1694,12 +1729,12 @@ window.ROOM = (() => {
    */
   async function lava(chi) {
     if (tazzeSporche <= 0) {
-      parla(chi, caso(AL_BAR.vuoto));
+      parla(chi, caso(alBar('vuoto')));
       await gesto(chi, 'broncio', TEMPI.broncio);
       return false;
     }
     if (!(await vai(chi, ...BAR.lavandino, true))) return false;
-    parla(chi, caso(AL_BAR.lava));
+    parla(chi, caso(alBar('lava')));
     while (tazzeSporche > 0) {
       await gesto(chi, 'lava', TEMPI.lava);
       // In due allo stesso lavandino l'ultima la prende uno solo: l'altro ha
@@ -1773,6 +1808,12 @@ window.ROOM = (() => {
     chi.ultimo = Date.now();
   }
 
+  /* Nessuno guarda: la scheda e' dietro, o l'ufficio sta dietro la chat (il palco non
+     ha misura). I giri qui sotto saltano il turno invece di mandare gente in giro per
+     una stanza che non si vede. In 3D il palco e' nascosto ma ha la sua misura: li'
+     la gente deve continuare a muoversi, e' lei che lo specchio copia. */
+  const dorme = () => document.hidden || !palco || !palco.offsetWidth;
+
   /** A che punto e' il giro delle mete. */
   let prossima = 0;
 
@@ -1786,6 +1827,7 @@ window.ROOM = (() => {
   async function vita(elenco) {
     for (;;) {
       await attesa(3000 + Math.random() * 4000);
+      if (dorme()) continue;
       const tutti = elenco();
       const fuori = tutti.filter((c) => c.fuori);
       if (fuori.length >= MAX_FUORI) continue;
@@ -1828,6 +1870,8 @@ window.ROOM = (() => {
 
   /** Quello che si vede: le gocce addosso a chi annaffia, il resto sul mobile. */
   function effetto(chi, c) {
+    // Il bagno non ha niente da far vedere: ci si sta e basta.
+    if (!c.fx && c.k !== 'annaffia') return null;
     if (c.k === 'annaffia') {
       const n = el('i', 'of-annaffia');
       n.append(el('i'), el('i'), el('i'));
@@ -1852,7 +1896,7 @@ window.ROOM = (() => {
     let fx = null;
     if (await vai(chi, ...c.posto)) {
       vesti(chi.fig, chi.seme, 'fermo');
-      parla(chi, caso([].concat(c.dice)));
+      parla(chi, caso(diceDi(c)));
       fx = effetto(chi, c);
       // Quale commissione sta facendo, detto addosso all'elemento finche' la fa: e' il
       // gesto che la vista in 3D gli fa fare (annaffia, dispensa, bacheca, cestino).
@@ -1877,7 +1921,7 @@ window.ROOM = (() => {
     for (;;) {
       // Due terzi delle volte, e non sempre: un turno saltato e' quello che
       // rende il turno dopo una cosa che succede invece che un orario.
-      if (Math.random() < 0.65) {
+      if (!dorme() && Math.random() < 0.65) {
         const liberi = elenco().filter(libero);
         const posti = COMMISSIONI.map((_, i) => i).filter((i) => !prese.has(i));
         if (liberi.length && posti.length) commissione(caso(liberi), caso(posti));
@@ -1893,7 +1937,7 @@ window.ROOM = (() => {
   async function chiacchiere(elenco) {
     for (;;) {
       await attesa(7000 + Math.random() * 7000);
-      if (dialoghi) continue;
+      if (dialoghi || dorme()) continue;
       const vivi = elenco().filter((c) => !c.ferma && !c.lavora && !c.dice && !c.inDialogo);
       if (vivi.length) parla(caso(vivi));
     }
@@ -2014,6 +2058,15 @@ window.ROOM = (() => {
     get ARCHIVIO() {
       return ARCHIVIO;
     },
+    /** I due piani: il bordo del soppalco e la scala, per chi deve sapere quanto e' alto un punto (il 3D). */
+    SOPPALCO: SOPPALCO0,
+    get SCALA() {
+      return SCALA;
+    },
+    /** Quante scrivanie stanno di sotto: le prime. Le altre sono sul soppalco. */
+    DI_SOTTO,
+    /** Dove comincia il salone di sotto, sotto l'angolo coi faldoni e il bar: per chi dipinge il pavimento. */
+    MEZZO: 352,
     archivio,
     riponi,
     SW,

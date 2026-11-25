@@ -291,8 +291,16 @@
   log.addEventListener('scroll', () => {
     stick = log.scrollHeight - log.scrollTop - log.clientHeight < 64;
   });
+  // Once per frame, not once per event: reading scrollHeight right after every
+  // delta forced a layout of the whole thread, and a long conversation went from
+  // 16ms to 300ms of work per turn just to stay at the bottom.
+  let scrollFrame = 0;
   function toBottom() {
-    if (stick) log.scrollTop = log.scrollHeight;
+    if (!stick || scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      if (stick) log.scrollTop = log.scrollHeight;
+    });
   }
 
   // Infinite loops stop when off screen: twenty halos pulsing where you aren't
@@ -1680,6 +1688,16 @@
     if (paths.length) {
       chip(t(paths.length === 1 ? 'recap.file' : 'recap.files', { n: paths.length }), 'files');
     }
+    // Tested or not, said from what actually ran after the last edit.
+    if (paths.length && checksKnown) {
+      const after = checks.filter((c) => c.at > lastEditAt);
+      const last = after[after.length - 1];
+      const n = chips.childElementCount;
+      if (!last) chip(t('recap.untested'), 'untested');
+      else if (last.ok === false) chip(t('recap.testFailed'), 'testbad');
+      else chip(t('recap.tested'), 'tested');
+      chips.children[n].title = last ? last.cmd : t('recap.untestedWhy');
+    }
     if (m.durationMs) chip(clock(m.durationMs));
     // Who actually answered. It closes the row because it's the receipt, not the
     // headline — but it is always there, on every turn: the day the model gets
@@ -1708,6 +1726,20 @@
         files.append(el('span', 'recap-more', t('recap.more', { n: paths.length - RECAP_FILES })));
       }
       body.append(files);
+      // A second pair of eyes that didn't write the code: an Opus reviewer with a
+      // clean context, given the diff and not the author's conclusions. Only on the
+      // live turn — on an old one the diff is no longer what it changed.
+      if (!bulk) {
+        const rev = el('button', 'recap-review');
+        rev.type = 'button';
+        rev.append(icon('eye'), el('span', null, t('recap.review')));
+        rev.title = t('recap.reviewWhy');
+        rev.addEventListener('click', () => {
+          rev.disabled = true;
+          vscode.postMessage({ cmd: 'send', text: reviewPrompt(paths) });
+        });
+        files.append(rev);
+      }
     }
 
     // Line three — what it cost. Worth having, never the headline, so it is dimmer
@@ -1719,6 +1751,31 @@
 
     node.append(body);
     add(node);
+  }
+
+  /** Other live sessions in this project: a count in the header, who and where in its tooltip. */
+  function paintNeighbours(items) {
+    const chip = document.getElementById('nbChip');
+    chip.hidden = !items.length;
+    if (!items.length) return;
+    document.getElementById('nbN').textContent = String(items.length);
+    const who = items.map((n) => (n.worktree ? t('nb.inWorktree', { name: n.name, wt: n.worktree }) : t('nb.here', { name: n.name })));
+    const label = t(items.length === 1 ? 'nb.one' : 'nb.many', { n: items.length }) + '\n' + who.join('\n');
+    chip.title = label;
+    chip.setAttribute('aria-label', label);
+  }
+
+  /** The message the review button sends: what to check, never what to conclude. */
+  function reviewPrompt(paths) {
+    return (
+      'Have the changes of the last turn reviewed by an independent reviewer: launch one Agent with ' +
+      'model "opus" and give it only the diff of these files (git diff, or the files themselves if they ' +
+      'are new) and what the change was meant to do — not your conclusions, not "it works". Ask it for ' +
+      'real bugs, edge cases and regressions with file:line and a concrete repro, ranked. Then verify ' +
+      'each finding yourself, fix the confirmed ones, run the checks again, and tell me what was ' +
+      'confirmed, what was fixed and what was wrong.\n\nFiles:\n' +
+      paths.map((p) => '- ' + p).join('\n')
+    );
   }
 
   /**
@@ -1794,6 +1851,18 @@
   const filesTouched = new Map();
   /** Past this many names the line stops being a summary and becomes a list. */
   const RECAP_FILES = 5;
+  /**
+   * What the turn ran to check its own work, and when the last edit happened, both
+   * as a step number. The recap says "tested" only if a check ran AFTER the last
+   * edit — a test that passed before the final change proves nothing about it — and
+   * says nothing at all when the turn began on an earlier page it can't see: a
+   * wrong "tested" is worse than no badge.
+   */
+  const checks = [];
+  let lastEditAt = 0;
+  let checksKnown = true;
+  const CHECK_RE =
+    /\b(jest|vitest|pytest|mocha|tsc|eslint|ruff|mypy|phpunit|rspec|playwright test)\b|\b(test|tests|typecheck|lint|build)\b|[-_.]check\b|\bcargo (test|check|build)\b|\bgo (test|vet|build)\b/;
   let actTimer = 0;
 
   const clock = (ms) => {
@@ -1851,6 +1920,8 @@
     if (!since) {
       stepsN = 0;
       filesTouched.clear();
+      checks.length = 0;
+      lastEditAt = 0;
     }
     actKey = 'act.working';
     actVars = null;
@@ -2037,6 +2108,8 @@
         waiting = null;
         stepsN = 0;
         filesTouched.clear();
+      checks.length = 0;
+      lastEditAt = 0;
         lastUser = null;
         // The pages belonged to the conversation that is leaving: the row on top goes
         // before the thread is handed to the ghost, and an answer still on its way
@@ -2190,6 +2263,8 @@
         if (bulk) {
           stepsN = 0;
           filesTouched.clear();
+      checks.length = 0;
+      lastEditAt = 0;
         }
         const n = el('div', 'msg user');
         lastUser = n;
@@ -2235,6 +2310,8 @@
         if (bulk) {
           stepsN = 0;
           filesTouched.clear();
+      checks.length = 0;
+      lastEditAt = 0;
         }
         add(autofixCard(m));
         break;
@@ -2265,7 +2342,11 @@
           const wrote = m.input.file_path || m.input.path;
           if (typeof wrote === 'string' && wrote) {
             filesTouched.set(wrote, (filesTouched.get(wrote) || 0) + 1);
+            lastEditAt = stepsN;
           }
+        }
+        if (m.name === 'Bash' && m.input && CHECK_RE.test(String(m.input.command || ''))) {
+          checks.push({ id: m.id, cmd: String(m.input.command), at: stepsN, ok: null });
         }
         // The name of the tool and nothing else: what it's running is already
         // written in full in the card that just opened in the thread.
@@ -2273,7 +2354,11 @@
         break;
       case 'tool_end':
         toolEnd(m.id, m.ok, m.text, m);
+        for (const c of checks) if (c.id === m.id) c.ok = m.ok;
         activity('act.working');
+        break;
+      case 'neighbours':
+        paintNeighbours(m.items || []);
         break;
       case 'turn_end':
         blocks.clear();
@@ -2321,7 +2406,10 @@
   /** Draws the events of a page with the per-turn counters it starts from. */
   function drawEvents(m) {
     stepsN = (m.carry && m.carry.steps) || 0;
+    checksKnown = !stepsN;
     filesTouched.clear();
+      checks.length = 0;
+      lastEditAt = 0;
     for (const [p, n] of (m.carry && m.carry.files) || []) filesTouched.set(p, n);
     bulk = true;
     try {
@@ -2380,7 +2468,7 @@
       paintOlder();
       return;
     }
-    const keep = { steps: stepsN, files: [...filesTouched], blocks: [...blocks], lastUser };
+    const keep = { steps: stepsN, files: [...filesTouched], blocks: [...blocks], lastUser, checks: [...checks], lastEditAt, checksKnown };
     const frag = document.createDocumentFragment();
     blocks.clear();
     lastUser = null;
@@ -2391,10 +2479,15 @@
       sink = null;
       stepsN = keep.steps;
       filesTouched.clear();
+      checks.length = 0;
+      lastEditAt = 0;
       for (const [p, n] of keep.files) filesTouched.set(p, n);
       blocks.clear();
       for (const [k, v] of keep.blocks) blocks.set(k, v);
       lastUser = keep.lastUser;
+      checks.push(...keep.checks);
+      lastEditAt = keep.lastEditAt;
+      checksKnown = keep.checksKnown;
     }
     const h0 = log.scrollHeight;
     const t0 = log.scrollTop;
@@ -2760,6 +2853,7 @@
       body = el('pre', 'lb-pre', it.text || '');
     } else {
       body = document.createElement('img');
+      body.alt = it.name || '';
       body.src = it.src || `data:${it.mime};base64,${it.data}`;
     }
     box.append(body);
@@ -2774,9 +2868,16 @@
     x.append(icon('close'));
     overlay.appendChild(x);
 
+    // A dialog for screen readers and the keyboard: focus goes into it, and comes
+    // back where it was when it closes — before, Tab walked the page underneath.
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', it.name || t('lightbox.close'));
+    const back = document.activeElement;
     const close = () => {
       overlay.remove();
       document.removeEventListener('keydown', onKey, true);
+      if (back && back.isConnected && back.focus) back.focus();
     };
     function onKey(e) {
       if (e.key === 'Escape') {
@@ -2800,6 +2901,7 @@
     // and the shortcut below stands down on `defaultPrevented`.
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(overlay);
+    x.focus();
   }
 
   // ---------- the queue ----------

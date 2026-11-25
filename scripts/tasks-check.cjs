@@ -575,6 +575,7 @@ function agents() {
     prompt: 'Conta i file .ts sotto src e dimmi quanti sono',
     subagent_type: 'Explore',
     name: 'contatore',
+    model: 'opus',
   });
   store.fromCli(K, 'task-1', { description: 'Contare i file', status: 'running', toolUseId: 'tu-1', depth: 1, type: 'Explore' });
   t(line(now()) === PIANO, 'la prima task della CLI ha svuotato il piano: ' + line(now()));
@@ -594,6 +595,14 @@ function agents() {
     'l’aiutante ha perso chi e’ (chiamata, nome, tipo, compito): ' + JSON.stringify(primo)
   );
   t(typeof primo.since === 'number' && primo.since > 0, 'l’aiutante non dice da quando lavora: ' + primo.since);
+  // Il modello chiesto, quanti strumenti ha usato, quando ha scritto l'ultima volta.
+  store.usedTool(K, 'tu-1', 'Read');
+  store.usedTool(K, 'tu-1', 'Edit');
+  store.usedTool(K, null, 'Edit'); // della conversazione: non e' suo
+  const contato = (now().agents || [])[0] || {};
+  t(contato.model === 'opus', 'l’aiutante non dice il modello chiesto: ' + contato.model);
+  t(contato.tools === 2, 'gli strumenti dell’aiutante contati male: ' + contato.tools);
+  t(typeof contato.editedAt === 'number', 'l’aiutante non dice quando ha scritto l’ultima volta');
   t(line(now()) === PIANO, 'con tre aiutanti al lavoro il piano non e’ piu’ quello: ' + line(now()));
 
   // Una notizia arrivata prima della chiamata che l'ha fatta nascere: per un attimo

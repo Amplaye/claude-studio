@@ -56,6 +56,8 @@ const MISURE = [
 const VUOTO = '#ff00ff';
 /** Quanto puo' costare un fotogramma con l'ufficio di prova (cinque conversazioni, il gatto, il cane), ombre comprese. */
 const TETTO = { triangoli: 200000, disegni: 270 };
+/** Le scrivanie: otto di sotto e nove sul soppalco. */
+const SCRIVANIE = 17;
 
 const fails = [];
 const errors = [];
@@ -206,7 +208,8 @@ for (const pelle of PELLI) {
 
   // --- chi siede guarda il suo schermo
   const v = await verifica('seduti', 2);
-  t(v.banchi.length === 8, qui('le scrivanie montate sono ' + v.banchi.length));
+  // Le otto di sotto e le nove del soppalco (DESKS0 in room.js): tutte montate.
+  t(v.banchi.length === SCRIVANIE, qui('le scrivanie montate sono ' + v.banchi.length));
   for (const b of v.banchi) t(b.punto < -0.8 && b.davanti > 0, qui(`alla scrivania ${b.i} chi siede non guarda lo schermo (${b.punto.toFixed(2)}, ${b.davanti.toFixed(1)})`));
   // (Chi legge o si e' girato verso chi guarda qui non si conta: non sta guardando lo schermo, e va bene cosi'.)
   t(v.seduti.length >= 1, qui('non c’e’ una figura seduta a lavorare da controllare'));

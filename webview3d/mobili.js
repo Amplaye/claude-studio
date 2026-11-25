@@ -21,9 +21,11 @@
  * e' lo specchio — qui si costruiscono, si mettono al loro posto e si muovono
  * finche' sono accesi.
  */
+import { arredi } from './arredi.js';
 import { THREE, G, Tratto, qui, mtx, senzaFilo, tazza, TAZZA, TAU, U, SEDILE_M, PIANO_M, clamp, rnd, hash } from './kit.js';
 
 /** La faccia del muro di fondo, in unita' di stanza: i mobili alti ci stanno appoggiati. */
+/** La faccia del muro a cui sta appoggiato un mobile: la vetrata in fondo al soppalco, o il bordo del soppalco per quelli di sotto. */
 const MURO = 16;
 /** Quanto e' profondo il piano di un tavolo, in unita': il ritaglio e' piu' alto perche' se ne vede anche il fianco. */
 const FONDO_TAVOLO = 14;
@@ -58,6 +60,7 @@ const fra = (a, b, k) => '#' + _a.set(a).lerp(_b.set(b), k).getHexString();
 
 export function mobili(K, B) {
   const { C, S, R } = K;
+  const muroDi = (m) => (m.b > R.SOPPALCO.y1 ? R.SOPPALCO.y1 : MURO);
   const SV = R.SV;
   const fatti = new Set();
   /** Tutte le foglie di tutte le piante: diventano una mesh sola, alla fine. */
@@ -87,10 +90,10 @@ export function mobili(K, B) {
      a quello che si ferma chi lo usa. `o` e' quello che ci cercano le mani, in
      unita' di stanza: `alto: false` se e' un bancone (ci si sta piu' addosso, che la
      testa non ci sbatte), `mani` le quote a cui sta la roba che si tocca. */
-  const appeso = (m, h2, yf, fz, fronte, o) => B.appesi.push({ s: m.s, x0: m.x, x1: m.x + (m.w || SV[m.s].w), y0: m.b - h2, b: m.b, yf, fz, fronte: MURO + fronte * U, alto: true, ...o });
+  const appeso = (m, h2, yf, fz, fronte, o) => B.appesi.push({ s: m.s, x0: m.x, x1: m.x + (m.w || SV[m.s].w), y0: m.b - h2, b: m.b, yf, fz, fronte: muroDi(m) + fronte * U, alto: true, ...o });
   const largo = (m) => (m.w || SV[m.s].w) / U;
   /** Una penna piantata contro il muro di fondo, a meta' del mobile. */
-  const alMuro = (m) => K.qui(m.x + (m.w || SV[m.s].w) / 2, MURO);
+  const alMuro = (m) => K.qui(m.x + (m.w || SV[m.s].w) / 2, muroDi(m));
   /** Un pezzo che si muove, messo dove la penna `q` ha il punto (x, y, z). Fuori dal giro delle ombre: sono cose piccole. */
   const pezzo = (q, x, y, z, fn) => {
     const g = K.parte(fn, false);
@@ -192,7 +195,7 @@ export function mobili(K, B) {
       }
     });
     pianta(q.at(0.2, 1.78, 0.22), 'cespo', 4, C.vasi[4 % C.vasi.length], 0.5);
-    appeso(m, SV[m.s].h, MURO + 0.26 * U, (dy) => 1.3 * dy, 0.42, { mani: [(ys[2] + 0.2) * U] });
+    appeso(m, SV[m.s].h, muroDi(m) + 0.26 * U, (dy) => 1.3 * dy, 0.42, { mani: [(ys[2] + 0.2) * U] });
   }
 
   /** Dove si appoggia la roba nella dispensa e nella rastrelliera, che sono lo stesso mobile: in metri da terra. */
@@ -209,7 +212,7 @@ export function mobili(K, B) {
     q.box(0.36, 0.24, 0.26, -0.2, ys[0], 0.22, C.cream, { r: 0.03 });
     [0.12, 0.31].forEach((x, i) => libro(q, 0.16, 0.26 + i * 0.05, 0.26, x, ys[0], 0.22, C.faldoni[(i + 3) % C.faldoni.length]));
     pianta(q.at(-0.22, 1.53, 0.2), 'lingua', 2, C.vasi[1 % C.vasi.length], 0.5);
-    appeso(m, SV[m.s].h, MURO + 0.22 * U, (dy) => 1.38 * dy + 0.24, 0.4, { mani: [(ys[2] + 0.12) * U, (ys[1] + 0.12) * U] });
+    appeso(m, SV[m.s].h, muroDi(m) + 0.22 * U, (dy) => 1.38 * dy + 0.24, 0.4, { mani: [(ys[2] + 0.12) * U, (ys[1] + 0.12) * U] });
   }
 
   /* La rastrelliera: gli stessi ripiani, vuoti apposta. Le tazze che ci stanno sono
@@ -230,7 +233,7 @@ export function mobili(K, B) {
     for (const [dy, dx] of [[22, 6.5], [22, 15.5], [12, 6.5], [12, 15.5]]) {
       B.bar.tazze.push(tazzaVera(q, dx / U - w / 2, fz(dy) / U, 0.31, pulita, 0.5));
     }
-    appeso(m, SV[m.s].h, MURO + 0.22 * U, fz, 0.4);
+    appeso(m, SV[m.s].h, muroDi(m) + 0.22 * U, fz, 0.4);
   }
 
   function armadio(m) {
@@ -245,7 +248,7 @@ export function mobili(K, B) {
     }
     [0, 1, 2].forEach((k) => libro(q, 0.34, 0.06, 0.26, -0.18, 1.15 + k * 0.06, 0.23, C.faldoni[(k + 1) % C.faldoni.length], { ry: 0.2 - 0.18 * k }));
     pianta(q.at(0.24, 1.15, 0.23), 'fiori', 7, C.vasi[3 % C.vasi.length], 0.55);
-    appeso(m, SV[m.s].h, MURO + 0.46 * U + 0.3, (dy) => 0.84 * dy, 0.47, { alto: false });
+    appeso(m, SV[m.s].h, muroDi(m) + 0.46 * U + 0.3, (dy) => 0.84 * dy, 0.47, { alto: false });
   }
 
   /* La lavagna. Il bottone della bacheca ci si stende sopra (`B.bacheca`) e i
@@ -269,7 +272,7 @@ export function mobili(K, B) {
       gesso(w / 2 - 0.23, w / 2 - 0.13 - i * 0.02, y);
     });
     gesso(0.14 - w / 2, w / 2 - 0.36, 1.08);
-    const yf = MURO + 0.271 * U;
+    const yf = muroDi(m) + 0.271 * U;
     appeso(m, SV[m.s].h, yf + 0.3, (dy) => dy + 26, 0.39);
     B.bacheca = { x0: m.x, x1: m.x + SV[m.s].w, z0: 0.86 * U, z1: 1.92 * U, y: yf + 0.1 };
   }
@@ -341,7 +344,7 @@ export function mobili(K, B) {
     K.anima((t) => getto.visible && versa(t));
     /* Dove si appoggia la tazza (`x, y, z`) e dove sta il bottone: e' li' che vanno le mani di chi se lo fa. */
     B.bar.macchina = { ...inPianta(a, ...posto), bottone: inPianta(a, 0.17, 0.365, 0.2), tazza: sotto, getto };
-    appeso(m, m.h, MURO + 0.51 * U + 0.3, (dy) => 0.96 * dy, 0.54, { alto: false });
+    appeso(m, m.h, muroDi(m) + 0.51 * U + 0.3, (dy) => 0.96 * dy, 0.54, { alto: false });
   }
 
   /* Il lavandino: un mobiletto con sopra una vasca di ceramica e un rubinetto a collo
@@ -396,7 +399,7 @@ export function mobili(K, B) {
     });
     /* Il centro della vasca all'altezza del bordo (`x, y, z`): e' li' sopra che si lava e che si posa. */
     B.bar.lavandino = { ...inPianta(q, 0, SOPRA + 0.115, cz), acqua, sporche };
-    appeso(m, m.h, MURO + 0.455 * U + 0.3, (dy) => 0.83 * dy, 0.475, { alto: false });
+    appeso(m, m.h, muroDi(m) + 0.455 * U + 0.3, (dy) => 0.83 * dy, 0.475, { alto: false });
   }
 
   // =====================================================================
@@ -595,7 +598,7 @@ export function mobili(K, B) {
     else continue;
     fatti.add(m.s);
   }
-  const DIS = { cestino, macchina, lavandino };
+  const DIS = { cestino, macchina, lavandino, ...arredi(K) };
   for (const m of R.DISEGNATI) {
     if (!DIS[m.s]) continue;
     DIS[m.s](m);

@@ -28,10 +28,11 @@
  */
 import { THREE, U, clamp, ease, lerp, giro as corto } from './kit.js';
 import { persona, ALTA, SCARPA, CAVIGLIA } from './people.js';
+import { quota } from './quota.js';
 import { nuovo, ingressi, sposta, atteggia, siediSubito, SBRACCIO, AL_BANCONE, ACCANTO, DI_FIANCO, LIBRO_DOPO, PRESA_DOPO, CAFFE } from './gesti.js';
 
 /** I nodi del palco che hanno un gemello a volumi, o che sono solo contenitori. */
-const SALTA = /(^|\s)(of-floor|of-wall|of-luce|of-tappeto|of-porta|of-mon|of-mail|of-nobody|of-crowd|of-bacheche|of-portatili|of-tazze|of-tazza|in3d)(\s|$)/;
+const SALTA = /(^|\s)(of-floor|of-soppalco|of-wall|of-luce|of-tappeto|of-porta|of-mon|of-mail|of-nobody|of-crowd|of-bacheche|of-portatili|of-tazze|of-tazza|in3d)(\s|$)/;
 /** Le buste, per classe: gli stessi colori di room.css. */
 const BUSTE = [
   ['ko', '#f2b3a6'],
@@ -56,9 +57,10 @@ export function specchio(M) {
   let geo = { k: 1, ox: 0, oy: 0 };
   let portaU = 0;
 
-  /** Un punto della stanza → dove cade nella scheda, e quanti pixel vale li' un'unita'. */
+  /** Un punto della stanza → dove cade nella scheda, e quanti pixel vale li' un'unita'. `z` e' dal pavimento che c'e' li' (quota.js). */
   function proietta(x, y, z) {
     const c = M.camera;
+    z += quota(x, y);
     v3.set(x, z, y).project(c);
     const sx = ((v3.x + 1) / 2) * M.largo;
     const sy = ((1 - v3.y) / 2) * M.alto;
@@ -485,7 +487,7 @@ export function specchio(M) {
       const tinta = verso(P.tinta, I.ferma ? 0.5 : 1, vero * 2);
       if (tinta !== P.tinta || !P.alta) P.fig.tinta((P.tinta = tinta));
       const fig = P.fig;
-      fig.g.position.set(P.x, 0, P.y);
+      fig.g.position.set(P.x, quota(P.x, P.y), P.y);
       fig.g.rotation.y = P.a;
       fig.g.visible = P.visibile;
       P.alta = fig.alta;
@@ -697,7 +699,7 @@ export function specchio(M) {
   /** Un punto «a mezz'aria» della stanza piatta: sulla faccia di un mobile del muro, o all'altezza delle mani. */
   function aria(x, y) {
     const m = appeso(x, y);
-    return m ? { x, y: m.yf, z: m.fz(m.b - y) } : { x, y: y + 12, z: MANI };
+    return m ? { x, y: m.yf, z: m.fz(m.b - y) + quota(x, m.yf) } : { x, y: y + 12, z: MANI + quota(x, y + 12) };
   }
   const appeso = (x, y) => M.B.appesi.find((m) => x >= m.x0 && x <= m.x1 && y >= m.y0 && y < m.b - 0.5);
 
@@ -940,6 +942,11 @@ export function specchio(M) {
     vivi,
     proietta,
     segna,
+    /** Nessuno cammina, si siede, si alza o passa la porta: la tela puo' rallentare. */
+    fermi() {
+      for (const P of vivi.values()) if ((P.vel || 0) > 0.5 || (P.sit > 0 && P.sit < 1) || P.porta) return false;
+      return true;
+    },
     giro(t, dt) {
       misuraPalco();
       stanza(t, dt);

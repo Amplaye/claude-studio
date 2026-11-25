@@ -20,6 +20,7 @@
  * (se no i piedi pattinano), lo scodinzolio, il respiro.
  */
 import { THREE, Tratto, penna, U, TAU, clamp, lerp, ease, smooth, giro as corto } from './kit.js';
+import { quota } from './quota.js';
 
 /* ---- le misure, in metri ----
  * L       dal perno delle anche a quello delle spalle
@@ -603,7 +604,7 @@ export function corpo(tipo, mat) {
      * dall'ultima volta; `fermo` (animazioni ridotte): la posa subito, e niente che si muova da solo.
      */
     metti(A, dt, fermo) {
-      g.position.set(A.x, A.z, A.y);
+      g.position.set(A.x, A.z + quota(A.x, A.y), A.y);
       g.rotation.y = A.a;
 
       // --- quanta strada ha fatto: e' quella a muovere le zampe, non l'orologio.

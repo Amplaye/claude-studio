@@ -38,6 +38,11 @@
                con il nome, perche' e' una cosa che si guarda di sfuggita mentre
                scrivi: nell'ufficio la colonna del contesto e' spenta e senza
                questo non c'era piu' nessun posto dove leggerlo. -->
+          <!-- Altre sessioni vive in questo progetto: quante, e chi (nel suggerimento).
+               Nella stessa cartella o nel loro worktree; vedi paintNeighbours. -->
+          <span class="nbchip" id="nbChip" role="status" hidden>
+            <svg class="ico"><use href="#ion-people" /></svg><span id="nbN"></span>
+          </span>
           <span class="tok" id="tok" hidden>
             <span class="tok-pct" id="tokPct"></span><span class="tok-n" id="tokN"></span>
           </span>
@@ -189,7 +194,7 @@
              tempo, e il testo torna nel campo. -->
         <div class="queued" id="queued" role="region" data-i18n-label="queue.title" aria-label="Messages waiting to be sent" hidden></div>
 
-        <main class="log" id="log" role="log"></main>
+        <main class="log" id="log" role="log" aria-live="off"></main>
 
         <!-- What a screen reader is told, and the only thing it is told.
              Announcing the thread itself would read every streamed token out loud;

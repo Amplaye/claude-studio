@@ -81,6 +81,9 @@ interface Agent {
   endedAt?: number;
   /** Le note della memoria che ha consultato. */
   consulted?: string[];
+  /** Quanti strumenti ha usato, e quando ha scritto l'ultima volta in un file. */
+  tools?: number;
+  editedAt?: number;
 }
 
 /** Una chiamata Agent vista passare: da quale filo e' partita e cosa portava. */
@@ -91,6 +94,8 @@ interface Spawn {
   type?: string;
   brief?: string;
   name?: string;
+  /** Il modello chiesto nella chiamata ("opus", "sonnet"); vuoto = quello della conversazione. */
+  model?: string;
 }
 
 /** Quante chiamate Agent si ricordano al massimo: una conversazione lunga non cresce senza fine. */
@@ -473,7 +478,7 @@ export class TaskStore {
    */
   spawned(key: string, callId: string, parent: string | null, input: unknown) {
     if (!callId) return;
-    const o = (input ?? {}) as { description?: unknown; prompt?: unknown; subagent_type?: unknown; name?: unknown };
+    const o = (input ?? {}) as { description?: unknown; prompt?: unknown; subagent_type?: unknown; name?: unknown; model?: unknown };
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
     const l = this.of(key);
     l.spawns.set(callId, {
@@ -482,11 +487,27 @@ export class TaskStore {
       type: str(o.subagent_type),
       brief: typeof o.prompt === 'string' && o.prompt.trim() ? o.prompt.trim().slice(0, 600) : undefined,
       name: str(o.name),
+      model: str(o.model),
     });
     while (l.spawns.size > MAX_SPAWNS) l.spawns.delete(l.spawns.keys().next().value as string);
     // Di solito la chiamata arriva prima dell'aiutante che lancia; se no lo si
     // riaggancia adesso, invece di lasciarlo orfano fino alla prossima notizia.
     if (l.agents.some((a) => a.toolUseId === callId)) this.settle(key, l);
+  }
+
+  /**
+   * Uno strumento usato da un aiutante: si conta, e se scrive in un file si segna
+   * quando. E' quello che fa dire alla sua scheda "fermo da 12 minuti senza toccare
+   * niente" invece di lasciarlo scoprire dopo mezz'ora.
+   */
+  usedTool(key: string, parent: string | null, tool: string) {
+    if (!parent) return;
+    const l = this.of(key);
+    const chi = l.agents.find((a) => a.toolUseId === parent);
+    if (!chi) return;
+    chi.tools = (chi.tools ?? 0) + 1;
+    if (tool === 'Edit' || tool === 'Write' || tool === 'NotebookEdit') chi.editedAt = Date.now();
+    this.settle(key, l);
   }
 
   /**
@@ -857,6 +878,9 @@ export class TaskStore {
         ...(a.summary ? { summary: a.summary } : {}),
         ...(a.ambient ? { ambient: true } : {}),
         ...(a.consulted?.length ? { consulted: a.consulted.slice() } : {}),
+        ...(call?.model ? { model: call.model } : {}),
+        ...(a.tools ? { tools: a.tools } : {}),
+        ...(a.editedAt ? { editedAt: a.editedAt } : {}),
       };
     };
     const walk = (parentId: string | null, depth: number) => {

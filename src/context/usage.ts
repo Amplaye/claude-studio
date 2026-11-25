@@ -99,27 +99,39 @@ function saveSharedUsage() {
  * clear in ~/.claude/.credentials.json. Without this second road the token stays
  * empty and the account numbers never arrive.
  */
-export function readOauthToken(): string {
-  if (process.platform === 'darwin') {
+async function readOauthToken(): Promise<string> {
+  const tokenIn = (raw: string) => {
     try {
-      const raw = cp
-        .execFileSync('security', ['find-generic-password', '-s', 'Claude Code-credentials', '-w'], {
-          timeout: 2000,
-          stdio: ['ignore', 'pipe', 'ignore'],
-        })
-        .toString();
-      const tok = JSON.parse(raw)?.claudeAiOauth?.accessToken || '';
-      if (tok) return tok;
+      return String(JSON.parse(raw)?.claudeAiOauth?.accessToken || '');
     } catch {
-      /* no keychain: try the file */
+      return '';
     }
+  };
+  if (process.platform === 'darwin') {
+    // Asynchronous: a keychain that takes its time must not freeze the extension.
+    const raw = await new Promise<string>((ok) =>
+      cp.execFile(
+        'security',
+        ['find-generic-password', '-s', 'Claude Code-credentials', '-w'],
+        { timeout: 2000 },
+        (e, out) => ok(e ? '' : String(out))
+      )
+    );
+    const tok = tokenIn(raw);
+    if (tok) return tok;
   }
   try {
-    const raw = fs.readFileSync(path.join(claudeDir(), '.credentials.json'), 'utf8');
-    return JSON.parse(raw)?.claudeAiOauth?.accessToken || '';
+    return tokenIn(await fs.promises.readFile(path.join(claudeDir(), '.credentials.json'), 'utf8'));
   } catch {
     return '';
   }
+}
+
+/** The token, read once and kept until the API turns it down (401): then read again. */
+let cachedToken = '';
+async function oauthToken(): Promise<string> {
+  if (!cachedToken) cachedToken = await readOauthToken();
+  return cachedToken;
 }
 
 /**
@@ -143,11 +155,17 @@ export function refreshUsage(done: () => void, force = false) {
   if (now - Math.max(state.lastTry, state.ts) < MIN_GAP_MS) return;
   if (!force && state.data && now - state.ts < TTL_MS) return;
 
-  const token = readOauthToken();
-  if (!token) return;
+  // Taken before the token is read: two ticks in a row must not knock twice.
   state.pending = true;
   state.lastTry = now;
+  void oauthToken().then((token) => {
+    if (token) ask(token, done);
+    else state.pending = false;
+  });
+}
 
+/** The request itself, token in hand. */
+function ask(token: string, done: () => void) {
   const backoff = () => {
     state.penalty = Math.min(state.penalty ? state.penalty * 2 : COOLDOWN_MS, COOLDOWN_MAX_MS);
     state.cooldownUntil = Date.now() + state.penalty;
@@ -173,6 +191,8 @@ export function refreshUsage(done: () => void, force = false) {
       res.on('end', () => {
         state.pending = false;
         const code = res.statusCode ?? 0;
+        // Expired or revoked: the CLI has a new one by now, read it next time.
+        if (code === 401) cachedToken = '';
         // 429 or a server fault: we wait, and above all we do NOT overwrite the good
         // numbers already cached with an empty answer.
         if (code === 429 || (code >= 500 && code < 600)) return backoff();

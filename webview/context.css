@@ -323,13 +323,24 @@ body {
    su ogni card, cioe' sei con tre conversazioni aperte, in un pannello il cui lavoro
    e' far leggere dei numeri. La × in piu' e' rossa al tocco: e' l'unica cosa qui
    dentro che butta via qualcosa, e deve dirlo prima di essere premuta. */
+/* Sopra la carta, non in fila col titolo: invisibili si prendevano comunque il loro
+   posto, e a 260px il nome restava con sessanta pixel. E si vedono anche col
+   tasto Tab: prima il fuoco finiva su due bottoni invisibili, uno dei quali chiude. */
 .ctx .ren,
 .ctx .shut {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 7px;
+  right: 8px;
   opacity: 0;
+  background: var(--card);
+}
+.ctx .ren {
+  right: 38px;
 }
 .ctx .ctxcard:hover .ren,
-.ctx .ctxcard:hover .shut {
+.ctx .ctxcard:hover .shut,
+.ctx .ctxcard:focus-within .ren,
+.ctx .ctxcard:focus-within .shut {
   opacity: 0.85;
 }
 .ctx .shut:hover {
@@ -347,7 +358,12 @@ body {
 }
 
 .ctx .tabpill {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0 5px;
   border: 1px solid color-mix(in srgb, var(--fg) 24%, transparent);
   border-radius: 5px;

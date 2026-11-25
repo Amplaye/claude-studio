@@ -27,6 +27,7 @@
 import { THREE, Lotto, Tratto, U, qui, parte, tela, tramaAlone, materiali, via } from './kit.js';
 import { costruisci } from './props.js';
 import { specchio } from './mirror.js';
+import { quota, SOPRA } from './quota.js';
 import { animali } from './pets.js';
 import classico from './skins/classico.js';
 import notte from './skins/notte.js';
@@ -48,6 +49,8 @@ const LENTE = 12;
 const SIN = Math.sin(INCLINA);
 const COS = Math.cos(INCLINA);
 const FPS = 30;
+/** E quando non si muove niente — nessuno cammina, lavora, parla, e le bestie sono ferme — dieci bastano: le nuvole e le foglie vanno piano. */
+const FPS_FERMO = 10;
 // Le tangenti dei tre raggi che contano: mezzo quadro, il bordo di sopra, quello di sotto.
 const MEZZA = ((LENTE / 2) * Math.PI) / 180;
 const TF = Math.tan(MEZZA);
@@ -56,7 +59,7 @@ const TB = Math.tan(INCLINA + MEZZA);
 /** La faccia del muro di fondo, nella pianta: e' li' che il bordo di sopra incontra la vetrata. */
 const MURO = 16;
 /** A che altezza la incontra nella stanza com'e' disegnata, e di quanto sale per ogni unita' di salone in piu'. */
-const CIMA = 126;
+const CIMA = 126 + SOPRA;
 const SALE = 0.8;
 /** Il bordo di sotto tocca il pavimento a tanto dal fondo della pianta: gli ultimi piedi stanno a venti. */
 const FONDO = 12;
@@ -164,7 +167,10 @@ function monta() {
     W: R.W,
     H: R.H,
     WH: Math.round(Q.cima) + 16,
-    MEZZO: 8 * R.TILE,
+    MEZZO: R.MEZZO,
+    SOPPALCO: R.SOPPALCO,
+    DI_SOTTO: R.DI_SOTTO,
+    SCALA: R.SCALA,
     WALLS: R.WALLS,
     VANO: R.VANO,
     PROPS: R.PROPS,
@@ -176,12 +182,23 @@ function monta() {
   const L = new Lotto();
   // Il lotto a tratto della stanza ferma, e le penne per scriverci (kit.js, «A TRATTO»).
   const tratto = new Tratto(U);
+  /* E quello del soppalco, che non fa ombra. Sopra ci sono nove scrivanie, la sala
+     svago e la sala riunioni: a farle passare anche dal giro delle ombre il
+     fotogramma sfondava il tetto dei triangoli (office3d-check), e da quella
+     distanza l'ombra di un mobile su un pavimento visto di taglio non si legge. La
+     gente di sopra la sua ombra la fa ancora. */
+  const trattoAlto = new Tratto(U);
   const K = {
     THREE,
     L,
     tratto,
     toon: M.mat.toon,
-    qui: (x, y, ry, z, sp) => qui(tratto, x, y, ry, z, sp),
+    /* Una penna piantata nel punto (x, y) della pianta, sul pavimento che c'e' li':
+       al piano di sotto, sul soppalco o sulla scala (quota.js). `z` e' dal pavimento. */
+    qui: (x, y, ry, z, sp) => {
+      const h = quota(x, y);
+      return qui(h > 0 ? trattoAlto : tratto, x, y, ry, (z || 0) + h, sp);
+    },
     parte: (fn, ombra) => parte(M.mat.toon, fn, ombra),
     C: S.C,
     S,
@@ -216,6 +233,7 @@ function monta() {
   M.B = costruisci(K);
   M.radice.add(L.mesh(M.mat));
   if (!tratto.vuoto) M.radice.add(tratto.mesh(M.mat.toon));
+  if (!trattoAlto.vuoto) M.radice.add(trattoAlto.mesh(M.mat.toon, false));
 
   // --- le luci. A tinte piatte ne bastano due: l'ambiente e' il colore di ogni
   //     ombra, propria o portata, e la chiave ci aggiunge quello che manca per
@@ -303,7 +321,7 @@ const siVede = () => !document.hidden && M.wrap.clientWidth > 2 && M.wrap.client
 function fotogramma(ora) {
   if (!M) return;
   M.raf = requestAnimationFrame(fotogramma);
-  if (ora - M.ultimo < 1000 / FPS - 4) return;
+  if (ora - M.ultimo < 1000 / (M.fermo ? FPS_FERMO : FPS) - 4) return;
   const dt = Math.min(0.1, Math.max(0.001, (ora - M.ultimo) / 1000));
   M.ultimo = ora;
   if (!siVede() || M.perso) {
@@ -332,6 +350,11 @@ function fotogramma(ora) {
     // Le sedie sono copie di una mesh sola: lo specchio ne ha girato i perni, e qui
     // i perni si riportano sulle copie (props.js).
     M.B.sedie();
+    // Le ombre si rifanno solo se qualcosa si e' mosso: ferma la stanza, ferma l'ombra.
+    // Una volta in piu' appena si ferma, che l'ultima posa sia quella in ombra.
+    const fermo = quieto();
+    if (!fermo || !M.fermo) M.renderer.shadowMap.needsUpdate = true;
+    M.fermo = fermo;
     M.renderer.render(M.scena, M.camera);
   } catch (e) {
     rompi(e);
@@ -339,6 +362,12 @@ function fotogramma(ora) {
   }
   M.quadri++;
   M.ms += (performance.now() - prima - M.ms) * 0.1;
+}
+
+/** Niente si muove? Si legge dalla stanza piatta (chi cammina, lavora, parla, fa un gesto, le buste) e dallo specchio e dalle bestie. */
+function quieto() {
+  if (M.stage.querySelector('.of-guy.fuori, .of-say, .of-mail, .of-mon.working, [data-gesto]')) return false;
+  return M.specchio.fermi() && M.animali.fermi();
 }
 
 function sveglia() {
@@ -396,6 +425,8 @@ function accendi({ wrap, stage, rotto }) {
     throw e;
   }
   renderer.shadowMap.enabled = true;
+  // Le ombre le chiede il fotogramma, quando qualcosa si e' mosso (vedi quieto()).
+  renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   // Da che parte guarda la camera non cambia mai: serve anche ai bagliori, che sono
