@@ -771,7 +771,10 @@
       body.append(tr);
     }
     table.append(thead, body);
-    return table;
+    // Too wide for the panel: it scrolls sideways instead of being cut or squeezed.
+    const wrap = el('div', 'md-table-wrap');
+    wrap.append(table);
+    return wrap;
   }
 
   function markdown(src) {

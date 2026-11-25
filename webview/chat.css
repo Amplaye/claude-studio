@@ -174,6 +174,12 @@ body.wide .composer {
 body:not(.wide) .top.busy .brand {
   display: none;
 }
+/* the row's own spacing gives a little too: at 460px "Working…" came out as
+   "Workin…", three pixels short */
+body:not(.wide) .top.busy,
+body.inoffice .top.busy {
+  gap: 7px; /* the same as the narrow container query below, which this outranks */
+}
 /* and the pill closes up its own spacing to earn the last few characters */
 body:not(.wide) .top.busy .activity,
 body.inoffice .top.busy .activity {
@@ -1397,9 +1403,16 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
   margin: 13px 0;
   background: linear-gradient(90deg, var(--line), transparent);
 }
+/* A table wider than the panel scrolls sideways inside its own box. Before, the
+   cells inherited the message's `word-break: break-word`, which let the browser
+   squeeze a column down to one letter: "automatico" came out as "automatic / o". */
+.md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 6px 0 11px;
+}
 .md-table {
   width: 100%;
-  margin: 6px 0 11px;
   border: 1px solid var(--line);
   border-radius: 9px;
   border-collapse: separate;
@@ -1409,6 +1422,8 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
 }
 .md-table th,
 .md-table td {
+  word-break: normal;
+  overflow-wrap: normal;
   padding: 6px 10px;
   text-align: left;
   vertical-align: top;

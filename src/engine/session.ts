@@ -76,6 +76,11 @@ export interface SessionOptions {
    * Chi non tiene una memoria non lo passa.
    */
   recall?: (prompt: string) => { context: string; notes: RecalledNote[] } | null;
+  /**
+   * Le altre sessioni vive nella stessa cartella, dette a parole — o niente se sei
+   * sola. Riceve l'id di questa conversazione, che non conta come vicina.
+   */
+  neighbours?: (selfId: string) => string | null;
 }
 
 /**
@@ -151,6 +156,86 @@ const CLOSING = [
   '',
   'This governs the closing recap only. When the user asks for an explanation, a plan,',
   'a review or a report, that *is* the answer: give it in full, at whatever length it needs.',
+].join('\n');
+
+/**
+ * Il modo di lavorare di Studio: si accorcia l'attesa, mai i controlli.
+ *
+ * Misurato sulle sessioni vere: il tempo perso stava nei deploy controllati a ogni
+ * giro, negli script che aspettano gli agenti e nei sub-agent che riesplorano tutto,
+ * non nel modello. Per questo chi scrive o controlla codice resta su Opus.
+ */
+const WORKING = [
+  '## How work runs in Claude Studio',
+  '',
+  'Quality comes first, speed comes from cutting waiting, never from cutting checks:',
+  '',
+  '- Every subagent that writes, fixes or reviews code runs on `opus`, small fixes',
+  '  included; set the model explicitly. `sonnet` only for pure locating and reading.',
+  '- Verify locally (tests, build, a local run) at every iteration. Deploy once, when',
+  '  the task is done and green locally; never deploy and poll production to check each change.',
+  '- Never block on waiting: no `sleep`/`until`/polling loops or wait scripts for',
+  '  background agents or CI. Background agents notify you when they finish; for CI',
+  '  start one background watch and do other work meanwhile.',
+  '- Overlap independent work: while one agent builds step N, prepare step N+1 (plan,',
+  '  brief, tests). Every review still happens before a step is closed.',
+  '- Brief each subagent with the exact files to touch, the relevant code map and what',
+  '  is already ruled out, so it does not re-explore the codebase from zero.',
+  '- Ask the user only for decisions that are really theirs, not for confirmations.',
+  '- Subagents that write code at the same time get explicit, disjoint file lists; if',
+  '  their files cannot be kept apart, run them one after the other.',
+].join('\n');
+
+/**
+ * Piu' sessioni nella stessa cartella: un worktree a testa, e git fa da lucchetto.
+ *
+ * Nessuno sa in anticipo se due lavori toccano gli stessi file — provato sulla
+ * pelle: sembravano due cose diverse e avevano file in comune. Quindi isolarsi non
+ * e' una valutazione: lo fa chi arriva quando la cartella e' gia' occupata (glielo
+ * dice `neighbours`, vedi context/sessions.ts). Il worktree parte dall'HEAD locale,
+ * non da origin come farebbe EnterWorktree da solo, perche' i commit non ancora
+ * pubblicati devono esserci; e `.claude/worktrees/` va escluso, se no il checkout
+ * principale lo vede come una cartella nuova e un `git add -A` se lo porta dietro.
+ */
+const PARALLEL = [
+  '## Parallel sessions on one project',
+  '',
+  'Sessions sharing one folder share one working copy: their edits, test runs and git',
+  'commands collide, and nobody can tell in advance which files two tasks share. So',
+  'isolation is not a judgment call. When you are told (or see in `~/.claude/sessions/`)',
+  'that another live session works in this same folder, and the request will change',
+  'files in a git repository:',
+  '',
+  '1. Isolate before the first edit, unless you already have uncommitted work of your own',
+  '   for this task in this folder (then you stay, and the newcomer isolates):',
+  '   - `X="$(git rev-parse --git-common-dir)/info/exclude"; grep -qxF .claude/worktrees/ "$X" || echo .claude/worktrees/ >> "$X"`',
+  '   - `git worktree add .claude/worktrees/<name> -b wt/<name> HEAD` (local HEAD, so unpushed commits come along)',
+  '   - EnterWorktree with that `path`.',
+  '   - Bring what git ignores but the project needs: symlink dependency folders',
+  '     (`node_modules`, `.venv`...) from the main checkout, or install fresh if the task',
+  '     changes dependencies; copy env files with `cp`, never print them.',
+  "   - Other sessions' uncommitted changes in the main checkout are theirs: never stash,",
+  '     reset, checkout, clean, add or commit them.',
+  '2. Announce once: `ListAgents`, then one `SendMessage` to each session working in this',
+  '   same project (match its name or folder; message nobody else, and if none matches,',
+  '   skip it) with what you are doing, the files or area you expect to touch, your branch.',
+  '3. Work and verify (tests, build) inside the worktree. Commits on your own `wt/` branch',
+  '   and the local merge below are part of this method; push only when the user or the',
+  '   project says so.',
+  '4. Integrate, with git as the lock: commit; rebase onto the local main branch; run the',
+  '   tests again; then `git -C <main checkout> merge --ff-only wt/<name>`. If main moved',
+  '   meanwhile, rebase and test again. Rebase conflicts: resolve them keeping both',
+  "   sides' intent and test again; ask the user only if the two intents contradict. If",
+  "   git refuses because another session's uncommitted changes touch the same files,",
+  '   force nothing: leave the branch ready and tell that session and the user which',
+  '   files collide.',
+  '5. Only once the merge has succeeded (never before): tell those same sessions what',
+  '   landed and which files changed, then',
+  '   `ExitWorktree` with `remove`.',
+  "6. Outside git: never start a second copy of a server on a port that is taken (use a",
+  '   free one), and never reset, reseed or delete a shared database or temp data.',
+  '',
+  'Alone in the folder, or only reading and answering: none of this, work as usual.',
 ].join('\n');
 
 /**
@@ -493,7 +578,7 @@ export class Session {
       }
       // Le immagini incollate viaggiano come blocchi, prima del testo: e' l'ordine
       // in cui si guardano.
-      if (!out.silent && this.o.recall) {
+      if (!out.silent && (this.o.recall || this.o.neighbours)) {
         this.yours.push({ text: out.text.trim(), echo: out.echo ?? out.text });
         if (this.yours.length > 8) this.yours.shift();
       }
@@ -633,7 +718,7 @@ export class Session {
       systemPrompt: {
         type: 'preset',
         preset: 'claude_code',
-        append: `${PLANNING}\n\n${CLOSING}\n\n${PLAN_MODE}`,
+        append: `${PLANNING}\n\n${CLOSING}\n\n${WORKING}\n\n${PARALLEL}\n\n${PLAN_MODE}`,
       },
       // Vuoto vuol dire "non dire niente": la CLI usa quello che useresti da
       // terminale. Si passa solo cio' che hai scelto apposta.
@@ -649,7 +734,8 @@ export class Session {
       // Il ricordo automatico. La CLI non lo fa da se' — provato: dall'Agent SDK non
       // arriva nessun `system/memory_recall` — quindi le note giuste le aggiunge un
       // hook, al momento in cui il tuo messaggio entra (vedi `onPrompt`).
-      ...(this.o.recall ? { hooks: { UserPromptSubmit: [{ hooks: [this.onPrompt] }] } } : {}),
+      // Lo stesso hook dice anche se la cartella e' condivisa con altre sessioni vive.
+      ...(this.o.recall || this.o.neighbours ? { hooks: { UserPromptSubmit: [{ hooks: [this.onPrompt] }] } } : {}),
       // Chiamiamo la CLI installata sul PC: senza questo l'SDK cerca il proprio
       // binario nativo, che apposta non impacchettiamo.
       ...(this.o.cliPath ? { pathToClaudeCodeExecutable: this.o.cliPath } : {}),
@@ -737,7 +823,7 @@ export class Session {
    * command e quelli troppo corti per dire di cosa parlano: «ok», «vai», «grazie».
    */
   private onPrompt = async (input: HookInput): Promise<HookJSONOutput> => {
-    const i = input as { hook_event_name?: string; prompt?: unknown; source?: string };
+    const i = input as { hook_event_name?: string; prompt?: unknown; source?: string; session_id?: string };
     if (i.hook_event_name !== 'UserPromptSubmit' || typeof i.prompt !== 'string') return {};
     if (i.source && i.source !== 'user' && i.source !== 'sdk') return {};
     const said = i.prompt.trim();
@@ -745,16 +831,26 @@ export class Session {
     if (at < 0) return {};
     const { echo } = this.yours.splice(at, 1)[0];
     const words = echo.trim();
-    if (!this.o.recall || words.startsWith('/') || words.length < 15 || words.split(/\s+/).length < 3) return {};
+    // Prima dei filtri sotto: il lavoro parte spesso proprio da un «vai».
+    let shared: string | null = null;
+    try {
+      // L'id dall'hook, non quello dell'init: al primo messaggio l'init puo' non essere ancora arrivato.
+      shared = this.o.neighbours?.(i.session_id || this.sessionId || '') ?? null;
+    } catch {
+      shared = null; // una cartella delle sessioni illeggibile non deve fermare il messaggio
+    }
+    const out = (context: string | null) =>
+      context ? { hookSpecificOutput: { hookEventName: 'UserPromptSubmit' as const, additionalContext: context } } : {};
+    if (!this.o.recall || words.startsWith('/') || words.length < 15 || words.split(/\s+/).length < 3) return out(shared);
     let got: ReturnType<NonNullable<SessionOptions['recall']>> = null;
     try {
       got = this.o.recall(words);
     } catch {
       got = null; // una memoria illeggibile non deve fermare il messaggio
     }
-    if (!got || !got.notes.length) return {};
+    if (!got || !got.notes.length) return out(shared);
     this.o.emit({ k: 'recalled', notes: got.notes });
-    return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: got.context } };
+    return out([shared, got.context].filter(Boolean).join('\n\n'));
   };
 
   private canUseTool = async (

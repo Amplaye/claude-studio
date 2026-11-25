@@ -136,6 +136,23 @@ export function liveSessions(cwd: string): LiveSession[] {
   return once;
 }
 
+/**
+ * What a conversation is told when its folder is shared with other live sessions.
+ * Only the ones in the very same folder count: a session that moved into a worktree
+ * announces the worktree as its cwd, so it is already out of the way.
+ */
+export function neighbourNotice(others: Pick<LiveSession, 'tabName'>[]): string | null {
+  if (!others.length) return null;
+  const names = others.map((s) => s.tabName).filter(Boolean);
+  const who = names.length ? ` (${names.map((n) => `"${n}"`).join(', ')})` : '';
+  const n = others.length === 1 ? '1 other Claude session is' : `${others.length} other Claude sessions are`;
+  return (
+    `Claude Studio: ${n} working in this same folder right now${who}. ` +
+    'If this request will change files and you are not already in a worktree, isolate first as ' +
+    '"Parallel sessions on one project" says; if it only reads or answers, carry on.'
+  );
+}
+
 // ---- the names you give the sessions --------------------------------------
 
 export function readSessionNames(): Record<string, string> {

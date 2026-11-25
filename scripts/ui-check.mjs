@@ -1285,6 +1285,38 @@ for (const surface of ['view', 'panel']) {
   // Claude writes addresses bare, in the middle of a numbered list and inside code
   // blocks. Copying one out by hand to paste it in a browser is a tax you pay ten
   // times a day; so is selecting a block of text to copy it.
+  // A table too wide for the panel scrolls sideways, and a narrow column keeps its
+  // words whole: they used to come out cut ("automatic / o") or clipped off the edge.
+  const tables =
+    '| # | What happens | Who |\n|---|---|---|\n| 1 | ' + 'a long sentence that wraps '.repeat(4) + '| Claude Studio, automatically |\n\n' +
+    '| a | b | c | d | e | f | g |\n|---|---|---|---|---|---|---|\n| /Users/someone/Projects/very/long/path/to/a/file.py | 184min | 21 | 527s | claude-opus-5-5 | RistoOS | blocking wait |\n';
+  await post({ k: 'block_start', id: 'b3_t', kind: 'text' });
+  await post({ k: 'block_final', id: 'b3_t', kind: 'text', text: tables });
+  await page.waitForTimeout(160);
+  const tb = await page.evaluate(() => {
+    const wraps = [...[...document.querySelectorAll('.msg.assistant')].at(-1).querySelectorAll('.md-table-wrap')];
+    const who = wraps[0]?.querySelector('tbody td:last-child');
+    // One line per word at most: "automatically" must not be split over two.
+    const r = document.createRange();
+    const word = who?.firstChild;
+    let split = false;
+    if (word && word.nodeType === 3) {
+      const at = word.textContent.indexOf('automatically');
+      r.setStart(word, at);
+      r.setEnd(word, at + 'automatically'.length);
+      split = r.getClientRects().length > 1;
+    }
+    return {
+      n: wraps.length,
+      overflow: wraps.map((w) => getComputedStyle(w).overflowX),
+      wideScrolls: wraps[1] ? wraps[1].scrollWidth > wraps[1].clientWidth : null,
+      split,
+    };
+  });
+  t(tb.n === 2 && tb.overflow.every((o) => o === 'auto'), 'tables are not in their own sideways-scrolling box: ' + JSON.stringify(tb));
+  if (!wide) t(tb.wideScrolls === true, 'a wide table should scroll in the narrow view: ' + JSON.stringify(tb));
+  t(!tb.split, 'a word in a narrow table column was split over two lines');
+
   const linky =
     'Open https://business.facebook.com/settings/apps?business_id=905021967715680 and then read [the docs](https://docs.claude.com/x) (see https://example.com).\n\n' +
     '```\n1. https://business.facebook.com/settings/apps\n2. Done\n```\n';

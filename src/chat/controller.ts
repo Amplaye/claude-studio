@@ -48,7 +48,7 @@ import { recentSessions, replaySession } from './history';
 import { type Past, page, seqIndex, slimToolEnd } from './pages';
 import { sound } from './sound';
 import { tips } from './tips';
-import { forgetSession, readSessionNames, writeSessionName } from '../context/sessions';
+import { forgetSession, liveSessions, neighbourNotice, readSessionNames, writeSessionName } from '../context/sessions';
 import { announceLang, t } from '../shared/i18n';
 import { openWeb } from '../shared/browser';
 import { tasks } from '../tasks/store';
@@ -1468,6 +1468,7 @@ export class ChatController {
           notes: notes.map((n) => ({ slug: n.slug, name: n.name, date: n.date, file: n.file })),
         };
       },
+      neighbours: (selfId) => neighbourNotice(liveSessions(currentCwd()).filter((s) => s.id !== selfId)),
       ...(this.resume ? { resume: this.resume.id, fork: this.resume.fork } : {}),
     });
     // La ripresa vale per l'accensione, non per sempre: se poi si azzera la
