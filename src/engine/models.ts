@@ -20,19 +20,57 @@ import type { ModelChoice } from './protocol';
  * direbbero due cose diverse dello stesso modello.
  */
 export function toChoices(list: ModelInfo[]): ModelChoice[] {
-  return list
-    .map((m) => ({
-      value: String(m.value ?? ''),
-      label: String(m.displayName || m.value || ''),
-      description: String(m.description ?? '').slice(0, 160),
-      resolved: String(m.resolvedModel ?? ''),
-      efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? ['low', 'medium', 'high'])] : [],
-      adaptive: m.supportsAdaptiveThinking !== false,
-      // "default" e' l'alias che segue quello che la CLI consiglia oggi: chi lo
-      // sceglie si ritrova il modello nuovo il giorno che esce, senza fare niente.
-      recommended: String(m.value ?? '') === 'default',
-    }))
-    .filter((m) => m.value);
+  return latestOnly(
+    list
+      .map((m) => ({
+        value: String(m.value ?? ''),
+        label: String(m.displayName || m.value || ''),
+        description: String(m.description ?? '').slice(0, 160),
+        resolved: String(m.resolvedModel ?? ''),
+        efforts: m.supportsEffort ? [...(m.supportedEffortLevels ?? ['low', 'medium', 'high'])] : [],
+        adaptive: m.supportsAdaptiveThinking !== false,
+        // "default" e' l'alias che segue quello che la CLI consiglia oggi: chi lo
+        // sceglie si ritrova il modello nuovo il giorno che esce, senza fare niente.
+        recommended: String(m.value ?? '') === 'default',
+      }))
+      .filter((m) => m.value)
+  );
+}
+
+/**
+ * Famiglia e versione da un id vero: «claude-haiku-4-5-20251001» → haiku, [4, 5].
+ * La data in coda e un «[1m]» non sono versione. undefined se non si capisce.
+ */
+export function familyOf(id: string): { family: string; version: number[] } | undefined {
+  const m = /^claude-([a-z]+)((?:-\d{1,3})+)(?:-\d{8})?(?:\[.*\])?$/.exec(id);
+  if (!m) return undefined;
+  return { family: m[1], version: m[2].slice(1).split('-').map(Number) };
+}
+
+const newer = (a: number[], b: number[]) => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) - (b[i] ?? 0);
+  }
+  return 0;
+};
+
+/**
+ * Di ogni famiglia solo l'ultima versione: la CLI elenca anche Opus 4.6, 4.7, 4.8, 5
+ * accanto al 5.5, e quindici carte per sceglierne quattro sono rumore. E' una regola
+ * e non un elenco di nomi, cosi' il modello che esce domani compare da solo e quello
+ * di ieri esce da solo. Restano tutte le voci che puntano all'ultima (alias compresi);
+ * quelle che non si sanno leggere restano, perche' non si sa cosa sono.
+ */
+export function latestOnly(items: ModelChoice[]): ModelChoice[] {
+  const top = new Map<string, number[]>();
+  for (const m of items) {
+    const f = familyOf(m.resolved);
+    if (f && (!top.has(f.family) || newer(f.version, top.get(f.family)!) > 0)) top.set(f.family, f.version);
+  }
+  return items.filter((m) => {
+    const f = familyOf(m.resolved);
+    return !f || newer(f.version, top.get(f.family)!) === 0;
+  });
 }
 
 /** Oltre questo la CLI non risponde: l'elenco arrivera' col primo messaggio, come prima. */

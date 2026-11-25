@@ -34,7 +34,9 @@ const webview = path.join(root, 'webview');
 const LEGNO = ['#ffccb0', '#ffa990', '#ff9148', '#e86837', '#b64335', '#8d2c44', '#2e1c2c', '#ff6b08'];
 const PELLI = {
   notte: {
-    legno: ['#a7b0e6', '#8a93cf', '#6a72ad', '#4a5084', '#363a66', '#272a4c', '#0b0c18', '#5ef1ff'],
+    // Gli stessi gradini del legno di skins/notte.js (woodHi, wood, woodLo, woodDk):
+    // la stanza piatta e quella in 3D sono la stessa stanza.
+    legno: ['#c3c9f2', '#aab3ec', '#8a93d4', '#5b63a6', '#434a82', '#2f3463', '#0b0c18', '#5ef1ff'],
     // Tutto il resto al buio: piu' scuro e piu' freddo. [r, g, b] moltiplicati, poi sommati.
     resto: [0.6, 0.64, 0.78, 10, 12, 30],
   },
@@ -101,7 +103,8 @@ for (const [x, y] of [[5, 2], [23, 1], [41, 3], [58, 1], [30, 2]]) citta += r(x,
 for (const [x, w, h, c] of palazzi) citta += r(x, 16 - h, w, h, c);
 const accese = [[2, 7, 'y'], [5, 9, 'y'], [3, 12, 'c'], [11, 11, 'y'], [17, 5, 'y'], [20, 8, 'y'], [18, 11, 'c'], [22, 13, 'y'], [27, 9, 'y'], [29, 12, 'y'], [34, 6, 'c'], [37, 8, 'y'], [40, 11, 'y'], [35, 13, 'y'], [45, 12, 'y'], [51, 8, 'y'], [54, 10, 'c'], [52, 13, 'y'], [60, 10, 'y'], [61, 13, 'y']];
 for (const [x, y, k] of accese) citta += r(x, y, 1, 1, k === 'c' ? '#7ff4ff' : '#ffd36b');
-citta += r(0, 0, 1, 16, '#2a2f4d') + r(32, 0, 1, 16, '#2a2f4d');
+// I montanti sono del colore dei muri (--wall in skins.css).
+citta += r(0, 0, 1, 16, '#3d4375') + r(32, 0, 1, 16, '#3d4375');
 
 // Il mare: cielo chiaro con due nuvole, l'orizzonte, il turchese con le creste, e
 // i montanti di bambu' della vetrata.

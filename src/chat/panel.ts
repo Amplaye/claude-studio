@@ -29,9 +29,16 @@ export class ChatPanel {
     column?: vscode.ViewColumn,
     monitor?: ContextMonitor
   ) {
-    if (ChatPanel.primary) {
-      ChatPanel.primary.panel.reveal(column, false);
-      return ChatPanel.primary;
+    const p = ChatPanel.primary;
+    if (p) {
+      p.panel.reveal(column, false);
+      // La sua conversazione l'avevi tolta dalla striscia con la ×: chiederla di
+      // nuovo vuol dire riaverla qui, non un ufficio su un'altra.
+      if (p.shared && !p.sessions.includes(p.shared)) {
+        p.sessions.push(p.shared);
+        p.show(p.shared.key);
+      }
+      return p;
     }
     const panel = vscode.window.createWebviewPanel(
       TYPE,
@@ -446,23 +453,25 @@ export class ChatPanel {
   }
 
   /**
-   * Chiude una conversazione della scheda. L'ultima non si chiude: una scheda
-   * dell'ufficio senza nessuna conversazione e' una stanza senza chat, e da li'
-   * non si scriverebbe piu' niente.
+   * Chiude una conversazione della scheda: esce dalla striscia, e la successiva
+   * prende il suo posto. L'ultima invece si azzera: una scheda dell'ufficio senza
+   * nessuna conversazione e' una stanza senza chat.
    */
   closeSession(key: string) {
-    if (this.sessions.length < 2) return;
     const i = this.sessions.findIndex((c) => c.key === key);
     if (i < 0) return;
-    // Quella della principale non si spegne, si azzera: e' la regola di sempre per
-    // la tua chat (vedi ContextMonitor.close), e spegnerla lascerebbe la sidebar e
-    // i comandi dell'estensione attaccati a una conversazione morta.
-    if (this.sessions[i] === this.shared) return void this.shared.newSession();
+    // L'unica resta, vuota: una stanza senza chat non saprebbe piu' scrivere.
+    if (this.sessions.length < 2) return void this.sessions[0].newSession();
     const [gone] = this.sessions.splice(i, 1);
     // Se chiudevi quella che avevi davanti ci si sposta sulla vicina: quella
     // prima, o la prima che resta.
     if (this.chat === gone) this.show(this.sessions[Math.max(0, i - 1)].key);
-    gone.dispose();
+    // Quella della principale esce dalla striscia ma non si spegne, si azzera: e'
+    // anche la chat della sidebar e dei comandi, che vive quanto l'estensione.
+    // Prima restava li' azzerata e prima della fila: la × non toglieva niente.
+    // "Apri come scheda" la rimette dentro (vedi `open`).
+    if (gone === this.shared) gone.newSession();
+    else gone.dispose();
     this.sendTabs();
   }
 

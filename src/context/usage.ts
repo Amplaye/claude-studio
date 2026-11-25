@@ -17,6 +17,40 @@ export interface Usage {
   sessionResetAt: string | null;
   week: number | null;
   weekResetAt: string | null;
+  /**
+   * Il piano ("max", "pro", ...), dalle stesse credenziali del token: le cinque ore
+   * esistono solo li'. Opzionale, come `scoped`: le cache scritte dalle versioni di
+   * prima non ce l'hanno, e vanno lette lo stesso.
+   */
+  plan?: string | null;
+  /** I limiti settimanali di un modello solo (oggi Fable), uno per voce di `limits`. */
+  scoped?: { name: string; pct: number; resetAt: string | null }[];
+}
+
+/**
+ * La risposta di /api/oauth/usage nella forma che teniamo. null se non dice niente.
+ * `five_hour` puo' essere null anche su Max: vuol dire niente consumato nelle
+ * ultime cinque ore, e resta null — chi disegna sa distinguerlo da "non c'e'".
+ * I limiti di un modello si leggono da `limits` per regola e non per nome, cosi'
+ * quello che compare domani accanto a Fable si vede senza toccare niente qui.
+ */
+export function parseUsage(j: any, plan: string | null): Usage | null {
+  if (!j || j.error || (!j.five_hour && !j.seven_day)) return null;
+  const limits: any[] = Array.isArray(j.limits) ? j.limits : [];
+  return {
+    session: j.five_hour ? j.five_hour.utilization : null,
+    sessionResetAt: j.five_hour ? j.five_hour.resets_at : null,
+    week: j.seven_day ? j.seven_day.utilization : null,
+    weekResetAt: j.seven_day ? j.seven_day.resets_at : null,
+    plan,
+    scoped: limits
+      .filter((l) => l?.kind === 'weekly_scoped' && l.scope?.model?.display_name && typeof l.percent === 'number')
+      .map((l) => ({
+        name: String(l.scope.model.display_name),
+        pct: l.percent,
+        resetAt: typeof l.resets_at === 'string' ? l.resets_at : null,
+      })),
+  };
 }
 
 const TTL_MS = 30000; // idle nobody is spending: twice a minute is plenty
@@ -102,7 +136,10 @@ function saveSharedUsage() {
 async function readOauthToken(): Promise<string> {
   const tokenIn = (raw: string) => {
     try {
-      return String(JSON.parse(raw)?.claudeAiOauth?.accessToken || '');
+      const o = JSON.parse(raw)?.claudeAiOauth;
+      // Il piano sta accanto al token: si legge insieme, nessun accesso in piu'.
+      if (o?.accessToken) cachedPlan = typeof o.subscriptionType === 'string' ? o.subscriptionType : null;
+      return String(o?.accessToken || '');
     } catch {
       return '';
     }
@@ -129,6 +166,7 @@ async function readOauthToken(): Promise<string> {
 
 /** The token, read once and kept until the API turns it down (401): then read again. */
 let cachedToken = '';
+let cachedPlan: string | null = null;
 async function oauthToken(): Promise<string> {
   if (!cachedToken) cachedToken = await readOauthToken();
   return cachedToken;
@@ -202,16 +240,12 @@ function ask(token: string, done: () => void) {
         } catch {
           return;
         }
-        if (!j || j.error || (!j.five_hour && !j.seven_day)) {
+        const data = parseUsage(j, cachedPlan);
+        if (!data) {
           if (j?.error) backoff();
           return;
         }
-        state.data = {
-          session: j.five_hour ? j.five_hour.utilization : null,
-          sessionResetAt: j.five_hour ? j.five_hour.resets_at : null,
-          week: j.seven_day ? j.seven_day.utilization : null,
-          weekResetAt: j.seven_day ? j.seven_day.resets_at : null,
-        };
+        state.data = data;
         state.ts = Date.now();
         state.cooldownUntil = 0;
         state.penalty = 0;

@@ -105,6 +105,16 @@ const written = (since) => {
       fresh.items.some((i) => /opus/i.test(i.value + i.resolved) && /\d/.test(i.resolved)),
       'no Opus with a real model behind it in the list: ' + fresh.items.map((i) => i.value).join(', ')
     );
+    // Only the newest of each family: Opus 4.8 next to Opus 5.5 is noise. Read from
+    // the id, never from a list of names, so tomorrow's model passes too.
+    const seen = new Map();
+    for (const i of fresh.items) {
+      const m = /^claude-([a-z]+)((?:-\d{1,3})+)(?:-\d{8})?(?:\[.*\])?$/.exec(i.resolved);
+      if (!m) continue;
+      const v = seen.get(m[1]);
+      t(!v || v === m[2], `two versions of ${m[1]} in the list: ${v} and ${m[2]}`);
+      seen.set(m[1], m[2]);
+    }
     t(
       ctx.globalState.get('claudeStudio.models.cli') === hello.cliVersion,
       'the list kept aside is not tied to the CLI that said it: ' +

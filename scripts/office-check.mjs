@@ -14,8 +14,9 @@
 //  - chi se ne va libera la scrivania, e quella scrivania si puo' riprendere;
 //  - il monitor acceso e' sulla scrivania di chi sta lavorando, e su nessun'altra;
 //  - cliccare una persona porta davvero alla sua conversazione;
-//  - piu' conversazioni che scrivanie: chi avanza sta in piedi, e comunque
-//    dentro i muri;
+//  - piu' conversazioni che scrivanie: chi avanza si siede col portatile, prima
+//    agli sgabelli e poi sul divano; in piedi solo quando e' tutto pieno, e
+//    comunque dentro i muri;
 //  - i mobili e la gente sono sprite che devono essere arrivati davvero: un
 //    foglio non caricato lascia una stanza di rettangoli invisibili, e da fuori
 //    sembra solo un ufficio vuoto;
@@ -31,7 +32,7 @@
 //    tutte se ne vanno da sole quando sono atterrate;
 //  - i capi e i loro impiegati: ogni conversazione e' un capo, i sub-agent che
 //    apre sono i suoi, e finche' c'e' un posto libero si siedono — prima le
-//    scrivanie, poi i sei sgabelli attorno ai due tavoli, col portatile
+//    scrivanie, poi i sei sgabelli (il tavolino e il bancone) e il divano, col portatile
 //    davanti perche' sui tavoli un computer non c'e' — otto posti
 //    e due conversazioni vuol dire sei scrivanie vuote, e un ufficio con
 //    sei posti liberi e tre persone in piedi nella corsia non e' un ufficio
@@ -57,8 +58,8 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const url = pathToFileURL(path.join(root, 'dist', 'preview.html')).href;
 
 /** Le scrivanie della pianta: room.js ne mette una per posto, sempre le stesse. */
-/** Le scrivanie: otto di sotto e nove sul soppalco (vedi DESKS0 in room.js). */
-const DESKS = 17;
+/** Le scrivanie: otto di sotto e sei sul soppalco (vedi DESKS0 in room.js). */
+const DESKS = 14;
 /** Quelle di sotto, che si riempiono prima. */
 const DI_SOTTO = 8;
 
@@ -127,7 +128,8 @@ const fermi = async () => {
   await page.waitForTimeout(300);
   // Quaranta secondi e non piu' ventiquattro: la stanza ha due piani ed e' piu'
   // grande, la porta e' una sola, e con ventitre conversazioni l'ultima entra tardi.
-  for (let i = 0; i < 100; i++) {
+  // E un minuto: con venticinque conversazioni gli ultimi salgono fino al divano del soppalco.
+  for (let i = 0; i < 150; i++) {
     const q = await page.evaluate(
       () => document.querySelectorAll('.of-guy.soglia, .of-guy.in-arrivo, .of-guy.via').length
     );
@@ -199,48 +201,64 @@ t(
     ' contro ' +
     Math.round(split.office)
 );
-// ---- e la stanza riempie la scheda, comunque sia fatta la scheda ----
+// ---- e la stanza riempie la scheda, e poi resta quella ----
 //
 // La pianta e' un disegno di 384 per 320 e una scheda non ha quasi mai quelle
 // proporzioni: quello che avanzava avanzava nero, due bande ai lati o sopra e
 // sotto. Adesso la stanza cresce — pavimento in piu' nel corridoio e in fondo al
-// salone, e i muri di fuori che si spostano — quindi di bande non ne deve
-// restare piu' di due pixel, che sono l'arrotondamento.
+// salone, e i muri di fuori che si spostano — quindi alla prima misura di bande
+// non ne deve restare piu' di due pixel, che sono l'arrotondamento.
 //
-// Due misure apposta, una larga e una alta: sono i due versi in cui la stanza
-// deve saper crescere, e un controllo solo ne proverebbe uno.
+// Ma cresce una volta sola. Aprire la barra laterale di VS Code stringe la scheda,
+// e rifare la pianta a ogni misura voleva dire scrivanie che scivolano e gente che
+// si alza: dopo, la stanza ci sta dentro intera, centrata, e quello che avanza e'
+// dipinto col muro della pelle — non un buco nero.
+const pianta = () =>
+  page.evaluate(() => {
+    const wrap = document.querySelector('.of-wrap');
+    const stage = document.querySelector('.of-stage');
+    const a = wrap.getBoundingClientRect();
+    const st = stage.getBoundingClientRect();
+    return {
+      x: Math.round((a.width - st.width) / 2),
+      y: Math.round((a.height - st.height) / 2),
+      w: window.ROOM.W,
+      h: window.ROOM.H,
+      w0: window.ROOM.W0,
+      h0: window.ROOM.H0,
+      fondo: getComputedStyle(wrap).backgroundColor,
+      muro: (() => {
+        const c = document.createElement('i');
+        c.style.color = getComputedStyle(stage).getPropertyValue('--wall');
+        document.body.append(c);
+        const v = getComputedStyle(c).color;
+        c.remove();
+        return v;
+      })(),
+    };
+  });
 const bande = [];
+const prima = await pianta();
+if (prima.x > 2 || prima.y > 2) bande.push('alla prima misura avanza buio, ' + prima.x + ' per lato e ' + prima.y + ' sopra e sotto');
+if (prima.w < prima.w0 || prima.h < prima.h0) bande.push('la stanza si e’ rimpicciolita sotto il disegno');
+// E deve essere cresciuta davvero in almeno un verso: la scheda non ha le proporzioni del disegno.
+if (prima.w === prima.w0 && prima.h === prima.h0) bande.push('la stanza non e’ cresciuta di un pixel');
+// Due misure apposta, una larga e una alta: le bande vengono ai lati o sopra e sotto.
 for (const [vw, vh] of [
   [1900, 1000],
   [1200, 980],
 ]) {
   await page.setViewportSize({ width: vw, height: vh });
   await page.waitForTimeout(220);
-  const m = await page.evaluate(() => {
-    const wrap = document.querySelector('.of-wrap').getBoundingClientRect();
-    const st = document.querySelector('.of-stage').getBoundingClientRect();
-    return {
-      x: Math.round((wrap.width - st.width) / 2),
-      y: Math.round((wrap.height - st.height) / 2),
-      w: window.ROOM.W,
-      h: window.ROOM.H,
-      w0: window.ROOM.W0,
-      h0: window.ROOM.H0,
-    };
-  });
-  if (m.x > 2 || m.y > 2)
-    bande.push(vw + 'x' + vh + ': avanza buio, ' + m.x + ' per lato e ' + m.y + ' sopra e sotto');
-  if (m.w < m.w0 || m.h < m.h0)
-    bande.push(vw + 'x' + vh + ': la stanza si e' + Q + ' rimpicciolita sotto il disegno');
-  // E deve essere cresciuta davvero in almeno un verso: se riempie la scheda
-  // restando 384x320 vuol dire che la scheda era esattamente quelle proporzioni,
-  // e queste due non lo sono.
-  if (m.w === m.w0 && m.h === m.h0)
-    bande.push(vw + 'x' + vh + ': la stanza non e' + Q + ' cresciuta di un pixel');
+  const m = await pianta();
+  if (m.w !== prima.w || m.h !== prima.h) bande.push(vw + 'x' + vh + ': la stanza si e’ rifatta, da ' + prima.w + 'x' + prima.h + ' a ' + m.w + 'x' + m.h);
+  if (m.x < -1 || m.y < -1) bande.push(vw + 'x' + vh + ': la stanza esce dalla scheda (' + m.x + ', ' + m.y + ')');
+  if (Math.min(m.x, m.y) > 2) bande.push(vw + 'x' + vh + ': la stanza non tocca nessun bordo (' + m.x + ', ' + m.y + ')');
+  if (m.fondo !== m.muro) bande.push(vw + 'x' + vh + ': attorno alla stanza avanza ' + m.fondo + ' invece del muro ' + m.muro);
 }
 await page.setViewportSize({ width: 1500, height: 940 });
 await page.waitForTimeout(220);
-t(!bande.length, 'la stanza non riempie la scheda: ' + bande.join(' | '));
+t(!bande.length, 'la stanza non riempie la scheda come deve: ' + bande.join(' | '));
 
 // ---- e la testata della chat, adesso che e' una colonna stretta ----
 //
@@ -624,23 +642,42 @@ t(
 );
 
 // ---- piu' conversazioni che scrivanie ----
-await ctx(
-  data(Array.from({ length: DESKS + 6 }, (_, i) => card({ id: 'x' + i, name: 'Conversazione ' + i, recent: true })))
-);
+//
+// Finite le scrivanie, un capo si siede col portatile come un aiutante: prima gli
+// sgabelli del bancone, poi quelli del tavolino, poi il divano della sala giochi.
+// In piedi, in fila in fondo al salone, solo quando e' pieno anche il divano. Qui
+// ne avanzano due. Tutti al lavoro (`busy`): chi lavora non si alza, e i posti si
+// leggono dalla posizione.
+const SEDILI = await page.evaluate(() => window.ROOM.SGABELLI.length);
+const DIVANO = await page.evaluate(() => window.ROOM.SGABELLI.filter((g) => g.divano).length);
+t(DIVANO >= 2, 'sul divano ci sono ' + DIVANO + ' posti: ne servono almeno due');
+const TANTI = DESKS + SEDILI + 2;
+await ctx(data(Array.from({ length: TANTI }, (_, i) => card({ id: 'x' + i, name: 'Conversazione ' + i, busy: true }))));
 await fermi();
 const full = await page.evaluate((q) => {
+  const R = window.ROOM;
   const floor = document.querySelector('.of-floor').getBoundingClientRect();
   const ps = [...document.querySelectorAll(q)];
+  const posti = [...R.DESKS.map((_, i) => R.posto(i)), ...R.SGABELLI].map((c) => [c.x + 8, c.y + 24]);
   return {
     n: ps.length,
     out: ps.filter((p) => {
       const r = p.getBoundingClientRect();
       return r.left < floor.left || r.right > floor.right;
     }).length,
+    // -1: in piedi, fuori da ogni posto a sedere.
+    idx: ps.map((p) => posti.findIndex(([x, y]) => Math.hypot(x - parseFloat(p.style.left) - 8, y - parseFloat(p.style.top) - 24) <= 2)),
+    divano: R.SGABELLI.map((g, i) => (g.divano ? R.DESKS.length + i : -1)).filter((i) => i >= 0),
+    portatili: document.querySelectorAll('.of-portatili .of-portatile').length,
   };
 }, QUI);
-t(full.n === DESKS + 6, 'con ' + (DESKS + 6) + ' conversazioni le persone sono ' + full.n);
+t(full.n === TANTI, 'con ' + TANTI + ' conversazioni le persone sono ' + full.n);
 t(!full.out, full.out + ' persone in piedi finiscono fuori dal muro');
+const sedute = full.idx.filter((i) => i >= 0);
+t(full.idx.length - sedute.length === 2, 'con tutti i posti pieni restano in piedi ' + (full.idx.length - sedute.length) + ' capi invece di 2: ' + full.idx.join(', '));
+t(new Set(sedute).size === sedute.length, 'due capi sullo stesso posto: ' + full.idx.join(', '));
+t(full.divano.every((i) => sedute.includes(i)), 'il divano non si e’ riempito prima di lasciare qualcuno in piedi: ' + full.idx.join(', '));
+t(full.portatili === SEDILI, 'i portatili aperti sono ' + full.portatili + ' invece di ' + SEDILI + ' (uno per sgabello e posto sul divano)');
 
 // ---- e chi lavora, lavora ----
 //
@@ -1093,7 +1130,7 @@ t(
 // non si scrive: aggiungere una scrivania non deve voler dire ricordarsi di
 // venire a cambiare un 2 qui sotto.
 const restano = Math.max(0, 10 - DESKS);
-// Con diciassette scrivanie i dieci stanno tutti alla scrivania: le otto di sotto si
+// Con quattordici scrivanie i dieci stanno tutti alla scrivania: le otto di sotto si
 // riempiono prima, e chi avanza sale sul soppalco — e' li' che vanno i posti in piu'.
 const sopra = dove.posti.filter((i) => i >= DI_SOTTO && i < dove.scrivanie).length;
 t(sopra === Math.max(0, Math.min(10, DESKS) - DI_SOTTO), 'gli impiegati saliti sul soppalco sono ' + sopra + ' invece di ' + (Math.min(10, DESKS) - DI_SOTTO));
@@ -1121,6 +1158,8 @@ const fascia = await page.evaluate(() => {
   const bar = document.querySelector('.of-bar').getBoundingClientRect();
   return {
     nome: document.querySelector('.of-lab').textContent.trim(),
+    // E il nome si vede davvero, a ogni larghezza: e' l'unica cosa che dice in che scheda sei.
+    nomeVisto: document.querySelector('.of-lab-t').getBoundingClientRect().width > 20,
     // La fila delle pedine non c'e' piu': al suo posto un vuoto che si allarga.
     pedine: document.querySelectorAll('.of-bar .of-chi, .of-bar .of-gente').length,
     spazio: !!document.querySelector('.of-bar .of-spazio'),
@@ -1134,6 +1173,7 @@ const fascia = await page.evaluate(() => {
   };
 });
 t(fascia.nome === 'The office', 'la fascia non dice come si chiama il posto: ' + fascia.nome);
+t(fascia.nomeVisto, 'il nome del posto nella fascia c’e’ ma non si vede');
 t(!fascia.pedine, 'nella fascia in cima ci sono ancora ' + fascia.pedine + ' pedine');
 t(fascia.spazio, 'nella fascia manca il vuoto dove stava la fila');
 t(fascia.usoLargo >= 200 && !fascia.tagliate, 'i consumi sono stati schiacciati a ' + fascia.usoLargo + 'px (' + fascia.tagliate + ' celle tagliate)');
@@ -1160,10 +1200,11 @@ const detta = await scheda();
 t(detta.aperta, 'cliccando un aiutante nella stanza non esce niente');
 t(/Cosa a1/.test(detta.nome), 'la scheda non dice chi e’: ' + detta.nome);
 // Il tipo e per chi lavora; il compito ricevuto; cosa sta facendo adesso; da quanto.
-t(/Explore/.test(detta.ruolo) && /works for Prima conversazione/.test(detta.ruolo), 'la scheda non dice che tipo e’ e per chi lavora: ' + detta.ruolo);
+t(/Explore/.test(detta.ruolo) && /Helper of Prima conversazione/.test(detta.ruolo), 'la scheda non dice che tipo e’ e per chi lavora: ' + detta.ruolo);
 t(/Conta i file/.test(detta.compito), 'la scheda non dice il compito ricevuto: ' + detta.compito);
-t(/Running find/.test(detta.cosa), 'la scheda non dice cosa sta facendo adesso: ' + detta.cosa);
-t(/^at work for \d+m \d\ds$/.test(detta.extra), 'la scheda non dice da quanto lavora: ' + detta.extra);
+// Detto a parole, non col verbo crudo della CLI («Running find src»).
+t(/Runs a command: find src/.test(detta.cosa), 'la scheda non dice cosa sta facendo adesso: ' + detta.cosa);
+t(/^At work for \d+m \d\ds$/.test(detta.extra), 'la scheda non dice da quanto lavora: ' + detta.extra);
 // E l'orologio e' vivo: fermo al momento in cui l'hai aperta direbbe un'ora che non e' piu' quella.
 await page.waitForTimeout(2100);
 const dopo = await scheda();
@@ -1205,7 +1246,7 @@ await fermi();
 const tanti = [
   card({ id: 'albero-a', name: 'Conversazione A', busy: true }),
   ...Array.from({ length: DESKS - 1 }, (_, i) => card({ id: 'riempi' + i, name: 'Riempitivo ' + i, recent: true })),
-  card({ id: 'in-piedi', name: 'Capo in piedi', busy: true }),
+  card({ id: 'sgabello', name: 'Capo allo sgabello', busy: true }),
 ];
 await ctx(data(tanti));
 await tasks({
@@ -1221,7 +1262,7 @@ await tasks({
     active: 0,
     busy: true,
   },
-  'in-piedi': { items: [], agents: [A('z1', 'Aiuto di chi sta in piedi', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
+  'sgabello': { items: [], agents: [A('z1', 'Aiuto di chi sta allo sgabello', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
 });
 await page.waitForTimeout(400);
 // La fila in cima non c'e' piu': chi lavora per chi lo dice la scheda, aperta dalla
@@ -1230,7 +1271,7 @@ await page.waitForTimeout(400);
 t(await clicca('Aiutante dell’aiutante'), 'nella stanza non trovo l’aiutante dell’aiutante da cliccare');
 await page.waitForTimeout(200);
 const nipote = await scheda();
-t(/works for Aiutante uno/.test(nipote.ruolo), 'la scheda dell’aiutante di un aiutante non dice per chi lavora: ' + nipote.ruolo);
+t(/Helper of Aiutante uno/.test(nipote.ruolo), 'la scheda dell’aiutante di un aiutante non dice per chi lavora: ' + nipote.ruolo);
 await page.keyboard.press('Escape');
 // E la conversazione dice cosa sta facendo il suo filo, e quanti ne ha al lavoro.
 await tasks({
@@ -1247,19 +1288,29 @@ await tasks({
     busy: true,
     doing: 'Read package.json',
   },
-  'in-piedi': { items: [], agents: [A('z1', 'Aiuto di chi sta in piedi', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
+  'sgabello': { items: [], agents: [A('z1', 'Aiuto di chi sta allo sgabello', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
 });
 await page.waitForTimeout(200);
 t(await clicca('Conversazione A'), 'nella stanza non trovo «Conversazione A» da cliccare');
 await page.waitForTimeout(200);
 const capoA = await scheda();
-t(/Read package\.json/.test(capoA.extra) && /3 helpers at work/.test(capoA.extra), 'la scheda della conversazione non dice cosa fa e quanti ne ha al lavoro: ' + capoA.extra);
+t(/Reads package\.json/.test(capoA.cosa) && /3 helpers at work/.test(capoA.extra), 'la scheda della conversazione non dice cosa fa e quanti ne ha al lavoro: ' + capoA.cosa + ' / ' + capoA.extra);
 await page.keyboard.press('Escape');
-// Nella stanza: tre aiutanti di A e chi porta il suo passo del piano, nessuno del
-// capo in piedi — chi e' in piedi non ha un posto attorno a cui metterli. Venti
-// secondi: alla porta si entra uno alla volta, e prima di loro passano nove capi.
+// Nella stanza: tre aiutanti di A, chi porta il suo passo del piano, e l'aiuto del
+// capo senza scrivania — che non sta piu' in piedi: si e' seduto a uno sgabello del
+// bancone col portatile, e attorno a un posto a sedere i suoi ci si mettono. Trenta
+// secondi: alla porta si entra uno alla volta, e prima di loro passano quindici capi.
 await page.waitForTimeout(30000);  // la stanza a due piani e' piu' grande: la strada e' piu' lunga
-t((await staff()) === 4, 'nella stanza gli aiutanti sono ' + (await staff()) + ' invece di 4 (tre e il passo)');
+t((await staff()) === 5, 'nella stanza gli aiutanti sono ' + (await staff()) + ' invece di 5 (tre, il passo e l’aiuto del capo allo sgabello)');
+const capoSgabello = await page.evaluate(() => {
+  const R = window.ROOM;
+  const n = [...document.querySelectorAll('.of-guy:not(.of-staff)')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Capo allo sgabello '));
+  if (!n) return null;
+  const g = R.SGABELLI.find((g) => Math.abs(g.x - parseFloat(n.style.left)) <= 2 && Math.abs(g.y - parseFloat(n.style.top)) <= 2);
+  const lap = g && [...document.querySelectorAll('.of-portatili .of-portatile')].some((p) => parseFloat(p.style.left) === g.lap[0] && parseFloat(p.style.top) === g.lap[1]);
+  return { bar: !!(g && g.bar), lap: !!lap };
+});
+t(capoSgabello && capoSgabello.bar && capoSgabello.lap, 'il capo senza scrivania non e’ seduto a uno sgabello del bancone col portatile: ' + JSON.stringify(capoSgabello));
 // E l'aiutante dell'aiutante si siede vicino a chi l'ha lanciato, non al capo.
 const vicini = await page.evaluate(() => {
   const p = (s) => {
@@ -1293,7 +1344,7 @@ await tasks({
     active: -1,
     busy: true,
   },
-  'in-piedi': { items: [], agents: [A('z1', 'Aiuto di chi sta in piedi', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
+  'sgabello': { items: [], agents: [A('z1', 'Aiuto di chi sta allo sgabello', 'in_progress')], done: 0, total: 0, active: -1, busy: true },
 });
 let passoUscito = false;
 for (let i = 0; i < 75 && !passoUscito; i++) {
@@ -1699,6 +1750,130 @@ await page.waitForTimeout(300);
 t(!(await page.locator('.of-mail').count()), 'con le animazioni ridotte delle buste restano appese: ' + (await page.locator('.of-mail').count()));
 await page.emulateMedia({ reducedMotion: null });
 
+// ---- la scheda nascosta ----
+//
+// L'utente lavora altrove, e intanto conversazioni e aiutanti arrivano e se ne
+// vanno. Al ritorno la stanza e' quella di adesso: chi se n'e' andato non c'e', chi
+// e' arrivato e' gia' al suo posto. Prima arrivi e partenze si accodavano coi timer
+// rallentati della scheda nascosta, e al ritorno sfilavano tutti insieme.
+await ctx(data([card({ id: 'vis-a', name: 'Prima di andare', busy: true })]));
+await tasks({});
+await fermi();
+const nascondi = (si) =>
+  page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, si);
+await nascondi(true);
+await ctx(data([card({ id: 'vis-b', name: 'Arrivata di nascosto', busy: true }), card({ id: 'vis-c', name: 'Anche questa', busy: true })]));
+await tasks({ 'vis-b': { items: [], agents: [A('vh1', 'Aiuto arrivato di nascosto', 'in_progress')], done: 0, total: 0, active: -1, busy: true } });
+await page.waitForTimeout(3000);
+await nascondi(false);
+const sfilata = [];
+for (let i = 0; i < 6; i++) {
+  sfilata.push(
+    await page.evaluate(() => ({
+      porta: document.querySelectorAll('.of-guy.soglia, .of-guy.in-arrivo, .of-guy.via').length,
+      gesti: [...document.querySelectorAll('.of-guy[data-gesto]')].map((g) => g.dataset.gesto).join(','),
+      capi: [...document.querySelectorAll('.of-guy:not(.of-staff):not(.via)')].map((g) => (g.getAttribute('aria-label') || '').split(' ')[0]).sort().join(','),
+      aiutanti: document.querySelectorAll('.of-staff:not(.via)').length,
+    }))
+  );
+  await page.waitForTimeout(200);
+}
+t(
+  sfilata.every((x) => !x.porta && !/stacca|appende/.test(x.gesti)),
+  'tornati sulla scheda, c’e’ chi sfila dalla porta per cose successe mentre era nascosta: ' + JSON.stringify(sfilata)
+);
+t(
+  sfilata.every((x) => x.capi === 'Anche,Arrivata' && x.aiutanti === 1),
+  'tornati sulla scheda, la gente non e’ quella di adesso: ' + JSON.stringify(sfilata[0])
+);
+await ctx(data([]));
+await tasks({});
+await fermi();
+
+// ---- la scheda che si stringe ----
+//
+// Aprire la barra laterale di VS Code stringe la scheda. La stanza non si rifa':
+// si rimpicciolisce tutta intera, e i mobili, le scrivanie e la gente restano dove
+// sono nella pianta — nessuno si alza, nessuno cammina. E una persona si clicca
+// ancora, col mouse vero, dove la si vede.
+await ctx(data([0, 1, 2].map((i) => card({ id: 'riv-' + i, name: 'Stretta ' + i, busy: true }))));
+await tasks({ 'riv-0': { items: [], agents: [A('rv1', 'Aiuto che non si alza', 'in_progress')], done: 0, total: 0, active: -1, busy: true } });
+await fermi();
+for (let i = 0; i < 60 && (await page.locator('.of-staff:not(.via)').count()) < 1; i++) await page.waitForTimeout(500);
+await page.waitForTimeout(12000);
+const alPosto = () =>
+  page.evaluate(() => {
+    const R = window.ROOM;
+    const posti = [...R.DESKS.map((_, i) => R.posto(i)), ...R.SGABELLI].map((c) => [c.x + 8, c.y + 24]);
+    return [...document.querySelectorAll('.of-guy:not(.via)')].filter((g) => {
+      // Dove si vede adesso, non dove sta andando: una figura che scivola al posto nuovo e' una che trasloca.
+      const cs = getComputedStyle(g);
+      const x = parseFloat(cs.left) + 8;
+      const y = parseFloat(cs.top) + 24;
+      return !posti.some(([px, py]) => Math.hypot(px - x, py - y) <= 2);
+    }).map((g) => g.getAttribute('aria-label') || g.title);
+  });
+/** Le voci che cambiano fra due elenchi (separati da ' | ' o da spazi): per dire chi si e' mosso, non tutto l'elenco. */
+const diversi = (x, y) => {
+  const sep = x.includes(' | ') ? ' | ' : ' ';
+  const b = new Set(y.split(sep));
+  const a = new Set(x.split(sep));
+  return [...x.split(sep).filter((v) => !b.has(v)), '→', ...y.split(sep).filter((v) => !a.has(v))].join(' ').slice(0, 400);
+};
+/** Dove stanno nella pianta i mobili, le scrivanie e la gente: in pixel di stanza, che la scala non tocca. */
+const fermoImmagine = () =>
+  page.evaluate(() => {
+    const R = window.ROOM;
+    const dove = (n) => n.style.left + ',' + n.style.top;
+    return {
+      stanza: R.W + 'x' + R.H,
+      scrivanie: JSON.stringify(R.DESKS),
+      mobili: [...document.querySelectorAll('.of-stage .of-desk, .of-stage .of-prop, .of-stage .of-wall')].map(dove).join(' '),
+      gente: [...document.querySelectorAll('.of-guy:not(.via)')].map((g) => (g.getAttribute('aria-label') || g.title).split(' — ')[0] + '@' + dove(g)).sort().join(' | '),
+    };
+  });
+const primaStretta = await alPosto();
+const immagine = await fermoImmagine();
+t(!primaStretta.length, 'prima di stringere la scheda c’e’ chi non e’ al suo posto: ' + primaStretta.join(' | '));
+const stretti = [];
+for (const w of [1200, 1500]) {
+  await page.setViewportSize({ width: w, height: 940 });
+  for (let i = 0; i < 5; i++) {
+    await page.waitForTimeout(250);
+    stretti.push(...(await alPosto()).map((n) => w + ': ' + n));
+    const cammina = await page.locator('.of-guy.fuori:not(.via)').count();
+    if (cammina) stretti.push(w + ': ' + cammina + ' in cammino');
+  }
+  const ora = await fermoImmagine();
+  for (const k of Object.keys(immagine)) if (ora[k] !== immagine[k]) stretti.push(w + ': ' + k + ' spostati (' + diversi(immagine[k], ora[k]) + ')');
+}
+t(!stretti.length, 'stringendo e riallargando la scheda la gente si alza e trasloca: ' + [...new Set(stretti)].join(' | '));
+// E dopo, il clic vero — il mouse dove la persona si vede — apre ancora la sua scheda.
+await page.setViewportSize({ width: 1200, height: 940 });
+await page.waitForTimeout(300);
+const bersaglio = await page.evaluate(() => {
+  const n = [...document.querySelectorAll('.of-guy:not(.of-staff):not(.via)')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Stretta 1 '));
+  const r = n && n.querySelector('.of-body').getBoundingClientRect();
+  return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+});
+t(bersaglio, 'nella stanza stretta non trovo «Stretta 1» da cliccare');
+if (bersaglio) {
+  await page.mouse.click(bersaglio.x, bersaglio.y);
+  await page.waitForTimeout(200);
+  const s = await page.evaluate(() => ({ aperta: !document.querySelector('.of-scheda').hidden, nome: document.querySelector('.of-scheda-nome').textContent }));
+  t(s.aperta && /Stretta 1/.test(s.nome), 'nella scheda stretta un clic su una persona non apre la sua scheda: ' + JSON.stringify(s));
+  await page.keyboard.press('Escape');
+}
+await page.setViewportSize({ width: 1500, height: 940 });
+await page.waitForTimeout(200);
+await ctx(data([]));
+await tasks({});
+await fermi();
+
 // ---- le tazze ----
 //
 // Quattro, e sono quelle: girano fra la rastrelliera, la mano di chi le porta,
@@ -1784,6 +1959,9 @@ const bar = await ora.evaluate(() => window.__bar);
 await ora.close();
 t(!fuoriConto.length, 'in un’ora d’ufficio le tazze non sono sempre quattro: ' + JSON.stringify(fuoriConto));
 t(!erroriOra.length, 'nell’ora d’ufficio la pagina ha protestato: ' + erroriOra.join(' | '));
+// E il bancone: chi passa dietro per primo fa il caffe' anche a chi si siede davanti,
+// e glielo consegna dall'altra parte (`serve`). In un'ora qualcuno ordina di sicuro.
+t(bar.some((e) => e.g === 'serve'), 'in un’ora d’ufficio nessun barista ha servito un caffe’ al bancone');
 const lavate = bar.filter((e) => e.g === 'lava');
 t(lavate.length, 'nessuno ha lavato le tazze, nemmeno col caso preparato');
 t(!lavate.some((e) => e.r > 0), 'qualcuno lava una tazza mentre sulla rastrelliera ce n’e’ una pulita');

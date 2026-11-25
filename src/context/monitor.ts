@@ -317,7 +317,14 @@ export class ContextMonitor {
       project: cwd.split(/[\\/]/).pop() || cwd,
       limit: fmtLimit(limit),
       focusHow: this.how,
-      usage: usage ? { session: usage.session, week: usage.week } : null,
+      usage: usage
+        ? {
+            session: usage.session,
+            week: usage.week,
+            plan: usage.plan ?? null,
+            scoped: (usage.scoped ?? []).map((x) => ({ name: x.name, pct: x.pct, reset: fmtReset(x.resetAt, now) })),
+          }
+        : null,
       usageWait: usageWaitText(now),
       usageAgeSec: (() => {
         const ms = usageAgeMs(now);

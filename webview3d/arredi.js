@@ -1,9 +1,9 @@
-/* Claude Studio — l'ufficio in 3D: i mobili del soppalco e del bagno.
+/* Claude Studio — l'ufficio in 3D: i mobili del soppalco.
  *
  * Sono i gemelli a volumi dei mobili disegnati che room.js ha aggiunto con i due
  * piani (`DISEGNATI`): il divano, il cucinino e il frigo, il ping-pong e il
- * calcetto della sala svago; il tavolo tondo con le sue dodici sedie e la lavagna
- * della sala riunioni; il water, il lavabo e i cartelli. Stessa regola del resto
+ * calcetto della sala giochi; il tavolo tondo con le sue dodici sedie, la lavagna
+ * e la porta a vetri della sala riunioni; e il cartello. Stessa regola del resto
  * di mobili.js: una penna piantata dove sta il mobile nella pianta (K.qui, che sa
  * gia' a che piano), forme tonde, tinte piatte e il contorno a inchiostro — tutto
  * nel lotto della stanza, cosi' dodici sedie non sono dodici chiamate al disegno.
@@ -26,15 +26,15 @@ export function arredi(K) {
   const centro = (m, ry = 0) => K.qui(m.x + m.w / 2, m.b - m.h / 2, ry);
   const mezzi = (m) => [m.w / U / 2, m.h / U / 2];
 
-  /** Il divano ad angolo: lo schienale verso la vetrata, il bracciolo a sinistra, tre cuscini. */
+  /** Il divano ad angolo: lo schienale verso la vetrata, il bracciolo a sinistra, tre cuscini. Basso: il cuscino arriva all'altezza delle sedie (SEDILE_M), perche' quando la stanza e' piena ci si lavora seduti col portatile in grembo. */
   function divano(m) {
     const q = centro(m);
     const [a, b] = mezzi(m);
-    q.box(a * 2, 0.24, b * 2, 0, 0.06, 0, rosaLo, { r: 0.05 });
-    q.box(a * 2 - 0.08, 0.16, b * 2 - 0.36, 0.04, 0.3, 0.12, rosa, { r: 0.04 });
-    q.box(a * 2, 0.5, 0.26, 0, 0.3, -b + 0.13, rosa, { r: 0.04 });
-    q.box(0.24, 0.32, b * 2, -a + 0.12, 0.3, 0, rosa, { r: 0.04 });
-    for (const k of [-1, 0, 1]) q.box(0.36, 0.3, 0.14, k * 0.4 + 0.1, 0.46, -b + 0.32, k ? rosa : C.cream, { r: 0.04, rx: -0.2 });
+    q.box(a * 2, 0.11, b * 2, 0, 0.06, 0, rosaLo, { r: 0.05 });
+    q.box(a * 2 - 0.08, 0.16, b * 2 - 0.36, 0.04, 0.17, 0.12, rosa, { r: 0.04 });
+    q.box(a * 2, 0.6, 0.26, 0, 0.17, -b + 0.13, rosa, { r: 0.04 });
+    q.box(0.24, 0.32, b * 2, -a + 0.12, 0.17, 0, rosa, { r: 0.04 });
+    for (const k of [-1, 0, 1]) q.box(0.36, 0.3, 0.14, k * 0.4 + 0.1, 0.33, -b + 0.32, k ? rosa : C.cream, { r: 0.04, rx: -0.2 });
     for (const [x, z] of [[-a + 0.08, -b + 0.08], [a - 0.08, -b + 0.08], [-a + 0.08, b - 0.08], [a - 0.08, b - 0.08]]) q.cyl(0.03, 0.025, 0.06, x, 0, z, C.woodLo, { n: 8, filo: 0.005 });
   }
 
@@ -132,26 +132,6 @@ export function arredi(K) {
     q.box(0.04, 0.95, 0.04, 0, 0, -0.35, C.steel, { r: 0.01, rx: 0.35, filo: 0.004 });
   }
 
-  /** Il water: la base, la tazza col coperchio, la cassetta contro il muro. */
-  function wc(m) {
-    const q = centro(m);
-    const [, b] = mezzi(m);
-    q.cyl(0.13, 0.11, 0.3, 0, 0, 0.04, bianco, { n: 14 });
-    q.disc(0.19, 0.08, 0, 0.3, 0.06, bianco, { n: 18, b: 0.03, s: [0.85, 1, 1.1] });
-    q.disc(0.15, 0.02, 0, 0.375, 0.06, C.jarHi || '#cfe3ea', { n: 16, filo: 0, s: [0.85, 1, 1.1] });
-    q.box(0.36, 0.34, 0.14, 0, 0.3, -b + 0.07, bianco, { r: 0.03 });
-  }
-
-  /** Il lavabo: la colonna, la vasca e il rubinetto. */
-  function lavabo(m) {
-    const q = centro(m);
-    q.cyl(0.07, 0.1, 0.72, 0, 0, -0.05, bianco, { n: 12 });
-    q.box(0.42, 0.12, 0.34, 0, 0.72, 0, bianco, { r: 0.04 });
-    q.cube(0.3, 0.01, 0.22, 0, 0.835, 0.02, C.jarHi || '#bcd6e0', { filo: 0 });
-    q.cyl(0.015, 0.015, 0.14, 0, 0.84, -0.13, C.steel, { n: 8, filo: 0.004 });
-    q.box(0.03, 0.03, 0.1, 0, 0.96, -0.09, C.steel, { r: 0.01, filo: 0.004 });
-  }
-
   /* Il cartello: una tavola con la parola, appesa a due aste. La parola e' una trama
      sola per cartello, scritta come nella stanza piatta (room.js, CARTELLI). */
   const cartelli = [];
@@ -164,7 +144,7 @@ export function arredi(K) {
     for (const x of [-w / 2 + 0.08, w / 2 - 0.08]) q.box(0.03, alto, 0.03, x, 0, 0, ferro, { r: 0.01, filo: 0.004 });
     q.box(w, 0.36, 0.05, 0, alto - 0.05, 0, C.cartello || '#2f6f7a', { r: 0.03 });
     const t = K.tela(256, 64);
-    const parola = { svago: ['SVAGO', 'LOUNGE'], wc: ['WC', 'WC'] }[m.testo] || ['', ''];
+    const parola = { svago: ['GIOCHI', 'GAMES'] }[m.testo] || ['', ''];
     const it = !window.I18N || window.I18N.lang === 'it';
     t.g.fillStyle = C.cartello || '#2f6f7a';
     t.g.fillRect(0, 0, 256, 64);
@@ -182,5 +162,27 @@ export function arredi(K) {
 
   // La scala e le sue ringhiere le fa il guscio (props.js, soppalco()).
   const niente = () => {};
-  return { divano, cucinino, frigo, pingpong, calcetto, tavoloTondo, sedieTonde, lavagna, wc, lavabo, cartello, scala: niente, ringhiera: niente };
+  /* La porta a vetri della sala riunioni, aperta contro la parete: il telaio come
+     quello delle pareti (props.js, divisori()), la maniglia, e il vetro chiaro che
+     non fa ombra — lo stesso delle pareti. */
+  function portaVetro(m) {
+    const z = quota(m.x + m.w / 2, m.b - m.h / 2);
+    const y = m.b - m.h / 2;
+    const q = K.qui(m.x + m.w / 2, y);
+    const w = m.w / U;
+    const h = 2.1;
+    const infisso = C.infisso || C.steel;
+    for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) q.box(0.05, h, 0.05, x, 0, 0, infisso, { r: 0.01, filo: 0.004 });
+    for (const yy of [0, h - 0.05]) q.box(w, 0.05, 0.05, 0, yy, 0, infisso, { r: 0.01, filo: 0.004 });
+    q.box(0.03, 0.22, 0.06, w / 2 - 0.12, 0.95, 0, C.steel, { r: 0.01, filo: 0.004 });
+    const vetro = new THREE.Mesh(
+      new THREE.PlaneGeometry(m.w - 3, (h - 0.1) * U),
+      new THREE.MeshBasicMaterial({ color: C.vetro || '#cfeef6', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+    );
+    vetro.position.set(m.x + m.w / 2, z + (h / 2) * U, y);
+    vetro.renderOrder = 2;
+    K.radice.add(vetro);
+  }
+
+  return { divano, cucinino, frigo, pingpong, calcetto, tavoloTondo, sedieTonde, lavagna, portaVetro, cartello, scala: niente, ringhiera: niente };
 }

@@ -16,11 +16,16 @@ const C = {
   // la stanza
   slab: '#3a2418', vuoto: '#17100f',
   wall: '#cf8c4a', wallHi: '#e8a866', wallLo: '#a4652f', infisso: '#7d4a21',
-  // Il soppalco: assi piu' chiare del salone, che e' un altro piano.
-  soppalco: ['#c99463', '#bd8857', '#93603a'],
+  // Il soppalco: assi verde salvia, il contrappunto freddo della stanza (a Bali e' il
+  // verde acqua, di notte il petrolio). Color muro com'era, i mobili arancio ci
+  // sparivano sopra. La ringhiera color crema, come il bianco di Bali.
+  soppalco: ['#93ad70', '#88a366', '#6c8a52'], ringhiera: '#f2e6cf',
+  // Il tessuto: divano, sedie della sala riunioni e sedie delle scrivanie, verde
+  // bottiglia — l'arancio dei mobili e il verde delle colline dalla vetrata.
+  divano: '#3f7a55', divanoLo: '#2c5a3d', cartello: '#2c5a3d', vetro: '#d8eef5',
   // i mobili
   wood: '#e86837', woodTop: '#f07a44', woodHi: '#ff9148', woodLo: '#b64335', woodDk: '#7a2f25',
-  chair: '#55424e', chairLo: '#3d2d38',
+  chair: '#3f7a55', chairLo: '#2b3f33',
   leaf: '#7d4a28', leafHi: '#a2673a', leafLo: '#5d3520', porta: '#a4652f', cabina: '#241a16', pomello: '#e8c14d',
   // il computer
   off: '#241c22', bezel: '#4a3a44', monLo: '#3d2d38', ink: '#2e1c2c', tasti: '#efe6d6',

@@ -5,8 +5,10 @@
 // ricontrolla l'ufficio: si controlla che le due viste dicano la stessa cosa, e le
 // poche cose che esistono solo di qua. Sono quelle che a occhio si notano per ultime,
 // e che una volta notate non si guardano piu' altro:
-//  - la stanza riempie la scheda, a qualunque misura: attorno non resta un pixel di
-//    vuoto. Si dipinge il vuoto di un colore che nella stanza non c'e' e lo si conta;
+//  - la stanza riempie la scheda alla misura su cui si decide, e alle altre non si rifa':
+//    ci sta dentro intera, con lo sfondo della pelle nelle bande. Mai un pixel di
+//    vuoto: si dipinge il vuoto di un colore che nella stanza non c'e' e lo si conta;
+//  - stringere la scheda non muove niente: mobili, gente seduta, e il clic su una figura;
 //  - chi siede guarda il suo schermo, e gli sta davanti. Le postazioni sono girate
 //    verso la camera, e nella prima anteprima sedevano tutti a fissare il retro del
 //    proprio monitor: si legge dai pezzi montati, cosi' prende anche uno specchio
@@ -56,8 +58,8 @@ const MISURE = [
 const VUOTO = '#ff00ff';
 /** Quanto puo' costare un fotogramma con l'ufficio di prova (cinque conversazioni, il gatto, il cane), ombre comprese. */
 const TETTO = { triangoli: 200000, disegni: 270 };
-/** Le scrivanie: otto di sotto e nove sul soppalco. */
-const SCRIVANIE = 17;
+/** Le scrivanie: otto di sotto e sei sul soppalco. */
+const SCRIVANIE = 14;
 
 const fails = [];
 const errors = [];
@@ -135,6 +137,74 @@ const verifica = async (campo, quanti, giri = 300) => {
 const arrivati = (await verifica('seduti', 3, 400)).seduti.length;
 t(arrivati >= 3, 'dopo quaranta secondi le figure sedute alle scrivanie sono ' + arrivati + ': la gente non arriva al suo posto');
 
+// --- la scheda che si stringe (la barra laterale di VS Code): la stanza non si rifa',
+//     ci sta dentro intera. I mobili restano dove sono, chi siede resta seduto e
+//     nessuno cammina; e una persona si clicca ancora, col mouse, dove la si vede.
+await post({
+  k: 'ctx',
+  d: {
+    project: 'claude-studio',
+    usage: { session: 30, week: 50 },
+    cards: [0, 1, 2, 3].map((i) => ({ id: 'st' + i, shortId: 'st' + i, name: 'Seduta ' + i, own: true, tabName: 'S', preview: '', pct: 20, tokens: '1k', costUsd: 0, lastClock: '', lastAgo: '', busy: true })),
+  },
+});
+const seduti4 = (await verifica('seduti', 4, 600)).seduti.length;
+t(seduti4 >= 4, 'con quattro conversazioni al lavoro le figure sedute sono ' + seduti4);
+/** Le voci che cambiano fra due elenchi (separati da ' | ' o da spazi): per dire chi si e' mosso, non tutto l'elenco. */
+const diversi = (x, y) => {
+  const sep = x.includes(' | ') ? ' | ' : ' ';
+  const b = new Set(y.split(sep));
+  const a = new Set(x.split(sep));
+  return [...x.split(sep).filter((v) => !b.has(v)), '→', ...y.split(sep).filter((v) => !a.has(v))].join(' ').slice(0, 400);
+};
+/** Dove stanno nella pianta le scrivanie, i mobili montati e la gente: in unita' di stanza, che la scheda non tocca. */
+const fermoImmagine = () =>
+  page.evaluate(() => {
+    const R = window.ROOM;
+    const v = window.OFFICE3D.verifica();
+    return {
+      stanza: R.W + 'x' + R.H,
+      scrivanie: JSON.stringify(R.DESKS),
+      banchi: JSON.stringify(v.banchi.map((b) => [b.x, b.b, b.posto])),
+      gente: [...document.querySelectorAll('.of-guy:not(.via)')].map((g) => (g.getAttribute('aria-label') || g.title).split(' — ')[0] + '@' + g.style.left + ',' + g.style.top).sort().join(' | '),
+    };
+  });
+const immagine = await fermoImmagine();
+let menoSeduti = Infinity;
+const mossi = [];
+for (const w of [MISURE[0][0] - 300, MISURE[0][0]]) {
+  await page.setViewportSize({ width: w, height: MISURE[0][1] });
+  for (let i = 0; i < 8; i++) {
+    await page.waitForTimeout(150);
+    menoSeduti = Math.min(menoSeduti, (await page.evaluate(() => window.OFFICE3D.verifica())).sedute);
+    const cammina = await page.locator('.of-guy.fuori:not(.via)').count();
+    if (cammina) mossi.push(w + ': ' + cammina + ' in cammino');
+  }
+  const ora = await fermoImmagine();
+  for (const k of Object.keys(immagine)) if (ora[k] !== immagine[k]) mossi.push(w + ': ' + k + ' spostati (' + diversi(immagine[k], ora[k]) + ')');
+}
+t(menoSeduti >= 4, 'stringendo e riallargando la scheda le figure sedute scendono a ' + menoSeduti + ': la gente si alza a traslocare');
+t(!mossi.length, 'stringendo e riallargando la scheda la stanza si muove: ' + [...new Set(mossi)].join(' | '));
+// E nella scheda stretta il clic vero sulla figura apre la sua scheda.
+await page.setViewportSize({ width: MISURE[0][0] - 300, height: MISURE[0][1] });
+await finche((s) => s.largo <= MISURE[0][0] - 300);
+await fotogrammi(3);
+const bersaglio = await page.evaluate(() => {
+  const n = [...document.querySelectorAll('.of-guy:not(.of-staff):not(.via)')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Seduta 1 '));
+  const r = n && n.getBoundingClientRect();
+  return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+});
+t(bersaglio, 'nella scheda stretta non trovo «Seduta 1» da cliccare');
+if (bersaglio) {
+  await page.mouse.click(bersaglio.x, bersaglio.y);
+  await page.waitForTimeout(300);
+  const s = await page.evaluate(() => ({ aperta: !document.querySelector('.of-scheda').hidden, nome: document.querySelector('.of-scheda-nome').textContent }));
+  t(s.aperta && /Seduta 1/.test(s.nome), 'in 3D, nella scheda stretta, un clic sulla figura non apre la sua scheda: ' + JSON.stringify(s));
+  await page.keyboard.press('Escape');
+}
+await page.setViewportSize({ width: MISURE[0][0], height: MISURE[0][1] });
+await finche((s) => s.largo === MISURE[0][0]);
+
 /**
  * Quanti pixel del colore del vuoto ci sono nella scheda adesso. La tinta dura fino
  * al prossimo rimontaggio: se nel frattempo la stanza e' cambiata ancora si ricomincia,
@@ -185,7 +255,10 @@ for (const pelle of PELLI) {
   await post({ k: 'prefs', value: { skin: pelle, office3d: true } });
   t(await finche((s) => s.pelle === pelle), qui('la stanza non si e’ rimontata con questa pelle'));
 
-  // --- la stanza riempie la scheda, a ogni misura
+  // --- la stanza riempie la scheda alla misura su cui e' stata decisa (la prima); alle
+  //     altre non si rifa': ci sta dentro intera, e le bande le dipinge la pelle — mai
+  //     il vuoto, che qui e' tinto di un colore che nessuna pelle ha.
+  const decisa = await page.evaluate(() => [window.ROOM.W, window.ROOM.H].join('x'));
   for (const [w, h] of MISURE) {
     await page.setViewportSize({ width: w, height: h });
     // La scheda cambia misura, la stanza cresce e si rimonta: si aspetta che la tela e la pianta siano quelle nuove.
@@ -200,15 +273,57 @@ for (const pelle of PELLI) {
     const n = await vuoti();
     const s = await stato();
     t(n === 0, qui(`a ${w}x${h} (tela ${s.largo}x${s.alto}) attorno alla stanza restano ${n} pixel di vuoto`));
-    t(s.stanza.su <= 0 && s.stanza.giu >= s.alto, qui(`a ${w}x${h} la stanza non sporge dal quadro: ` + JSON.stringify(s.stanza)));
+    t(s.W + 'x' + s.H === decisa, qui(`a ${w}x${h} la stanza si e’ rifatta: ${decisa} → ${s.W}x${s.H}`));
+    const v = s.riquadro;
+    if (w === MISURE[0][0] && h === MISURE[0][1]) {
+      t(v.x <= 0.5 && v.y <= 0.5, qui(`alla misura decisa la stanza non riempie la tela: ` + JSON.stringify(v)));
+      t(s.stanza.su <= 0 && s.stanza.giu >= s.alto, qui(`a ${w}x${h} la stanza non sporge dal quadro: ` + JSON.stringify(s.stanza)));
+    } else {
+      // Intera e centrata: tocca due bordi opposti, e dagli altri due sta alla stessa distanza.
+      t(Math.min(v.x, v.y) <= 0.5 && v.x >= 0 && v.y >= 0, qui(`a ${w}x${h} il riquadro della stanza non sta nella tela: ` + JSON.stringify(v)));
+      t(Math.abs(v.x * 2 + v.w - s.largo) <= 1 && Math.abs(v.y * 2 + v.h - s.alto) <= 1, qui(`a ${w}x${h} la stanza non e’ centrata: ` + JSON.stringify(v)));
+      t(s.stanza.su <= v.y + 0.5 && s.stanza.giu >= v.y + v.h - 0.5, qui(`a ${w}x${h} la stanza non riempie il suo riquadro: ` + JSON.stringify(s.stanza)));
+    }
   }
   await page.setViewportSize({ width: MISURE[0][0], height: MISURE[0][1] });
   await finche((s) => s.largo === MISURE[0][0]);
   await fotogrammi(2);
 
+  /* --- la scheda che si sta ancora aprendo. VS Code la mette giu' a pezzi: per un
+     momento l'ufficio e' una striscia alta tre pixel, o larga sessanta. La stanza
+     cresceva per riempire quella striscia — duecentomila di larghezza, o seimila di
+     profondita' — e il 3D la montava: un pavimento corallo con le scrivanie a
+     puntini, finche' la scheda non arrivava alla sua misura. Una striscia non e'
+     una misura: la stanza deve restare quella di prima, e poi riempire la scheda. */
+  if (pelle === 'bali') {
+    for (const striscia of ['max-height: 54px', 'flex: 0 0 60px; max-width: 60px']) {
+      const prima = await page.evaluate(() => [window.ROOM.W, window.ROOM.H]);
+      await page.evaluate((css) => {
+        const s = document.createElement('style');
+        s.id = 'striscia';
+        s.textContent = '#office { ' + css.replace(/;|$/g, ' !important;') + ' }';
+        document.head.append(s);
+      }, striscia);
+      await page.waitForTimeout(400);
+      const dentro = await page.evaluate(() => {
+        const w = document.querySelector('.of-wrap');
+        return [window.ROOM.W, window.ROOM.H, w.clientWidth, w.clientHeight];
+      });
+      t(dentro[0] === prima[0] && dentro[1] === prima[1], qui(`con l'ufficio ridotto a una striscia di ${dentro[2]}x${dentro[3]} la stanza e' cresciuta da ${prima.join('x')} a ${dentro[0]}x${dentro[1]}`));
+      await page.evaluate(() => document.getElementById('striscia').remove());
+      await finche(async (s) => {
+        const r = await page.evaluate(() => [window.ROOM.W, window.ROOM.H]);
+        return s.largo === MISURE[0][0] && s.W === r[0] && s.H === r[1];
+      });
+      await fotogrammi(2);
+      const n = await vuoti();
+      t(n === 0, qui(`tornata la scheda dopo la striscia (${striscia}), attorno alla stanza restano ${n} pixel di vuoto`));
+    }
+  }
+
   // --- chi siede guarda il suo schermo
   const v = await verifica('seduti', 2);
-  // Le otto di sotto e le nove del soppalco (DESKS0 in room.js): tutte montate.
+  // Le otto di sotto e le sei del soppalco (DESKS0 in room.js): tutte montate.
   t(v.banchi.length === SCRIVANIE, qui('le scrivanie montate sono ' + v.banchi.length));
   for (const b of v.banchi) t(b.punto < -0.8 && b.davanti > 0, qui(`alla scrivania ${b.i} chi siede non guarda lo schermo (${b.punto.toFixed(2)}, ${b.davanti.toFixed(1)})`));
   // (Chi legge o si e' girato verso chi guarda qui non si conta: non sta guardando lo schermo, e va bene cosi'.)

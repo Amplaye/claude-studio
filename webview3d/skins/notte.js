@@ -115,11 +115,16 @@ const C = {
   // la stanza
   slab: '#141736', vuoto: '#0a0b20',
   wall: '#3d4375', wallHi: '#59619f', wallLo: '#2b305c', infisso: '#4a5189',
-  // Il soppalco: moquette scura a fasce, il neon lo fa la ringhiera.
-  soppalco: ['#262b4a', '#21253f', '#161a31'], ringhiera: '#5ef1ff',
+  // Il soppalco: assi color petrolio, il contrappunto freddo (come il verde acqua a
+  // Bali): era una moquette quasi nera, e di sopra si vedevano solo i neon. Il neon
+  // lo fa la ringhiera.
+  soppalco: ['#2b5a70', '#275268', '#1b3e50'], ringhiera: '#5ef1ff',
+  // Il tessuto, magenta come uno schermo al lavoro: divano, sedie della sala
+  // riunioni e sedie delle scrivanie. Prima il divano era il rosa di Bali.
+  divano: '#b04a9c', divanoLo: '#7d3272', cartello: '#1f5f78', vetro: '#7fd8ff',
   // i mobili
   wood: '#5b63a6', woodTop: '#757ec2', woodHi: '#9aa4e4', woodLo: '#434a82', woodDk: '#262b56',
-  chair: '#6d5899', chairLo: '#4b3d72',
+  chair: '#b04a9c', chairLo: '#4b3d72',
   leaf: '#4d5590', leafHi: '#6871b2', leafLo: '#353b6c', porta: '#39e58c', cabina: '#11132e', pomello: '#ffd36b',
   // il computer
   off: '#11132c', bezel: '#383d6c', monLo: '#23274c', ink: '#2a2440', tasti: '#c3c9f2',

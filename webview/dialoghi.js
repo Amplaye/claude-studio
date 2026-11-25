@@ -96,6 +96,8 @@
       { se: (a, b) => a.totale > 0 && b.totale > a.totale, r: ['A:Il tuo piano è più lungo del mio', 'B:Non è la lunghezza che conta'] },
       { se: (a, b, s) => s.sporco, r: ['A:C’è roba non salvata in git', 'B:Non guardare me'] },
       { se: (a, b) => a.lavoro && b.lavoro, r: ['A:Io su «{a.lavoro}». Tu?', 'B:«{b.lavoro}»', 'A:Ci vediamo al bar'] },
+      { se: (a, b) => b.posto === 'divano', r: ['A:Si lavora comodi, lì?', 'B:Il portatile scotta sulle gambe'] },
+      { se: (a, b) => b.posto === 'sgabello', r: ['A:Lavori al bancone?', 'B:Scrivanie finite. Qui c’è il caffè'] },
     ],
 
     // ---- al bar ----
@@ -124,7 +126,17 @@
       { se: (a, b, s) => !!s.branch, r: ['A:Su {s.branch} tutto tranquillo?', 'B:Per ora. Tocchiamo ferro'] },
     ],
 
-    // ---- in sala riunioni ----
+    // ---- al bancone: A fa il caffe' dietro, B lo aspetta sullo sgabello ----
+    bancone: [
+      { r: ['B:Me ne fai uno?', 'A:Arriva. Corto o lungo?', 'B:Lungo come «{b.lavoro}»'] },
+      { r: ['A:Cosa ti preparo?', 'B:Il solito', 'A:Non ho idea di quale sia'] },
+      { r: ['B:Fai tu il barista, oggi?', 'A:Qualcuno deve pur farlo'] },
+      { r: ['A:Ecco, appena fatto', 'B:Grazie, ci voleva'] },
+      { se: (a, b) => b.mancano > 0, r: ['A:Doppio?', 'B:Doppio. Ho {b.mancano} passi davanti'] },
+      { r: ['B:Questo sgabello è comodo', 'A:Più della tua sedia?', 'B:Non dirlo al capo'] },
+    ],
+
+    // ---- in sala riunioni: la scatola di vetro, insonorizzata ----
     riunione: [
       { r: ['A:Allineamento veloce?', 'B:Cinque minuti. Poi «{b.lavoro}»'] },
       { se: (a, b, s) => s.fare > 0 && s.fatte > 0, r: ['A:In bacheca ci sono {s.fare} gialli', 'B:E {s.fatte} verdi. Dai'] },
@@ -134,10 +146,13 @@
       { r: ['A:Chi si prende «{b.lavoro}»?', 'B:Ce l’ho già io'] },
       { r: ['A:Ricapitoliamo?', 'B:C’è un piano. Si segue'] },
       { r: ['A:Punto successivo?', 'B:Il caffè'] },
+      { r: ['A:Chiudi la porta?', 'B:Fatto. Qui non ci sente nessuno'] },
+      { r: ['A:Dal vetro ci guardano', 'B:Fai finta di prendere appunti'] },
     ],
 
-    // ---- nella sala svago, sul soppalco ----
+    // ---- nella sala giochi, sul soppalco ----
     svago: [
+      { r: ['A:Sala giochi libera?', 'B:Il ping-pong sì, il divano no'] },
       { r: ['A:Una partita veloce?', 'B:Chi perde offre il caffè'] },
       { r: ['A:Undici a nove. Rivincita?', 'B:Dopo. Prima «{b.lavoro}»'] },
       { r: ['A:Non dirlo al capo', 'B:Dire cosa?'] },
@@ -155,7 +170,8 @@
       { r: ['A:Hai visto la bacheca?', 'B:Preferisco di no'] },
       { se: (a, b) => b.ctx >= 70, r: ['A:Il tuo contesto è {b.alCtx}', 'B:Lo so, lo so'] },
       { se: (a, b, s) => s.momento === 'sera', r: ['A:Che fai stasera?', 'B:Finisco «{b.lavoro}»'] },
-      { r: ['A:Bella scrivania', 'B:È uguale alla tua', 'A:Appunto'] },
+      { se: (a, b) => b.posto === 'scrivania', r: ['A:Bella scrivania', 'B:È uguale alla tua', 'A:Appunto'] },
+      { se: (a, b) => b.posto === 'divano', r: ['A:Bel posto, il divano', 'B:Finché non si libera una scrivania'] },
       { se: (a, b) => b.comando === 'i test', r: ['A:Ancora i test?', 'B:Finché non passano'] },
       { se: (a, b) => b.fatte > 0, r: ['A:Novità?', 'B:{b.fatte} passi fatti', 'A:Niente male'] },
       { r: ['A:Ti porto qualcosa dal bar?', 'B:Un caffè e un po’ di pazienza'] },
@@ -257,7 +273,9 @@
       { r: ['A:Eccoti!', 'B:Ciao a tutti'] },
       { r: ['A:Ciao «{b.nome}»', 'B:Ciao! Dov’è il caffè?'] },
       { se: (a, b, s) => s.momento === 'mattina', r: ['A:Buongiorno!', 'B:Buongiorno a te'] },
-      { r: ['A:Una scrivania libera c’è', 'B:L’ho vista, grazie'] },
+      { se: (a, b) => b.posto === 'scrivania', r: ['A:Una scrivania libera c’è', 'B:L’ho vista, grazie'] },
+      { se: (a, b) => b.posto === 'sgabello', r: ['A:Scrivanie finite, c’è il bancone', 'B:Portatile e caffè. Mi va bene'] },
+      { se: (a, b) => b.posto === 'divano', r: ['A:Le scrivanie sono finite', 'B:Allora divano e portatile'] },
     ],
     // A saluta chi se ne va ({x.nome})
     saluto: [
@@ -338,6 +356,8 @@
       { r: ['A:Quiet over there', 'B:Concentration'] },
       { r: ['A:Can you hear me?', 'B:I’ve got headphones on', 'A:So, yes'] },
       { se: (a, b) => a.lavoro && b.lavoro, r: ['A:I’m on “{a.lavoro}”. You?', 'B:“{b.lavoro}”', 'A:See you at the bar'] },
+      { se: (a, b) => b.posto === 'divano', r: ['A:Comfy over there?', 'B:This laptop is burning my legs'] },
+      { se: (a, b) => b.posto === 'sgabello', r: ['A:Working at the counter?', 'B:No desks left. Coffee’s close'] },
     ],
     bar: [
       { se: (a, b) => b.mancano > 0, r: ['A:Coffee?', 'B:Double. I’ve got {b.mancano} steps ahead'] },
@@ -351,6 +371,14 @@
       { r: ['A:Who leaves mugs in the sink?', 'B:Don’t look at me'] },
       { se: (a, b, s) => !!s.branch, r: ['A:All quiet on {s.branch}?', 'B:For now. Touch wood'] },
     ],
+    bancone: [
+      { r: ['B:Make me one?', 'A:Coming. Short or long?', 'B:Long, like “{b.lavoro}”'] },
+      { r: ['A:What can I get you?', 'B:The usual', 'A:No idea what that is'] },
+      { r: ['B:You’re the barista today?', 'A:Someone has to be'] },
+      { r: ['A:Here, fresh', 'B:Thanks, needed that'] },
+      { se: (a, b) => b.mancano > 0, r: ['A:Double?', 'B:Double. {b.mancano} steps ahead of me'] },
+      { r: ['B:This stool is comfy', 'A:Comfier than your chair?', 'B:Don’t tell the boss'] },
+    ],
     riunione: [
       { r: ['A:Quick sync?', 'B:Five minutes. Then “{b.lavoro}”'] },
       { se: (a, b, s) => s.fare > 0 && s.fatte > 0, r: ['A:{s.fare} yellow notes on the board', 'B:And {s.fatte} green ones. Come on'] },
@@ -358,8 +386,11 @@
       { r: ['A:You taking notes?', 'B:The board takes notes'] },
       { r: ['A:Who takes “{b.lavoro}”?', 'B:I’ve already got it'] },
       { r: ['A:Next point?', 'B:Coffee'] },
+      { r: ['A:Close the door?', 'B:Done. Nobody can hear us'] },
+      { r: ['A:They can see us through the glass', 'B:Pretend to take notes'] },
     ],
     svago: [
+      { r: ['A:Games room free?', 'B:Ping-pong yes, sofa no'] },
       { r: ['A:Quick game?', 'B:Loser buys coffee'] },
       { r: ['A:Eleven–nine. Rematch?', 'B:Later. “{b.lavoro}” first'] },
       { r: ['A:Don’t tell the boss', 'B:Tell the boss what?'] },
@@ -372,7 +403,8 @@
       { se: (a, b) => !(b.aiutanti > 0), r: ['A:Need a hand?', 'B:I’ll manage, thanks'] },
       { se: (a, b) => b.mancano > 0, r: ['A:How much is left?', 'B:{b.mancano} steps', 'A:Go on!'] },
       { r: ['A:Seen the board?', 'B:I’d rather not'] },
-      { r: ['A:Nice desk', 'B:It’s the same as yours', 'A:Exactly'] },
+      { se: (a, b) => b.posto === 'scrivania', r: ['A:Nice desk', 'B:It’s the same as yours', 'A:Exactly'] },
+      { se: (a, b) => b.posto === 'divano', r: ['A:Nice spot, the sofa', 'B:Until a desk frees up'] },
       { se: (a, b) => b.fatte > 0, r: ['A:Any news?', 'B:{b.fatte} steps done', 'A:Not bad'] },
       { r: ['A:Want anything from the bar?', 'B:A coffee and some patience'] },
     ],
@@ -431,7 +463,9 @@
     benvenuto: [
       { r: ['A:There you are!', 'B:Hi everyone'] },
       { r: ['A:Hi “{b.nome}”', 'B:Hi! Where’s the coffee?'] },
-      { r: ['A:There’s a free desk', 'B:Saw it, thanks'] },
+      { se: (a, b) => b.posto === 'scrivania', r: ['A:There’s a free desk', 'B:Saw it, thanks'] },
+      { se: (a, b) => b.posto === 'sgabello', r: ['A:No desks left, there’s the counter', 'B:Laptop and coffee. Fine by me'] },
+      { se: (a, b) => b.posto === 'divano', r: ['A:We’re out of desks', 'B:Sofa and laptop, then'] },
     ],
     saluto: [{ r: ['A:Bye “{x.nome}”, see you'] }, { r: ['A:See you, “{x.nome}”'] }],
     consumi: [{ r: ['A:Session at {s.sessione}%!', 'B:Easy on the tokens, folks'] }],

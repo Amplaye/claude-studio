@@ -158,6 +158,11 @@ export interface AgentItem {
   /** L'ultima volta che ha scritto in un file (epoch ms). */
   editedAt?: number;
   /**
+   * L'ultimo strumento chiamato e il suo oggetto: `{ tool: 'Read', what: 'store.ts' }`.
+   * Piu' preciso di `doing`, che la CLI scrive solo ogni tanto e col comando crudo.
+   */
+  act?: { tool: string; what: string };
+  /**
    * Una faccenda di casa — un osservatore, una task che la CLI tiene per se': nel
    * pannello delle task si vede, ma non e' qualcuno al lavoro, e nell'ufficio non entra.
    */

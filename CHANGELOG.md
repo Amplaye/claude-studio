@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.40.0
+
+- **Ufficio fermo.** Aprire la barra laterale (Esplora, Estensioni) non sposta piu'
+  niente: la stanza si ridimensiona e basta, nessuno si alza. E tornando
+  sull'ufficio dopo tanto tempo non si vede la processione di chi e' entrato e
+  uscito: la stanza e' gia' com'e' adesso.
+- **Il 3D che si apriva rotto** (pavimento corallo, scrivanie a puntini) e' sparito:
+  una misura finta della scheda che si apriva faceva crescere la stanza a dismisura.
+- **Pianta nuova.** La sala svago si chiama Giochi, il bagno non c'e' piu', l'angolo
+  dei faldoni ha il suo muro con la porta, la sala riunioni e' tutta a vetri, al bar
+  c'e' un bancone con gli sgabelli, e di sopra le scrivanie sono sei.
+- **Il bancone.** Chi va dietro a farsi il caffe' lo fa anche per chi aspetta sugli
+  sgabelli. Chi resta senza scrivania lavora su uno sgabello o sul divano col
+  portatile. Anche gli aiutanti usano bar, giochi e riunioni; i dialoghi parlano
+  del nuovo ufficio.
+- **Colori.** Classico e Notte rifatti con la stessa cura di Bali, le tre pelli con
+  lo stesso schema; nuova icona della tavolozza.
+- **La scheda di un agente** dice in chiaro cosa sta facendo ("Legge store.ts",
+  "Esegue un comando: ..."), niente testi grigi e niente prompt intero.
+- **Consumi.** La pillola si clicca: finestra delle 5 ore (Max e Pro), settimana, e
+  i limiti settimanali di un modello solo, come Fable. Il titolo The Office resta
+  sempre visibile.
+- **Chat.** Il ritorno alla chat e' solo l'icona, le impostazioni non vengono piu'
+  tagliate, e fra i modelli c'e' solo l'ultimo di ogni famiglia. La X di una
+  sessione la chiude davvero: la seconda diventa la prima.
+
 ## 0.39.2
 
 - **Il modello e' di ogni conversazione.** Con due sessioni aperte, cambiare il

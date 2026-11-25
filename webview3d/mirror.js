@@ -26,7 +26,7 @@
  * resta un cartoncino in piedi al suo posto. Cosi' niente sparisce in silenzio, e
  * quello che verra' aggiunto alla stanza si vede anche di qua.
  */
-import { THREE, U, clamp, ease, lerp, giro as corto } from './kit.js';
+import { THREE, U, PIANO_M, clamp, ease, lerp, giro as corto } from './kit.js';
 import { persona, ALTA, SCARPA, CAVIGLIA } from './people.js';
 import { quota } from './quota.js';
 import { nuovo, ingressi, sposta, atteggia, siediSubito, SBRACCIO, AL_BANCONE, ACCANTO, DI_FIANCO, LIBRO_DOPO, PRESA_DOPO, CAFFE } from './gesti.js';
@@ -61,11 +61,13 @@ export function specchio(M) {
   function proietta(x, y, z) {
     const c = M.camera;
     z += quota(x, y);
+    // Dentro il riquadro dove si disegna la stanza, che non sempre e' tutta la tela (riquadro() in office3d.js).
+    const v = M.vp;
     v3.set(x, z, y).project(c);
-    const sx = ((v3.x + 1) / 2) * M.largo;
-    const sy = ((1 - v3.y) / 2) * M.alto;
+    const sx = v.x + ((v3.x + 1) / 2) * v.w;
+    const sy = v.y + ((1 - v3.y) / 2) * v.h;
     v3.set(x + 1, z, y).project(c);
-    return { x: sx, y: sy, s: Math.abs(((v3.x + 1) / 2) * M.largo - sx) };
+    return { x: sx, y: sy, s: Math.abs(v.x + ((v3.x + 1) / 2) * v.w - sx) };
   }
 
   /** Il palco e' scalato e centrato dalla pagina: si misura, non si suppone. */
@@ -182,6 +184,13 @@ export function specchio(M) {
       const y = c.y + (d[1] - c.y) * k;
       return { nome, tipo, x, y, a: Math.atan2(c.x - x, c.y - y), alto: false, p: [c.x, c.y, c.z], p2: null };
     }
+    if (tipo === 'servizio') {
+      // Il barista dietro il bancone, girato verso lo sgabello di chi ha ordinato: la
+      // tazza si prende e si consegna a meta' del piano, dall'altra parte.
+      const b = M.B.tavoli.find((v) => d[0] >= v.x && d[0] <= v.x + v.w && d[1] <= v.y && v.y - d[1] < 12);
+      if (!b) return null;
+      return { nome, tipo, x: d[0], y: Math.min(d[1], b.y - 4), a: 0, alto: false, p: [d[0], b.y + b.d / 2, (PIANO_M + 0.06) * U], p2: null };
+    }
     if (!['rastrelliera', 'macchina', 'lavandino', 'archivio', 'bacheca', 'dispensa'].includes(tipo)) return null;
     // Il mobile contro il muro che ha davanti: quello che gli sta sopra, il piu' vicino di traverso.
     let m = null;
@@ -222,7 +231,7 @@ export function specchio(M) {
    * due, di sbieco verso la vasca.
    */
   function diFianco(P, I, S) {
-    if (!S.p || S.tipo === 'annaffia' || S.tipo === 'cestino') return S;
+    if (!S.p || S.tipo === 'annaffia' || S.tipo === 'cestino' || S.tipo === 'servizio') return S;
     const mia = Object.assign(P.sosta || (P.sosta = {}), S);
     if (S.tipo === 'lavandino') {
       mia.x = S.p[0] - 0.75 * DI_FIANCO;
@@ -745,6 +754,8 @@ export function specchio(M) {
     //     per terra davanti alla sua postazione. Ognuna accanto al suo banco, nessuna
     //     sopra la testa di chi siede, e tutte dentro la scheda. Chi non ha una
     //     scrivania (siede a un tavolo) la porta sopra la testa, dov'e' adesso.
+    /** Le targhette sopra la testa gia' messe: tre vicini (al bancone, sul divano) sarebbero tre nomi uno sull'altro. */
+    const inTesta = [];
     for (const el of stage.querySelectorAll('.of-plate')) {
       if (el.hidden) continue;
       const pl = parseFloat(el.style.left);
@@ -766,7 +777,12 @@ export function specchio(M) {
       // piccoli si leggono meglio di due nomi uno sull'altro.
       const s = clamp(p.s * 0.68, Math.min(1.75, (74 * p.s) / w), 2.3);
       const x = clamp(p.x, (w * s) / 2 + 4, M.largo - (w * s) / 2 - 4);
-      const y = sotto ? clamp(p.y + CODINA, 4, M.alto - h * s - 4) : clamp(p.y - CODINA, h * s + 4, M.alto - 4);
+      let y = sotto ? clamp(p.y + CODINA, 4, M.alto - h * s - 4) : clamp(p.y - CODINA, h * s + 4, M.alto - 4);
+      if (!b) {
+        // Sopra la testa: se tocca una targhetta vicina gia' messa, sale di una riga.
+        for (let k = 0; k < 4 && inTesta.some((r) => Math.abs(r.x - x) < (r.w + w * s) / 2 && Math.abs(r.y - y) < h * s); k++) y -= h * s + 2;
+        inTesta.push({ x, y, w: w * s });
+      }
       // Da che parte sta la codina lo decide il foglio di stile (office.css), che lo legge da qui.
       const verso = sotto ? 'sotto' : 'sopra';
       if (el.dataset.tre !== verso) el.dataset.tre = verso;
@@ -942,6 +958,16 @@ export function specchio(M) {
     vivi,
     proietta,
     segna,
+    /**
+     * Si torna a guardare dopo un pezzo: le figure ripartono da dove sta adesso la
+     * stanza piatta. Senza, ognuna finiva di fare quello che faceva quando la scheda
+     * si e' nascosta — chi era uscito rientrava in cabina, chi si era seduto altrove
+     * ci camminava — tutti insieme. Rinascono al prossimo giro (`nasce`), gia'
+     * seduti se sono al loro posto.
+     */
+    daCapo() {
+      for (const [el, P] of [...vivi]) muore(el, P);
+    },
     /** Nessuno cammina, si siede, si alza o passa la porta: la tela puo' rallentare. */
     fermi() {
       for (const P of vivi.values()) if ((P.vel || 0) > 0.5 || (P.sit > 0 && P.sit < 1) || P.porta) return false;

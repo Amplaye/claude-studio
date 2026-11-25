@@ -427,6 +427,29 @@ export function mobili(K, B) {
     B.tavoli.push({ x, y, w, d: FONDO_TAVOLO });
   }
 
+  /* Il bancone del bar. Il piano sta all'altezza di un tavolo (PIANO_M) e non di un
+     bancone vero: chi siede sugli sgabelli ci lavora col portatile, e mani, sgabelli
+     e gambe sono misurati su quella quota. A dire «bar» ci pensano il resto: il
+     fronte a doghe verso chi beve, il poggiapiedi d'acciaio, e dalla parte di chi fa
+     il caffe' l'alzata che lo separa dal piano. Per gli sgabelli e' un tavolo come
+     gli altri: gli si tirano sotto dal lato lungo. */
+  function bancone(m) {
+    const { x, w } = m;
+    const d = m.h;
+    const y = m.b - d;
+    const q = K.qui(x + w / 2, y + d / 2);
+    const lw = w / U;
+    const ld = d / U;
+    q.box(lw - 0.04, PIANO_M - 0.05, ld - 0.04, 0, 0, 0, C.wood, { r: 0.03 });
+    q.slab(lw + 0.04, ld + 0.08, 0.05, 0, PIANO_M - 0.05, 0.03, C.woodTop, { r: 0.03 });
+    const doghe = Math.max(3, Math.round(lw / 0.22));
+    for (let k = 1; k < doghe; k++) q.box(0.02, PIANO_M - 0.16, 0.015, -lw / 2 + (k * lw) / doghe, 0.08, ld / 2 - 0.015, C.woodLo, { r: 0.005, filo: 0.004 });
+    q.box(lw - 0.04, 0.06, 0.03, 0, 0, ld / 2 - 0.02, C.woodLo, { r: 0.01, filo: 0.005 });
+    q.box(lw - 0.16, 0.03, 0.03, 0, 0.12, ld / 2 + 0.08, C.steel, { r: 0.012, filo: 0.004 });
+    q.box(lw - 0.02, 0.16, 0.05, 0, PIANO_M, -ld / 2 + 0.03, C.woodLo, { r: 0.02 });
+    B.tavoli.push({ x, y, w, d });
+  }
+
   // I portatili hanno tutti lo stesso schermo acceso: una trama sola, senza toni.
   const vetro = new THREE.PlaneGeometry(0.25, 0.155);
   const acceso = new THREE.MeshBasicMaterial({ color: S.schermi.on[0] });
@@ -503,6 +526,26 @@ export function mobili(K, B) {
       manico: a + 2.4,
     };
     B.posti.push({ tipo: 'sgabello', p2: [cx, m.b], x, y, a, lap, top });
+  }
+
+  /* I posti del divano. Chi non ha trovato ne' una scrivania ne' uno sgabello ci
+     lavora col portatile sulle ginocchia. Nella stanza piatta il posto (`p2`) e'
+     dove stanno i piedi, appena fuori dal divano; qui ci si siede sul cuscino, fra
+     il bracciolo e l'altro capo, girati verso la stanza. */
+  const divano = R.DISEGNATI.find((m) => m.s === 'divano');
+  const sulDivano = R.SGABELLI.filter((g) => g.divano);
+  function postoDivano(g, i) {
+    const x0 = divano.x + 0.24 * U;
+    const x = x0 + ((divano.x + divano.w - x0) * (i + 0.5)) / sulDivano.length;
+    const y = divano.b - 8;
+    const z = (SEDILE_M + 0.13) * U;
+    const D = 0.3 * U;
+    const lap = portatile();
+    lap.position.set(x, z, y + D);
+    lap.visible = false;
+    K.radice.add(lap);
+    const top = { z, tasti: [x, y + D - 0.02 * U], tazza: null, foglio: null };
+    B.posti.push({ tipo: 'divano', p2: [g.x + 8, g.y + 24], x, y, a: 0, lap, top });
   }
 
   /** Il cestino: un secchio tondo, col buio dentro, una palla di carta e un foglio che spunta. Due palle uguali erano due occhi. */
@@ -587,8 +630,9 @@ export function mobili(K, B) {
   // =====================================================================
   //  si monta
   // =====================================================================
-  // I tavoli prima degli sgabelli, che gli si tirano sotto.
+  // I tavoli prima degli sgabelli, che gli si tirano sotto: anche il bancone del bar.
   for (const m of R.PROPS) if (m.s === 'meetTable') tavolo(m);
+  for (const m of R.DISEGNATI) if (m.s === 'bancone') bancone(m);
   const FA = { board: bacheca, shelfFull: libreria, shelfJars: dispensa, shelfEmpty: rastrelliera, cabinet: armadio, meetTable: () => {}, stoolRound: sgabello };
   let piante = 0;
   for (const m of R.PROPS) {
@@ -598,12 +642,13 @@ export function mobili(K, B) {
     else continue;
     fatti.add(m.s);
   }
-  const DIS = { cestino, macchina, lavandino, ...arredi(K) };
+  const DIS = { cestino, macchina, lavandino, bancone: () => {}, ...arredi(K) };
   for (const m of R.DISEGNATI) {
     if (!DIS[m.s]) continue;
     DIS[m.s](m);
     fatti.add(m.s);
   }
+  if (divano) sulDivano.forEach(postoDivano);
 
   // --- quello che fa luce da se'
   if (!lumi.vuoto) K.radice.add(new THREE.Mesh(lumi.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true })));

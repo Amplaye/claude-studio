@@ -43,7 +43,14 @@ export interface CtxData {
   project: string;
   limit: string;
   focusHow: FocusHow;
-  usage: { session: number | null; week: number | null } | null;
+  usage: {
+    session: number | null;
+    week: number | null;
+    /** Il piano dell'abbonamento ("max", "pro"); null se non si sa (cache vecchia). */
+    plan: string | null;
+    /** I limiti settimanali di un modello solo (Fable, ...), col rinnovo gia' scritto. */
+    scoped: { name: string; pct: number; reset: string }[];
+  } | null;
   usageWait: string;
   /** Da quanti secondi sono fermi i consumi: la cache sopravvive ai riavvii. */
   usageAgeSec: number | null;

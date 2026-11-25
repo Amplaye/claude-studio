@@ -20,7 +20,7 @@ const C = {
   slab: '#7d5a2e', vuoto: '#3d2a17',
   // I muri corallo e la ringhiera bianca dell'ufficio rifatto dall'amico.
   wall: '#ef857a', wallHi: '#f9ab9f', wallLo: '#cf6459', infisso: '#b4683c', ringhiera: '#eef0f0',
-  divano: '#e8508f', divanoLo: '#bf3a72', cartello: '#2f7f88',
+  divano: '#e8508f', divanoLo: '#bf3a72', cartello: '#2f7f88', vetro: '#cfeef6',
   // i mobili
   wood: '#dc9648', woodTop: '#eeb163', woodHi: '#ffdc98', woodLo: '#b47638', woodDk: '#2f6f72',
   chair: '#e8508f', chairLo: '#6f4a55',

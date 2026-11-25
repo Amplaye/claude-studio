@@ -174,6 +174,13 @@ body.wide .composer {
 body:not(.wide) .top.busy .brand {
   display: none;
 }
+/* Da quando i bottoni non si stringono piu' (tagliavano l'icona delle impostazioni),
+   a 460px la fila ferma sforava di undici pixel: cede la parola, la scintilla resta. */
+@container chat (max-width: 470px) {
+  .brand-t {
+    display: none;
+  }
+}
 /* the row's own spacing gives a little too: at 460px "Working…" came out as
    "Workin…", three pixels short */
 body:not(.wide) .top.busy,
@@ -227,6 +234,40 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
      back the moment it's done. */
   .top.busy #btnHistory,
   .top.busy #btnTab {
+    display: none;
+  }
+}
+/* Il ritorno alla chat e' solo il fumetto (il nome sta in aria-label e title):
+   quadrato come gli altri bottoni della fila. Per id: office.css arriva dopo e il
+   suo `.top.busy .of-back` gli rimetteva il padding di quando c'era la parola. */
+body.inoffice .top #btnBackChat {
+  flex: 0 0 auto;
+  width: var(--ctl);
+  padding: 0;
+  justify-content: center;
+}
+@container chat (max-width: 440px) {
+  /* Nell'ufficio la fila ha un bottone in piu' e a 340-440 pixel non ci stava
+     nemmeno da ferma: i due modi in cui non sei restano icone, come quando lavora. */
+  body.inoffice .top .modeseg-btn:not(.on) span {
+    display: none;
+  }
+}
+@container chat (max-width: 520px) {
+  /* Le soglie qui sotto sono misurate (340→520 a passi di cinque, ferma e al
+     lavoro, con e senza le sessioni vicine). Nella colonna dell'ufficio il totale
+     in cifre e le sessioni vicine insieme non ci stanno: resta la percentuale. */
+  body.inoffice .top:has(#nbChip:not([hidden])) .tok-n {
+    display: none;
+  }
+  /* E mentre lavora le vicine si tolgono, come gia' nella barra laterale stretta:
+     la pillola dello stato vale di piu'. */
+  body.inoffice .top.busy .nbchip {
+    display: none;
+  }
+}
+@container chat (max-width: 380px) {
+  body.inoffice .top .nbchip {
     display: none;
   }
 }
@@ -284,6 +325,9 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
 }
 
 .iconbtn {
+  /* Mai schiacciato: in una fila troppo piena il flex lo stringeva fino a tagliare
+     l'icona delle impostazioni contro il bordo destro. Cede chi ha testo. */
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3668,7 +3712,11 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
 
    Il colore sta nella percentuale — la cosa che cambia — e non nel totale. */
 .tok {
-  flex: 0 0 auto;
+  /* L'unica cosa della fila che puo' cedere qualche pixel: il totale in cifre e' il
+     dettaglio, i bottoni accanto no. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3683,6 +3731,11 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
 .tok[hidden] {
   display: none;
 }
+/* Nell'ufficio, mentre lavora, cede la pillola dello stato, che sa ridursi
+   all'orologio: la percentuale accanto si tagliava di due pixel. */
+body.inoffice .top.busy .tok {
+  flex-shrink: 0;
+}
 .tok-pct {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -3694,7 +3747,9 @@ body.inoffice .top.busy .modeseg-btn:not(.on) span {
 /* Stretti — la colonna dell'ufficio, o la barra laterale — resta la percentuale:
    e' quella che dice quanto manca. Il totale in cifre e' il dettaglio, e il
    dettaglio e' la prima cosa che si toglie quando lo spazio finisce. */
-@media (max-width: 460px) {
+/* La colonna, non la finestra: nell'ufficio la finestra e' larga e la colonna della
+   chat no, e il totale restava acceso proprio dove spingeva fuori le impostazioni. */
+@container chat (max-width: 480px) {
   .tok-n {
     display: none;
   }

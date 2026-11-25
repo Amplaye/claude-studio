@@ -326,12 +326,26 @@ const said = (panel) =>
   desk.webview._onMsg({ cmd: 'newTab' });
   await settle();
   t(registered.panels.length === 1 && strip(desk).length === 2, 'nell\'ufficio il "+" non ha aperto qui dentro');
-  // La × sulla conversazione della principale la azzera, non la spegne: e' anche
-  // quella della sidebar. Chiusa la scheda, "apri come scheda" la ritrova viva.
-  const mainKey = strip(desk)[0].key;
+  desk.webview._onMsg({ cmd: 'newTab' });
+  await settle();
+  // La × sulla prima (quella della principale) la toglie dalla striscia e la
+  // seconda diventa prima. Prima la azzerava e basta: restava li', prima della fila.
+  const [first3, second3] = strip(desk).map((x) => x.key);
+  const mainKey = first3;
   desk.webview._onMsg({ cmd: 'closeSession', key: mainKey });
   await settle();
-  t(strip(desk).some((x) => x.key === mainKey), 'la × ha tolto dalla striscia la conversazione della principale');
+  t(strip(desk).length === 2, 'chiusa la prima di tre, non ne restano due: ' + strip(desk).length);
+  t(!strip(desk).some((x) => x.key === mainKey), 'la × non ha tolto dalla striscia la prima conversazione');
+  t(strip(desk)[0]?.key === second3, "chiusa la prima, la seconda non e' diventata prima");
+  // L'ultima che resta si azzera, non sparisce: la stanza deve poter scrivere ancora.
+  desk.webview._onMsg({ cmd: 'closeSession', key: strip(desk)[1].key });
+  await settle();
+  const last = strip(desk)[0]?.key;
+  desk.webview._onMsg({ cmd: 'closeSession', key: last });
+  await settle();
+  t(strip(desk).length === 1 && strip(desk)[0].key === last, "chiusa l'unica, la stanza e' rimasta senza conversazione");
+  // La principale non si e' spenta: e' anche quella della sidebar. Chiusa la
+  // scheda, "apri come scheda" la ritrova viva.
   desk.dispose();
   await registered.commands.get('claudeStudio.openTab')();
   const again = registered.panels[registered.panels.length - 1];

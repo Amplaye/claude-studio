@@ -21,18 +21,21 @@
    al neon, lo skyline acceso dalle vetrate, e la luce che viene dagli schermi.
    ===================================================================== */
 .of-stage[data-skin='notte'] {
-  --wood-hi: #7f88c4;
-  --wood: #474c7e;
-  --wood-lo: #343861;
-  --of-contorno: #090a14;
-  --floor: #1b1e33;
-  --sand: #262a42;
-  --sand-hi: #30354f;
-  --sand-jo: #1a1d31;
-  --wall: #2a2f4d;
-  --wall-hi: #3b4170;
-  --wall-lo: #1d2140;
-  --wall-jo: #151830;
+  /* Le tinte sono quelle di skins/notte.js: la stanza piatta era due gradini piu'
+     scura della sua gemella in 3D, e i mobili ci sparivano dentro. Il buio lo fa
+     il blu, non il nero — i mobili stanno sopra il pavimento per valore. */
+  --wood-hi: #9aa4e4;
+  --wood: #5b63a6;
+  --wood-lo: #434a82;
+  --of-contorno: #0b0c18;
+  --floor: #262b55;
+  --sand: #363c6c;
+  --sand-hi: #42487b;
+  --sand-jo: #272c58;
+  --wall: #3d4375;
+  --wall-hi: #59619f;
+  --wall-lo: #2b305c;
+  --wall-jo: #22264d;
   --paper: #161a2e;
   --olive: #3fd8f2;
   --olive-lo: #1d86b0;
@@ -68,13 +71,21 @@
     auto;
   box-shadow: inset 0 -1px 0 var(--neon);
 }
-/* Il soppalco: moquette piu' scura, e la ringhiera che prende il neon. */
+/* Il soppalco: assi color petrolio — il contrappunto freddo, come il verde acqua a
+   Bali —, la ringhiera che prende il neon, e il tessuto magenta degli schermi al
+   lavoro: divano, sedie della sala riunioni e sedie in 3D. */
 .of-stage[data-skin='notte'] {
-  --up-floor: #20243d;
-  --up-floor-hi: #2a2f4d;
-  --up-floor-lo: #151830;
+  --up-floor: #285468;
+  --up-floor-hi: #306179;
+  --up-floor-lo: #1c3f50;
   --rail: #5ef1ff;
   --rail-lo: #2a6f8a;
+  --divano: #b04a9c;
+  --divano-hi: #c868b4;
+  --divano-lo: #7d3272;
+  --cartello: #1f5f78;
+  --vetro: rgba(127, 216, 255, 0.22);
+  --piano: #c3c9f2;
 }
 .of-stage[data-skin='notte'] .of-tappeto.alto {
   display: none;
@@ -154,7 +165,11 @@
 }
 .of-stage[data-skin='notte'] .of-macchina,
 .of-stage[data-skin='notte'] .of-lavandino,
-.of-stage[data-skin='notte'] .of-cestino {
+.of-stage[data-skin='notte'] .of-cestino,
+.of-stage[data-skin='notte'] .of-frigo,
+.of-stage[data-skin='notte'] .of-lavagna,
+.of-stage[data-skin='notte'] .of-pingpong,
+.of-stage[data-skin='notte'] .of-calcetto {
   filter: brightness(0.75) drop-shadow(2px 2px 0 var(--shade));
 }
 /* Targhette e nuvolette: scure, con la scritta chiara e il filo al neon. */
@@ -193,7 +208,7 @@
   --wood: #d9a05a;
   --wood-lo: #b07a3f;
   --of-contorno: #3d2a17;
-  --floor: #e2c38f;
+  --floor: #f6c3bd;
   --sand: #f1e6d0;
   --sand-hi: #fbf5e8;
   --sand-jo: #d8c6a2;
@@ -206,6 +221,12 @@
   --up-floor-lo: #2c7d79;
   --rail: #f3f1ee;
   --rail-lo: #9aa3a8;
+  --divano: #e64f93;
+  --divano-hi: #f27bb0;
+  --divano-lo: #c23a73;
+  --cartello: #2f7f88;
+  --vetro: rgba(190, 230, 240, 0.35);
+  --piano: #fffaf0;
   --paper: #fffaf0;
   --olive: #3ec7c4;
   --olive-lo: #1d8f95;
@@ -323,7 +344,7 @@
 
 /* @tessere — le scrive scripts/skin-fogli.mjs, non si toccano a mano */
 .of-stage[data-skin='notte'] {
-  --skyline: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'16'%20fill%3D'%230a0d26'%2F%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'4'%20fill%3D'%230d1130'%2F%3E%3Crect%20x%3D'5'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'23'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'41'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'58'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'30'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'0'%20y%3D'5'%20width%3D'9'%20height%3D'11'%20fill%3D'%23141a3a'%2F%3E%3Crect%20x%3D'9'%20y%3D'9'%20width%3D'6'%20height%3D'7'%20fill%3D'%23192043'%2F%3E%3Crect%20x%3D'15'%20y%3D'3'%20width%3D'10'%20height%3D'13'%20fill%3D'%2310152f'%2F%3E%3Crect%20x%3D'25'%20y%3D'7'%20width%3D'7'%20height%3D'9'%20fill%3D'%23171d3f'%2F%3E%3Crect%20x%3D'32'%20y%3D'4'%20width%3D'11'%20height%3D'12'%20fill%3D'%23121834'%2F%3E%3Crect%20x%3D'43'%20y%3D'10'%20width%3D'6'%20height%3D'6'%20fill%3D'%231a2146'%2F%3E%3Crect%20x%3D'49'%20y%3D'6'%20width%3D'9'%20height%3D'10'%20fill%3D'%23111630'%2F%3E%3Crect%20x%3D'58'%20y%3D'8'%20width%3D'6'%20height%3D'8'%20fill%3D'%23171d3f'%2F%3E%3Crect%20x%3D'2'%20y%3D'7'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'5'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'3'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'11'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'17'%20y%3D'5'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'20'%20y%3D'8'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'18'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'22'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'27'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'29'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'34'%20y%3D'6'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'37'%20y%3D'8'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'40'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'35'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'45'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'51'%20y%3D'8'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'54'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'52'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'60'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'61'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%232a2f4d'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%232a2f4d'%2F%3E%3C%2Fsvg%3E");
+  --skyline: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'16'%20fill%3D'%230a0d26'%2F%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'4'%20fill%3D'%230d1130'%2F%3E%3Crect%20x%3D'5'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'23'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'41'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'58'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'30'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23cfe8ff'%2F%3E%3Crect%20x%3D'0'%20y%3D'5'%20width%3D'9'%20height%3D'11'%20fill%3D'%23141a3a'%2F%3E%3Crect%20x%3D'9'%20y%3D'9'%20width%3D'6'%20height%3D'7'%20fill%3D'%23192043'%2F%3E%3Crect%20x%3D'15'%20y%3D'3'%20width%3D'10'%20height%3D'13'%20fill%3D'%2310152f'%2F%3E%3Crect%20x%3D'25'%20y%3D'7'%20width%3D'7'%20height%3D'9'%20fill%3D'%23171d3f'%2F%3E%3Crect%20x%3D'32'%20y%3D'4'%20width%3D'11'%20height%3D'12'%20fill%3D'%23121834'%2F%3E%3Crect%20x%3D'43'%20y%3D'10'%20width%3D'6'%20height%3D'6'%20fill%3D'%231a2146'%2F%3E%3Crect%20x%3D'49'%20y%3D'6'%20width%3D'9'%20height%3D'10'%20fill%3D'%23111630'%2F%3E%3Crect%20x%3D'58'%20y%3D'8'%20width%3D'6'%20height%3D'8'%20fill%3D'%23171d3f'%2F%3E%3Crect%20x%3D'2'%20y%3D'7'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'5'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'3'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'11'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'17'%20y%3D'5'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'20'%20y%3D'8'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'18'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'22'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'27'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'29'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'34'%20y%3D'6'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'37'%20y%3D'8'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'40'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'35'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'45'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'51'%20y%3D'8'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'54'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ff4ff'%2F%3E%3Crect%20x%3D'52'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'60'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'61'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd36b'%2F%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%233d4375'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%233d4375'%2F%3E%3C%2Fsvg%3E");
 }
 .of-stage[data-skin='bali'] {
   --marina: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'16'%20fill%3D'%23a6e4f5'%2F%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'3'%20fill%3D'%23c6f0fb'%2F%3E%3Crect%20x%3D'6'%20y%3D'2'%20width%3D'7'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'8'%20y%3D'1'%20width%3D'3'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'41'%20y%3D'3'%20width%3D'8'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'43'%20y%3D'2'%20width%3D'4'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'0'%20y%3D'7'%20width%3D'64'%20height%3D'1'%20fill%3D'%232a9fb5'%2F%3E%3Crect%20x%3D'0'%20y%3D'8'%20width%3D'64'%20height%3D'8'%20fill%3D'%2322b3c4'%2F%3E%3Crect%20x%3D'0'%20y%3D'12'%20width%3D'64'%20height%3D'4'%20fill%3D'%231aa0b6'%2F%3E%3Crect%20x%3D'3'%20y%3D'10'%20width%3D'4'%20height%3D'1'%20fill%3D'%237fe1e6'%2F%3E%3Crect%20x%3D'20'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%237fe1e6'%2F%3E%3Crect%20x%3D'37'%20y%3D'9'%20width%3D'4'%20height%3D'1'%20fill%3D'%237fe1e6'%2F%3E%3Crect%20x%3D'52'%20y%3D'11'%20width%3D'6'%20height%3D'1'%20fill%3D'%237fe1e6'%2F%3E%3Crect%20x%3D'12'%20y%3D'14'%20width%3D'3'%20height%3D'1'%20fill%3D'%237fe1e6'%2F%3E%3Crect%20x%3D'45'%20y%3D'14'%20width%3D'4'%20height%3D'1'%20fill%3D'%237fe1e6'%2F%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%23b8964c'%2F%3E%3Crect%20x%3D'2'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%238a6d33'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%23b8964c'%2F%3E%3Crect%20x%3D'34'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%238a6d33'%2F%3E%3C%2Fsvg%3E");
@@ -343,10 +364,34 @@
   height: var(--ctl);
   padding: 0;
   border: 1px solid var(--line);
+  /* Gli angoli del 2D|3D e dei bottoni della testata della chat, il fondo appena
+     acceso dei consumi, e l'icona a 17px come quelle della testata: era una
+     tavolozza da undici pixel, e nella fila si leggeva come un cerchietto. */
   border-radius: 8px;
-  background: transparent;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
   color: inherit;
+  font-size: 17px;
   cursor: pointer;
+}
+/* La pelle che c'e' adesso, in piccolo: lo stesso campione del menu, in un bollino
+   in basso a destra. Il bordo e' il fondo della fascia, cosi' si stacca dal cerchio. */
+.of-pelle::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--campione);
+  box-shadow:
+    0 0 0 1.5px var(--surface),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+/* I cinque colori della tavolozza sono cerchi senza `fill`: senza questa erano neri,
+   cioe' spariti nel fondo scuro, e restava un contorno vuoto. */
+.of-pelle .ico {
+  fill: currentColor;
 }
 .of-pelle:hover,
 .of-pelle[aria-expanded='true'] {
@@ -414,23 +459,28 @@
   border-radius: 50%;
   background: var(--claude-1);
 }
-/* Il campione: pavimento, muro e l'accento della pelle, tre strisce come una
-   mazzetta di colori. */
+/* Il campione: i quattro ruoli della pelle, nello stesso ordine per tutte e tre —
+   il muro, il soppalco, il pavimento del salone, il tessuto — come una mazzetta
+   di colori. Lo stesso campione fa il bollino sul bottone (`.of-pelle::after`). */
 .of-campione {
   flex: 0 0 auto;
   width: 30px;
   height: 18px;
   border-radius: 4px;
+  background: var(--campione);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
-.of-campione.classico {
-  background: linear-gradient(180deg, #cf8c4a 0 34%, #8a4e2c 34% 74%, #e86837 74%);
+.of-campione.classico,
+.of-pelle[data-pelle='classico'] {
+  --campione: linear-gradient(180deg, #cf8c4a 0 25%, #8ca86a 25% 50%, #8a4e2c 50% 75%, #3f7a55 75%);
 }
-.of-campione.notte {
-  background: linear-gradient(180deg, #0a0d24 0 34%, #1b1e33 34% 74%, #5ef1ff 74%);
+.of-campione.notte,
+.of-pelle[data-pelle='notte'] {
+  --campione: linear-gradient(180deg, #3d4375 0 25%, #285468 25% 50%, #262b55 50% 75%, #b04a9c 75%);
 }
-.of-campione.bali {
-  background: linear-gradient(180deg, #a6e4f5 0 34%, #e2c38f 34% 74%, #22b3c4 74%);
+.of-campione.bali,
+.of-pelle[data-pelle='bali'] {
+  --campione: linear-gradient(180deg, #ef857a 0 25%, #3f9c97 25% 50%, #f6c3bd 50% 75%, #e64f93 75%);
 }
 
 /* Il bordo del soppalco e le pareti a vetri della sala riunioni sono gli stessi in
@@ -448,7 +498,7 @@
   background-repeat: no-repeat;
 }
 .of-stage[data-skin] .of-wall.vetro {
-  background-color: rgba(190, 230, 240, 0.35);
+  background-color: var(--vetro);
   background-image:
     linear-gradient(90deg, var(--rail-lo) 0 2px, transparent 2px calc(100% - 2px), var(--rail-lo) calc(100% - 2px)),
     repeating-linear-gradient(180deg, var(--rail-lo) 0 1px, transparent 1px 32px);

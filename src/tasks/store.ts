@@ -84,6 +84,8 @@ interface Agent {
   /** Quanti strumenti ha usato, e quando ha scritto l'ultima volta in un file. */
   tools?: number;
   editedAt?: number;
+  /** L'ultimo strumento chiamato e su cosa (vedi `usedTool`). */
+  act?: { tool: string; what: string };
 }
 
 /** Una chiamata Agent vista passare: da quale filo e' partita e cosa portava. */
@@ -500,12 +502,15 @@ export class TaskStore {
    * quando. E' quello che fa dire alla sua scheda "fermo da 12 minuti senza toccare
    * niente" invece di lasciarlo scoprire dopo mezz'ora.
    */
-  usedTool(key: string, parent: string | null, tool: string) {
+  usedTool(key: string, parent: string | null, tool: string, what = '') {
     if (!parent) return;
     const l = this.of(key);
     const chi = l.agents.find((a) => a.toolUseId === parent);
     if (!chi) return;
     chi.tools = (chi.tools ?? 0) + 1;
+    // Lo strumento e il suo oggetto, crudi: le parole («Legge store.ts») le mette la
+    // scheda nell'ufficio, nella lingua di chi guarda.
+    chi.act = { tool, what };
     if (tool === 'Edit' || tool === 'Write' || tool === 'NotebookEdit') chi.editedAt = Date.now();
     this.settle(key, l);
   }
@@ -881,6 +886,7 @@ export class TaskStore {
         ...(call?.model ? { model: call.model } : {}),
         ...(a.tools ? { tools: a.tools } : {}),
         ...(a.editedAt ? { editedAt: a.editedAt } : {}),
+        ...(a.act && !finished(a.status) ? { act: { ...a.act } } : {}),
       };
     };
     const walk = (parentId: string | null, depth: number) => {

@@ -1628,13 +1628,13 @@ export function atteggia(P, I, t, dt) {
     // Davanti a uno scaffale basso ci si china un po' di piu'; su un bancone meno.
     const basso = !!S && S.alto === false;
     const china = basso ? 0.5 : 0.4;
-    if (g === 'prende' || g === 'posa' || g === 'stacca' || g === 'appende' || g === 'faldone') {
+    if (g === 'prende' || g === 'posa' || g === 'serve' || g === 'stacca' || g === 'appende' || g === 'faldone') {
       // Allungare una mano fin li' e tenercela: la cosa compare o sparisce quando la stanza piatta la da' o la toglie.
       const k = g === 'faldone' ? 0 : g === 'stacca' || g === 'appende' ? mF : mT;
       const l = k ? 1 : -1;
       const w = smooth(0, 0.32, u);
       // Chi prende o posa una tazza la tiene per il fianco: la mano sta un palmo prima.
-      const t0 = g === 'prende' || g === 'posa' ? 1 : 0;
+      const t0 = g === 'prende' || g === 'posa' || g === 'serve' ? 1 : 0;
       arriva(k, M1[0] - t0 * PRESA[0], M1[1] - t0 * PRESA[1], M1[2] - (t0 ? PRESA[2] : 0.03), w, china);
       gomito(k, l * 0.7, -0.6, -0.3);
       if (g === 'faldone') arriva(1, M1[0] + 0.12, M1[1] - 0.05, M1[2] - 0.03, w, china);

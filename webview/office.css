@@ -244,6 +244,8 @@ body.inoffice.linguette .top #btnNew {
   overflow: hidden;
 }
 .of-cell-fill {
+  /* span (sta in un bottone): senza, larghezza e altezza non contano. */
+  display: block;
   height: 100%;
   width: 0;
   border-radius: 3px;
@@ -276,8 +278,8 @@ body.inoffice.linguette .top #btnNew {
    larghezza si rompeva in un punto diverso: i nomi tagliati a meta', il vuoto in
    mezzo, un trattino al posto delle cinque ore che l'Ultra non ha. Adesso ha una
    forma sola (la pillola della testata della chat) e cede in un ordine detto:
-   prima la parola del titolo, poi le parole dei consumi, poi i consumi interi —
-   che restano comunque nel pannello del contesto. La data del rinnovo sta nel
+   prima le parole dei consumi, poi i consumi interi — che restano comunque nel
+   pannello del contesto. Il titolo resta sempre. La data del rinnovo sta nel
    suggerimento della cella: si legge quando serve, non occupa una riga sempre. */
 .of-bar {
   container: ofbar / inline-size;
@@ -295,6 +297,62 @@ body.inoffice.linguette .top #btnNew {
   border: 1px solid var(--line);
   border-radius: var(--pill);
   background: color-mix(in srgb, var(--fg) 4%, transparent);
+  /* E' un bottone (apre il dettaglio): niente del vestito di serie del bottone. */
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.of-uso[hidden] {
+  display: none;
+}
+.of-uso:hover,
+.of-uso[aria-expanded='true'] {
+  border-color: var(--claude-2);
+}
+.of-uso:focus-visible {
+  outline: 2px solid var(--claude-1);
+  outline-offset: 1px;
+}
+/* Il dettaglio: sopra tutto, come il menu delle pelli (9600). */
+.of-uso-pop {
+  position: absolute;
+  z-index: 9600;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.65);
+}
+.of-uso-pop[hidden] {
+  display: none;
+}
+.of-uso-pop:focus {
+  outline: none;
+}
+.of-uso-pop-tit {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.of-uso-riga {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.of-uso-riga .of-cell-bar {
+  height: 4px;
+}
+.of-uso-riga-sub,
+.of-uso-pop-vuoto {
+  font-size: 10.5px;
+  opacity: 0.75;
 }
 .of-cell {
   width: auto;
@@ -306,7 +364,10 @@ body.inoffice.linguette .top #btnNew {
 .of-cell[hidden] {
   display: none;
 }
-.of-cell + .of-cell:not([hidden]) {
+/* Il divisorio solo fra due celle che si vedono: con le cinque ore nascoste (null,
+   o un piano che non le ha) la settimana si prendeva la riga accanto al bordo
+   della pillola, e il bordo sinistro sembrava tagliato. */
+.of-cell:not([hidden]) + .of-cell:not([hidden]) {
   border-left: 1px solid var(--line);
 }
 .of-cell-bar {
@@ -318,11 +379,9 @@ body.inoffice.linguette .top #btnNew {
 .of-cell-short {
   display: none;
 }
-@container ofbar (max-width: 1150px) {
-  .of-lab-t {
-    display: none;
-  }
-}
+/* Il titolo non cede mai: era il primo a sparire, e in una scheda larga restava
+   l'icona della gente da sola — non si capiva piu' in che scheda eri. Cedono le
+   parole dei consumi e poi i consumi interi. */
 @container ofbar (max-width: 900px) {
   .of-cell {
     width: 76px;
@@ -388,7 +447,10 @@ body.inoffice.linguette .top #btnNew {
      prima erano la spalla su cui si appoggiava il filo scuro qui sotto, e
      insieme facevano una cornice — una stanza in una cornice dentro una
      scheda e' una cornice di troppo. Il bordo della scheda basta. */
-  background: var(--of-buio); /* quel poco che avanza attorno alla stanza */
+  /* Quel poco che avanza attorno alla stanza. Di solito niente (la stanza cresce
+     alla prima misura); se poi la scheda si stringe, il muro della pelle lo mette
+     vestiPelle() in office.js — questo e' solo per il primo fotogramma. */
+  background: var(--of-buio);
 }
 
 /* La stanza e' in pixel fissi e si ingrandisce tutta insieme: vedi fit().
@@ -1259,49 +1321,82 @@ body.inoffice.linguette .top #btnNew {
   display: none;
 }
 .of-scheda-nome {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Chi e': «Aiutante di …» o «Conversazione · …», e accanto tipo e modello come
+   etichette piccole. Niente grigio, in tutta la scheda: era la meta' delle righe a
+   opacita' 0.6-0.8, e su un fondo scuro si leggevano a fatica. L'ordine lo fanno
+   peso, misura e le etichette, non il colore che sbiadisce. */
 .of-scheda-ruolo {
-  font-size: 10.5px;
-  opacity: 0.6;
-}
-/* Quello che sta facendo adesso. Va a capo e non si taglia: e' l'unica riga per
-   cui la scheda esiste. */
-.of-scheda-cosa {
-  margin-top: 2px;
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-/* Il compito ricevuto: l'inizio del prompt, piu' quieto di quello che sta facendo —
-   e' il perche', non l'adesso. */
-.of-scheda-compito {
-  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
-  line-height: 1.35;
-  opacity: 0.8;
+  line-height: 1.3;
+}
+.of-scheda-chi {
+  margin-right: 2px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
-/* Da quanto lavora, o quanti ne ha al lavoro: la riga dei numeri. */
-.of-scheda-extra {
-  font-size: 10.5px;
-  opacity: 0.7;
+.of-scheda-chip {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--pill, 999px);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+}
+/* Le righe con l'etichetta davanti: l'etichetta e' piccola e maiuscola, il testo
+   resta pieno. Cosa sta facendo va a capo e non si taglia: e' la riga per cui la
+   scheda esiste. */
+.of-scheda-cosa,
+.of-scheda-compito {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.of-scheda-lab {
+  display: block;
+  margin-bottom: 1px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--claude-1);
+}
+/* I numeri: da quanto lavora, quanti strumenti, l'ultima modifica, quanti aiutanti. */
+.of-scheda-extra,
+.of-scheda-conti {
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+.of-scheda-extra {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
 }
 /* Le note prese dall'archivio — solo i nomi — e con chi si sta scrivendo troppo. */
 .of-scheda-memo,
 .of-scheda-rimpallo {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.35;
-  opacity: 0.8;
   overflow-wrap: anywhere;
 }
 .of-scheda-compito[hidden],
 .of-scheda-cosa[hidden],
 .of-scheda-extra[hidden],
+.of-scheda-conti[hidden],
 .of-scheda-memo[hidden],
 .of-scheda-rimpallo[hidden] {
   display: none;
@@ -1311,8 +1406,7 @@ body.inoffice.linguette .top #btnNew {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 10px;
-  opacity: 0.85;
+  font-size: 10.5px;
 }
 .of-scheda-pct[hidden] {
   display: none;

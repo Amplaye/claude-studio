@@ -597,12 +597,14 @@ function agents() {
   t(typeof primo.since === 'number' && primo.since > 0, 'l’aiutante non dice da quando lavora: ' + primo.since);
   // Il modello chiesto, quanti strumenti ha usato, quando ha scritto l'ultima volta.
   store.usedTool(K, 'tu-1', 'Read');
-  store.usedTool(K, 'tu-1', 'Edit');
+  store.usedTool(K, 'tu-1', 'Edit', 'store.ts');
   store.usedTool(K, null, 'Edit'); // della conversazione: non e' suo
   const contato = (now().agents || [])[0] || {};
   t(contato.model === 'opus', 'l’aiutante non dice il modello chiesto: ' + contato.model);
   t(contato.tools === 2, 'gli strumenti dell’aiutante contati male: ' + contato.tools);
   t(typeof contato.editedAt === 'number', 'l’aiutante non dice quando ha scritto l’ultima volta');
+  // E l'ultimo strumento, crudo: le parole le mette la scheda dell'ufficio.
+  t(contato.act && contato.act.tool === 'Edit' && contato.act.what === 'store.ts', 'l’aiutante non dice su cosa lavora adesso: ' + JSON.stringify(contato.act));
   t(line(now()) === PIANO, 'con tre aiutanti al lavoro il piano non e’ piu’ quello: ' + line(now()));
 
   // Una notizia arrivata prima della chiamata che l'ha fatta nascere: per un attimo

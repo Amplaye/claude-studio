@@ -30,9 +30,9 @@
   --floor: #8a4e2c;
   --floor-hi: #9c5a34;
   --floor-lo: #6e3d22;
-  --sand: #c9a887;
-  --sand-hi: #d9bb9b;
-  --sand-jo: #a8825c;
+  --sand: #d6bb96;
+  --sand-hi: #e4cdab;
+  --sand-jo: #b39168;
   /* I muri sono di legno come i mobili: stessa famiglia del bancone, due
      gradini piu' chiari perche' restino dietro invece che venire avanti. */
   --wall: #cf8c4a;
@@ -1173,11 +1173,24 @@
    qui basta che si legga "di la' e' un altro piano". Stesse regole dei mobili
    disegnati: colori pieni a stop netti, la sagoma prima del dettaglio. */
 .of-stage {
-  --up-floor: #b98a5e;
-  --up-floor-lo: #9c6f47;
-  --up-floor-hi: #cfa173;
-  --rail: #e9dcc8;
-  --rail-lo: #8b7a6a;
+  /* Il soppalco e' il contrappunto freddo di ogni pelle: verde salvia qui, verde
+     acqua a Bali, petrolio di notte. Era l'assito color muro, e i mobili arancio
+     ci si perdevano sopra quanto sul muro. */
+  --up-floor: #8ca86a;
+  --up-floor-lo: #6f8b53;
+  --up-floor-hi: #a0ba7d;
+  --rail: #f2e6cf;
+  --rail-lo: #8b6a4a;
+  /* I ruoli dei pezzi disegnati, uguali in ogni pelle (skins.css li ridice): il
+     tessuto — divano e sedie della sala riunioni, lo stesso delle sedie in 3D —, il
+     cartello, il vetro e il piano chiaro di bancone e cucinino. Prima erano i colori
+     di Bali scritti a mano, e il divano rosa finiva anche nella stanza di legno. */
+  --divano: #3f7a55;
+  --divano-hi: #5b9670;
+  --divano-lo: #2c5a3d;
+  --cartello: #2c5a3d;
+  --vetro: rgba(200, 232, 242, 0.35);
+  --piano: #f1e9dc;
 }
 .of-soppalco {
   position: absolute;
@@ -1202,7 +1215,7 @@
 }
 /* Le pareti della sala riunioni sono vetro: un telaio, e dentro si vede. */
 .of-wall.vetro {
-  background-color: rgba(190, 230, 240, 0.35);
+  background-color: var(--vetro);
   background-image:
     linear-gradient(90deg, var(--rail-lo) 0 2px, transparent 2px calc(100% - 2px), var(--rail-lo) calc(100% - 2px)),
     repeating-linear-gradient(180deg, var(--rail-lo) 0 1px, transparent 1px 32px);
@@ -1226,27 +1239,31 @@
     2px 2px 0 var(--shade);
 }
 
-/* ---- il bagno: il water e il lavabo, bianchi, e il cartello sul muro ---- */
-.of-wc {
+/* ---- il bancone del bar: il piano chiaro col bordo, il fronte a doghe verso chi
+   beve, e il poggiapiedi. Visto dall'alto come gli altri mobili disegnati: il piano
+   sopra, il fianco che si vede sotto. ---- */
+.of-bancone {
   position: absolute;
   background:
-    radial-gradient(ellipse 5px 6px at 50% 64%, #cfe3ea 0 99%, transparent 100%),
-    radial-gradient(ellipse 7px 8px at 50% 62%, #fbfbf8 0 99%, transparent 100%),
-    linear-gradient(#e8ecec 0 0) 2px 0 / 12px 6px no-repeat;
-  filter: drop-shadow(1px 1px 0 var(--of-contorno)) drop-shadow(2px 2px 0 var(--shade));
+    linear-gradient(180deg, var(--wood-hi) 0 1px, var(--piano) 1px 4px, var(--wood-lo) 4px 5px, transparent 5px),
+    repeating-linear-gradient(90deg, var(--wood) 0 7px, var(--wood-lo) 7px 8px) 0 5px / 100% calc(100% - 7px) no-repeat,
+    linear-gradient(180deg, transparent calc(100% - 2px), #8b939a calc(100% - 2px));
+  box-shadow: inset 0 0 0 1px var(--of-contorno);
+  filter: drop-shadow(2px 2px 0 var(--shade));
 }
-.of-lavabo {
+/* ---- la porta a vetri della sala riunioni: lo stesso vetro delle pareti, aperta. ---- */
+.of-portaVetro {
   position: absolute;
-  background:
-    radial-gradient(ellipse 5px 4px at 50% 60%, #bcd6e0 0 99%, transparent 100%),
-    linear-gradient(#5c6a72 0 0) 7px 1px / 2px 4px no-repeat,
-    linear-gradient(180deg, #fbfbf8 0 70%, #d9dddd 70%);
-  border-radius: 2px;
-  filter: drop-shadow(1px 1px 0 var(--of-contorno)) drop-shadow(2px 2px 0 var(--shade));
+  background-color: var(--vetro);
+  background-image:
+    linear-gradient(90deg, var(--rail-lo) 0 2px, transparent 2px calc(100% - 2px), var(--rail-lo) calc(100% - 2px)),
+    linear-gradient(180deg, var(--rail-lo) 0 1px, transparent 1px calc(100% - 1px), var(--rail-lo) calc(100% - 1px)),
+    linear-gradient(#5c6a72 0 0) calc(100% - 6px) 3px / 2px 3px no-repeat;
+  box-shadow: 2px 2px 0 rgba(46, 28, 44, 0.18);
 }
 .of-cartello {
   position: absolute;
-  background: #2f6f7a;
+  background: var(--cartello);
   color: #fff;
   font: 700 7px/10px var(--font, sans-serif);
   letter-spacing: 1px;
@@ -1257,15 +1274,15 @@
   pointer-events: none;
 }
 
-/* ---- la sala svago ---- */
-/* Il divano rosa ad angolo: lo schienale contro la vetrata, il bracciolo a sinistra, tre cuscini. */
+/* ---- la sala giochi ---- */
+/* Il divano ad angolo: lo schienale contro la vetrata, il bracciolo a sinistra, tre cuscini. */
 .of-divano {
   position: absolute;
   background:
-    linear-gradient(#e64f93 0 0) 0 0 / 100% 9px no-repeat,
-    linear-gradient(#e64f93 0 0) 0 0 / 8px 100% no-repeat,
-    repeating-linear-gradient(90deg, #f27bb0 0 11px, #d9447f 11px 12px) 8px 9px / calc(100% - 8px) calc(100% - 13px) no-repeat,
-    linear-gradient(#c23a73 0 0) 0 100% / 100% 4px no-repeat;
+    linear-gradient(var(--divano) 0 0) 0 0 / 100% 9px no-repeat,
+    linear-gradient(var(--divano) 0 0) 0 0 / 8px 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--divano-hi) 0 11px, var(--divano) 11px 12px) 8px 9px / calc(100% - 8px) calc(100% - 13px) no-repeat,
+    linear-gradient(var(--divano-lo) 0 0) 0 100% / 100% 4px no-repeat;
   box-shadow: inset 0 0 0 1px var(--of-contorno);
   filter: drop-shadow(2px 2px 0 var(--shade));
 }
@@ -1276,7 +1293,7 @@
     linear-gradient(#3d4b55 0 0) 4px 2px / 6px 6px no-repeat,
     linear-gradient(#e96c58 0 0) 14px 4px / 4px 4px no-repeat,
     linear-gradient(#5fb7c3 0 0) 21px 4px / 4px 4px no-repeat,
-    linear-gradient(180deg, transparent 0 8px, #f1e9dc 8px 11px, var(--wood) 11px calc(100% - 2px), var(--wood-lo) calc(100% - 2px));
+    linear-gradient(180deg, transparent 0 8px, var(--piano) 8px 11px, var(--wood) 11px calc(100% - 2px), var(--wood-lo) calc(100% - 2px));
   filter: drop-shadow(2px 2px 0 var(--shade));
 }
 .of-cucinino::before {
@@ -1324,7 +1341,7 @@
 .of-sedieTonde {
   position: absolute;
   pointer-events: none;
-  --sedia: #e64f93;
+  --sedia: var(--divano);
   background-image:
     linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0),
     linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0), linear-gradient(var(--sedia) 0 0),

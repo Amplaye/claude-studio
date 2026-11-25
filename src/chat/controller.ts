@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
 import type { PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { claudeCliVersion, findClaudeCli, onCliReset } from '../engine/cli';
-import { askModels } from '../engine/models';
+import { askModels, familyOf, latestOnly } from '../engine/models';
 import type {
   AskKind,
   AskQuestion,
@@ -124,6 +124,17 @@ function pickDefaultModel(items: ModelChoice[]): string {
 }
 
 /**
+ * Un modello che non c'e' piu' (Opus 4.8, o il Fable 5.1 tolto perche' ne e' uscito
+ * uno nuovo) passa al suo successore, non al consigliato: chi aveva scelto Haiku per
+ * spendere poco non deve ritrovarsi su Opus. '' se la famiglia non c'e'.
+ */
+function sameFamily(items: ModelChoice[], gone: string): string {
+  const fam = familyOf(gone)?.family;
+  if (!fam) return '';
+  return items.find((m) => m.value !== 'default' && familyOf(m.resolved)?.family === fam)?.value ?? '';
+}
+
+/**
  * Il livello da accendere quando quello salvato non vale piu' e uno bisogna pur
  * sceglierlo. "Alto" se il modello ce l'ha: e' il livello a cui la CLI stessa lavora
  * di serie sui modelli grossi, ed e' l'ultimo che non obbliga ad accendere il
@@ -204,17 +215,34 @@ const FIX_ROUNDS = 2;
  * sono sempre gli stessi.
  */
 function stepLabel(name: string, input: unknown): string {
+  const what = stepWhat(input);
+  return what ? `${name} ${what}` : name;
+}
+
+const STEP_KEYS = ['file_path', 'path', 'command', 'pattern', 'query', 'description', 'url'];
+
+/** La sola cosa che dice qualcosa di una chiamata: il file, il comando, il motivo di ricerca. */
+function stepWhat(input: unknown, keys = STEP_KEYS): string {
   const i = (input ?? {}) as Record<string, unknown>;
-  for (const k of ['file_path', 'path', 'command', 'pattern', 'query', 'description', 'url']) {
+  for (const k of keys) {
     const v = i[k];
     if (typeof v !== 'string' || !v.trim()) continue;
     const short =
       k === 'file_path' || k === 'path' ? v.split(/[\\/]/).pop() || v : v.replace(/\s+/g, ' ');
     // Tagliato coi puntini, sempre: un comando troncato a meta' di un percorso,
     // senza puntini, sembra un comando sbagliato invece che uno accorciato.
-    return `${name} ${short.length > 58 ? short.slice(0, 57) + String.fromCharCode(8230) : short}`;
+    return short.length > 58 ? short.slice(0, 57) + String.fromCharCode(8230) : short;
   }
-  return name;
+  return '';
+}
+
+/**
+ * Il passo di un aiutante, per la sua scheda nell'ufficio. Come `stepWhat`, ma per un
+ * comando vince la descrizione: «Esegue un comando: Run the tests» si legge, un
+ * `cd "/Users/…" && …` no.
+ */
+function agentStep(name: string, input: unknown): string {
+  return stepWhat(input, name === 'Bash' || name === 'PowerShell' ? ['description', ...STEP_KEYS] : STEP_KEYS);
 }
 
 export const chats = new Map<string, ChatController>();
@@ -337,8 +365,10 @@ export class ChatController {
     // L'elenco messo da parte da una versione precedente puo' parlare di modelli
     // che non esistono piu': si tiene solo se e' nel formato di oggi, tanto al
     // primo messaggio la CLI lo ridice comunque.
-    this.models = (ctx.globalState.get<ModelChoice[]>(MODELS_KEY) ?? []).filter(
-      (m) => typeof m?.resolved === 'string'
+    // E messo da parte prima che si tenesse solo l'ultima di ogni famiglia: si
+    // rifiltra qui, se no le versioni vecchie tornano fino al prossimo elenco.
+    this.models = latestOnly(
+      (ctx.globalState.get<ModelChoice[]>(MODELS_KEY) ?? []).filter((m) => typeof m?.resolved === 'string')
     );
     this.modelsFrom = ctx.globalState.get<string>(MODELS_CLI_KEY) ?? '';
     this.commands = ctx.globalState.get<{ name: string; description: string }[]>(COMMANDS_KEY) ?? [];
@@ -1660,7 +1690,7 @@ export class ChatController {
     // conversazione, o l'aiutante lanciato da quella chiamata Agent — e lo store sa
     // chi e' il destinatario. Mai da una trascrizione riletta (vedi `replaying`).
     if (e.k === 'tool_start' && !this.replaying) {
-      tasks.usedTool(this.key, e.parent ?? null, e.name);
+      tasks.usedTool(this.key, e.parent ?? null, e.name, agentStep(e.name, e.input));
       if (MEMORY_TOOL.test(e.name)) tasks.consulting(this.key, e.id, e.parent ?? null, e.name, e.input);
       else if (e.name === 'SendMessage') tasks.messaged(this.key, e.id, e.parent ?? null, e.input);
     }
@@ -1751,7 +1781,7 @@ export class ChatController {
       const items = this.models;
       // 1. Un modello vero, sempre. '' e l'alias 'default' non sono modelli: sono
       //    due modi di dire "decidi tu", e qui non decide piu' nessun altro.
-      model = p.model && items.some((m) => m.value === p.model) ? p.model : '';
+      model = p.model && items.some((m) => m.value === p.model) ? p.model : sameFamily(items, p.model);
       if (!model || model === 'default') model = pickDefaultModel(items);
       // 2. Un livello vero, sempre — tranne sui modelli che i livelli non li
       //    prendono affatto, dove l'unica risposta onesta e' "qui non c'e' niente

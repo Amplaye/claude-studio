@@ -59,6 +59,8 @@ window.OFFICE = (() => {
   let uso;
   let usoS;
   let usoW;
+  /** Il dettaglio dei consumi, aperto dalla pillola: righe che nella fascia non ci stanno. */
+  let usoPop;
   let scrivanie = [];
   let send = () => {};
   let last = null;
@@ -104,20 +106,74 @@ window.OFFICE = (() => {
    * scia parte solo quando la barra si muove davvero.
    */
   function cella() {
-    const box = el('div', 'of-cell');
-    const top = el('div', 'of-cell-top');
+    // Tutti span: la pillola e' un bottone, e dentro un bottone ci va solo testo.
+    const box = el('span', 'of-cell');
+    const top = el('span', 'of-cell-top');
     const lab = el('span', 'of-cell-lab');
     // "5h" / "7d": quello che resta della parola quando la fascia e' stretta.
     const short = el('span', 'of-cell-short');
     const val = el('span', 'of-cell-val');
     top.append(lab, short, val);
-    const bar = el('div', 'of-cell-bar');
-    const fill = el('div', 'of-cell-fill');
+    const bar = el('span', 'of-cell-bar');
+    const fill = el('span', 'of-cell-fill');
     fill.addEventListener('animationend', () => fill.classList.remove('glide'));
     bar.append(fill);
-    const reset = el('div', 'of-cell-reset');
+    const reset = el('span', 'of-cell-reset');
     box.append(top, bar, reset);
     return { el: box, lab, short, val, fill, reset };
+  }
+
+  /** Il dettaglio sotto la pillola, allineato al suo bordo destro come il menu delle pelli. */
+  function apriUso(aperto) {
+    if (!usoPop) return;
+    usoPop.hidden = !aperto;
+    uso.setAttribute('aria-expanded', String(!!aperto));
+    if (!aperto) return;
+    if (last) paintUsoPop(last);
+    const b = uso.getBoundingClientRect();
+    const r = root.getBoundingClientRect();
+    const w = usoPop.offsetWidth;
+    usoPop.style.left = Math.max(8, Math.min(b.right - r.left - w, r.width - w - 8)) + 'px';
+    usoPop.style.top = b.bottom - r.top + 6 + 'px';
+    usoPop.focus();
+  }
+
+  /**
+   * Le righe del dettaglio. Le cinque ore solo su Max e Pro, gli unici piani che le
+   * hanno; e li' `null` vuol dire niente speso nelle ultime cinque ore, che va detto
+   * — nasconderla o scrivere 0% sembrerebbe un guasto. Piano sconosciuto (una cache
+   * di prima): la riga c'e' se c'e' il numero.
+   */
+  function paintUsoPop(d) {
+    if (!usoPop || usoPop.hidden) return;
+    const u = d.usage;
+    usoPop.textContent = '';
+    usoPop.setAttribute('aria-label', t('usage.title'));
+    usoPop.append(el('div', 'of-uso-pop-tit', t('usage.title')));
+    if (!u) {
+      usoPop.append(el('div', 'of-uso-pop-vuoto', d.usageWait || ''));
+      return;
+    }
+    const riga = (lab, pct, quando, vuoto) => {
+      const r = el('div', 'of-uso-riga');
+      const top = el('div', 'of-cell-top');
+      top.append(el('span', 'of-cell-lab', lab), el('span', 'of-cell-val', pct == null ? '—' : Math.round(pct) + '%'));
+      const bar = el('div', 'of-cell-bar');
+      const fill = el('div', 'of-cell-fill');
+      fill.style.width = (pct == null ? 0 : Math.max(0, Math.min(100, pct))) + '%';
+      fill.style.background = barColor(pct);
+      bar.append(fill);
+      const sotto = vuoto || (quando ? t('ctx.resets', { when: quando }) : '');
+      r.append(top, bar);
+      if (sotto) r.append(el('div', 'of-uso-riga-sub', sotto));
+      usoPop.append(r);
+    };
+    const piano = u.plan ? String(u.plan).toLowerCase() : null;
+    if (piano ? piano === 'max' || piano === 'pro' : u.session != null) {
+      riga(t('ctx.session'), u.session, d.sessionReset, u.session == null ? t('usage.fiveIdle') : '');
+    }
+    riga(t('ctx.week'), u.week, d.weekReset);
+    for (const x of u.scoped || []) riga(t('usage.scoped', { name: x.name }), x.pct, x.reset);
   }
 
   function paintCella(c, chiave, pct, quando) {
@@ -429,6 +485,102 @@ window.OFFICE = (() => {
     n.hidden = !testo;
   }
 
+  /**
+   * Una riga con la sua etichetta davanti — «Sta facendo», «Compito» — invece di una
+   * frase che comincia con l'etichetta: l'occhio cerca la riga dall'etichetta, e il
+   * testo resta del suo colore pieno.
+   */
+  function rigaLab(n, lab, testo) {
+    n.textContent = '';
+    n.hidden = !testo;
+    if (testo) n.append(el('span', 'of-scheda-lab', lab), document.createTextNode(testo));
+  }
+
+  /**
+   * I percorsi detti per nome: `/Users/…/claude-studio` e' `claude-studio`. I primi
+   * trenta caratteri di un percorso assoluto sono sempre gli stessi, e in una scheda
+   * larga 260 pixel sono tutto quello che si vedrebbe. Prima quelli fra virgolette
+   * (possono avere spazi dentro), poi quelli sciolti.
+   */
+  const corti = (s) =>
+    String(s || '')
+      .replace(/([`'"])(?:~|[A-Za-z]:)?[\\/][^`'"]*[\\/]([^`'"\\/]+)\1/g, '$1$2$1')
+      .replace(/(^|[\s(=])(?:~|[A-Za-z]:)?[\\/](?:[^\s`'"()\\/]*[\\/])+([^\s`'"()\\/]+)/g, '$1$2');
+
+  /** Che tipo di passo e' uno strumento: la chiave delle parole in i18n. */
+  function generePasso(tool) {
+    const T = String(tool || '');
+    if (/^(Bash|PowerShell|BashOutput)$/.test(T)) return 'run';
+    if (/^(Read|NotebookRead)$/.test(T)) return 'read';
+    if (/^(Edit|MultiEdit|NotebookEdit)$/.test(T)) return 'edit';
+    if (T === 'Write') return 'write';
+    if (/^(Grep|Glob|LS)$/.test(T)) return 'search';
+    if (T === 'WebSearch') return 'web';
+    if (T === 'WebFetch') return 'fetch';
+    if (/^(Agent|Task)$/.test(T)) return 'agent';
+    if (/^(TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet)$/.test(T)) return 'plan';
+    if (/^mcp__memoria__/.test(T)) return 'memory';
+    return '';
+  }
+
+  /**
+   * Il passo detto a parole: «Legge store.ts», «Esegue un comando: npm test». Lo
+   * strumento crudo («Bash cd "/Users/…" && npm test») dice tutto a chi lo ha scritto
+   * e niente a chi guarda l'ufficio. Il `cd` in testa a un comando e' rumore: dove si
+   * lavora lo sa gia' la conversazione. `ignoti` = cosa fare di uno strumento che non
+   * si conosce: «Usa X», o niente (allora chi chiama tiene il testo com'era).
+   */
+  function aParole(tool, what, ignoti = true) {
+    const w = corti(String(what || '').replace(/^cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;)\s*/, '')).replace(/`/g, '');
+    const k = generePasso(tool);
+    if (k === 'plan') return t('office.do.plan');
+    if (k && w) return t('office.do.' + k, { what: w });
+    if (!ignoti) return '';
+    const nome = String(tool || '').replace(/^mcp__[^_]+__/, '');
+    return t('office.do.tool', { what: nome + (w ? ' · ' + w : '') });
+  }
+
+  /**
+   * Lo stesso, da una riga gia' scritta: quella della CLI per un aiutante («Running
+   * find src») o quella del filo di una conversazione («Read package.json», vedi
+   * stepLabel in controller.ts). Quello che non si riconosce resta com'e'.
+   */
+  function testoInParole(s) {
+    if (!s) return '';
+    const cli = /^(Running|Reading|Editing|Writing|Searching(?: for)?)\s+(.+)$/.exec(s);
+    if (cli) return aParole({ Running: 'Bash', Reading: 'Read', Editing: 'Edit', Writing: 'Write' }[cli[1]] || 'Grep', cli[2]);
+    const filo = /^(mcp__\S+|[A-Z][A-Za-z]+)(?:\s+(.+))?$/.exec(s);
+    return (filo && generePasso(filo[1]) && aParole(filo[1], filo[2] || '', false)) || s;
+  }
+
+  /**
+   * Il compito, in una frase: la prima del prompt, coi percorsi per nome e tagliata
+   * a una riga e mezza. Mai il prompt intero — sono pagine — e niente se la prima
+   * frase e' il preambolo («You work in the repo …»): li' il compito vero e' piu'
+   * giu', e il nome della scheda (la descrizione data all'Agent) lo dice gia' meglio.
+   * shortcut: il preambolo si riconosce da come comincia; un riassunto vero
+   * chiederebbe un modello, e per una riga di scheda non vale.
+   */
+  function compitoBreve(brief, title) {
+    let s = corti(String(brief || '').trim().split(/\n/)[0]).replace(/`/g, '').replace(/\s+/g, ' ').trim();
+    const frase = /^(.+?[.!?])(?=\s|$)/.exec(s);
+    if (frase) s = frase[1];
+    if (/^(you (are|work|have)|you're|your (job|role|task)|context\b|sei |lavori |contesto\b)/i.test(s)) return '';
+    if (s.length > 120) {
+      const cut = s.slice(0, 119);
+      const sp = cut.lastIndexOf(' ');
+      s = (sp > 70 ? cut.slice(0, sp) : cut).replace(/[\s,.;:–-]+$/, '') + '…';
+    }
+    return s && s.toLowerCase() !== String(title || '').trim().toLowerCase() ? s : '';
+  }
+
+  /** Il ruolo, e accanto le etichette piccole: tipo e modello di un aiutante. */
+  function ruolo(testo, chips) {
+    scheda.ruolo.textContent = '';
+    scheda.ruolo.append(el('span', 'of-scheda-chi', testo));
+    for (const c of chips) if (c) scheda.ruolo.append(el('span', 'of-scheda-chip', c));
+  }
+
   function paintScheda() {
     if (!scheda) return;
     const a = guardato && abitanti().find((x) => x.key === guardato);
@@ -441,33 +593,47 @@ window.OFFICE = (() => {
     }
     scheda.el.hidden = false;
     scheda.nome.textContent = a.nome;
+    scheda.nome.title = a.nome;
     const ag = a.agente;
+    let conti = '';
     if (ag) {
-      // Un aiutante: che tipo e', per chi lavora, cosa gli e' stato chiesto, cosa sta
-      // facendo adesso e da quanto. Le cinque cose che dalla stanza non si vedono.
-      scheda.ruolo.textContent = (ag.type ? ag.type + ' · ' : '') + t('office.worksFor', { name: a.genitore });
-      const brief = (ag.brief || '').replace(/\s+/g, ' ').trim();
-      riga(scheda.compito, brief ? t('office.brief', { text: brief.length > 160 ? brief.slice(0, 159) + '…' : brief }) : '');
-      riga(scheda.cosa, ag.doing ? t('office.now', { text: ag.doing }) : '');
+      // Un aiutante: per chi lavora (col tipo e il modello accanto), cosa sta facendo
+      // adesso, il compito in una frase, da quanto lavora e quanto ha fatto.
+      ruolo(t('office.helperOf', { name: a.genitore }), [ag.type, ag.model]);
+      const fa = ag.act ? aParole(ag.act.tool, ag.act.what) : testoInParole(ag.doing);
+      rigaLab(scheda.cosa, t('office.lab.doing'), fa);
+      rigaLab(scheda.compito, t('office.lab.task'), compitoBreve(ag.brief, ag.title));
+      // Il prompt intero c'e', per chi lo vuole: passandoci sopra.
+      scheda.compito.title = ag.brief || '';
       riga(scheda.extra, ag.since ? t('office.since', { time: durata(Date.now() - ag.since) }) : '');
+      conti = [
+        ag.tools ? (ag.tools === 1 ? t('office.tools1') : t('office.toolsN', { n: ag.tools })) : '',
+        // Al minuto: «1m 17s fa» e' una precisione che non serve, e manda la riga a capo.
+        ag.editedAt ? t('office.edited', { time: durata(Date.now() - ag.editedAt).replace(/ \d\ds$/, '') }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
     } else if (a.passo) {
       // Chi porta un passo del piano: di chi e' il piano, a che punto, cosa sta facendo
       // adesso il filo, e da quanto. E' la stessa conversazione vista dal passo.
-      scheda.ruolo.textContent = t('office.stepFor', { name: a.genitore });
+      ruolo(t('office.stepFor', { name: a.genitore }), []);
       riga(scheda.compito, a.numero > 0 ? t('office.stepN', { n: a.numero, total: a.totale }) : '');
-      riga(scheda.cosa, a.adesso ? t('office.now', { text: a.adesso }) : '');
+      scheda.compito.title = '';
+      rigaLab(scheda.cosa, t('office.lab.doing'), testoInParole(a.adesso));
       const da = board[a.id] && board[a.id].activeSince;
       riga(scheda.extra, da ? t('office.since', { time: durata(Date.now() - da) }) : '');
     } else {
-      // Una conversazione: come sta, a che passo del piano e', cosa sta facendo il
-      // suo filo adesso, e quanti aiutanti ha al lavoro.
-      scheda.ruolo.textContent = a.stato;
-      riga(scheda.compito, '');
-      riga(scheda.cosa, a.cosa);
-      const adesso = a.adesso && a.adesso !== a.cosa ? t('office.now', { text: a.adesso }) : '';
-      const squadra = a.squadra ? (a.squadra === 1 ? t('office.helpers1') : t('office.helpersN', { n: a.squadra })) : '';
-      riga(scheda.extra, [adesso, squadra].filter(Boolean).join(' · '));
+      // Una conversazione: come sta, cosa sta facendo il suo filo adesso, a cosa
+      // lavora (il passo del piano), e quanti aiutanti ha al lavoro.
+      ruolo(t('office.conversation') + ' · ' + a.stato, []);
+      const fa = a.asking ? '' : testoInParole(a.adesso);
+      // Chi aspetta te non "sta facendo" niente: ti sta chiedendo una cosa.
+      rigaLab(scheda.cosa, t(a.asking ? 'office.lab.asks' : 'office.lab.doing'), fa || a.cosa);
+      rigaLab(scheda.compito, t('office.lab.on'), fa && a.cosa !== a.stato && a.cosa !== a.adesso ? a.cosa : '');
+      scheda.compito.title = '';
+      riga(scheda.extra, a.squadra ? (a.squadra === 1 ? t('office.helpers1') : t('office.helpersN', { n: a.squadra })) : '');
     }
+    riga(scheda.conti, conti);
     // Cosa ha preso dall'archivio: e' il faldone che si vede sulla sua scrivania,
     // detto per nome.
     const note = ag ? ag.consulted : a.passo ? null : board[a.id] && board[a.id].consulted;
@@ -476,6 +642,8 @@ window.OFFICE = (() => {
     riga(scheda.rimpallo, a.rimpallo ? t('office.pingPong', { n: a.rimpallo.n, name: a.rimpallo.nome }) : '');
     scheda.pct.hidden = a.pct == null;
     if (a.pct != null) {
+      // Nella lingua di adesso: scritta una volta sola al montaggio, restava quella di allora.
+      scheda.pctLab.textContent = t('office.ctxUsed');
       scheda.pctVal.textContent = Math.round(a.pct) + '%';
       scheda.pctFill.style.width = Math.max(0, Math.min(100, a.pct)) + '%';
       scheda.pctFill.style.background = barColor(a.pct);
@@ -484,9 +652,9 @@ window.OFFICE = (() => {
     scheda.apri.hidden = !!(ag || a.passo);
     scheda.apri.textContent = t('office.askOpen');
     piazzaScheda();
-    // L'orologio vivo: "da quanto lavora" fermo al momento in cui hai aperto la
-    // scheda dice un'ora che non e' piu' quella.
-    const gira = !!((ag && ag.since) || (a.passo && board[a.id] && board[a.id].activeSince));
+    // L'orologio vivo: "da quanto lavora" e "ultima modifica" fermi al momento in
+    // cui hai aperta la scheda dicono un'ora che non e' piu' quella.
+    const gira = !!((ag && (ag.since || ag.editedAt)) || (a.passo && board[a.id] && board[a.id].activeSince));
     if (gira && !lancetta) lancetta = setInterval(paintScheda, 1000);
     if (!gira && lancetta) {
       clearInterval(lancetta);
@@ -517,10 +685,45 @@ window.OFFICE = (() => {
     // consumi restano contro il bordo destro.
     const spazio = el('div', 'of-spazio');
 
-    uso = el('div', 'of-uso');
+    // Un bottone vero: cliccato (o Invio/Spazio) apre il dettaglio — le cinque ore,
+    // la settimana e i limiti di un modello solo, che nella fascia non ci stanno.
+    uso = el('button', 'of-uso');
+    uso.type = 'button';
+    uso.setAttribute('aria-haspopup', 'dialog');
+    uso.setAttribute('aria-expanded', 'false');
     usoS = cella();
     usoW = cella();
     uso.append(usoS.el, usoW.el);
+    usoPop = el('div', 'of-uso-pop');
+    usoPop.hidden = true;
+    usoPop.setAttribute('role', 'dialog');
+    usoPop.tabIndex = -1;
+    root.append(usoPop);
+    uso.addEventListener('click', (e) => {
+      e.stopPropagation();
+      apriUso(usoPop.hidden);
+    });
+    usoPop.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      // Fermato qui: piu' su Esc vuol dire «ferma Claude».
+      e.preventDefault();
+      e.stopPropagation();
+      apriUso(false);
+      uso.focus();
+    });
+    uso.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || usoPop.hidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      apriUso(false);
+    });
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!usoPop.hidden && !usoPop.contains(e.target) && !uso.contains(e.target)) apriUso(false);
+      },
+      true
+    );
 
     /* La scheda di chi si sta guardando. Sta sopra la stanza e non dentro la
        fascia: la fascia e' alta quanto un bottone, e quello che una persona sta
@@ -532,6 +735,9 @@ window.OFFICE = (() => {
     const sCompito = el('div', 'of-scheda-compito');
     const sCosa = el('div', 'of-scheda-cosa');
     const sExtra = el('div', 'of-scheda-extra');
+    // Quanti strumenti ha usato e quando ha scritto l'ultima volta: una riga sua, cosi'
+    // quella dell'orologio resta solo l'orologio.
+    const sConti = el('div', 'of-scheda-conti');
     // Le note che ha tirato fuori dall'archivio: solo i nomi, mai quello che c'e'
     // dentro — in una nota possono esserci credenziali, e questa scheda si guarda.
     const sMemo = el('div', 'of-scheda-memo');
@@ -553,7 +759,7 @@ window.OFFICE = (() => {
     const sPctFill = el('div', 'of-cell-fill');
     sPctBar.append(sPctFill);
     sPct.append(sPctTop, sPctBar);
-    box.append(sNome, sRuolo, sCompito, sCosa, sExtra, sMemo, sRimpallo, sPct, sApri);
+    box.append(sNome, sRuolo, sCosa, sCompito, sExtra, sConti, sMemo, sRimpallo, sPct, sApri);
     scheda = {
       el: box,
       nome: sNome,
@@ -561,6 +767,7 @@ window.OFFICE = (() => {
       compito: sCompito,
       cosa: sCosa,
       extra: sExtra,
+      conti: sConti,
       memo: sMemo,
       rimpallo: sRimpallo,
       pct: sPct,
@@ -655,13 +862,14 @@ window.OFFICE = (() => {
     // arrivano gia' assoluti e questo non li tocca.
     const abs = (p) => (p ? new URL(p, document.baseURI).href : '');
     scrivanie = window.ROOM.monta(stage, abs(root.dataset.room));
-    seats = new Array(scrivanie.length).fill(null);
+    // Un posto per ogni scrivania, sgabello e posto sul divano (`posti`): un capo che
+    // non trova una scrivania si siede col portatile, come gli aiutanti.
+    seats = new Array(posti()).fill(null);
     // I mobili ricolorati delle due pelli, stessa strada del foglio di legno. Se una
     // non arriva, skins.css ripiega sul foglio classico: mobili di legno in una
     // stanza blu, ma nessun rettangolo vuoto.
     if (root.dataset.roomNotte) stage.style.setProperty('--sheet-notte', 'url("' + abs(root.dataset.roomNotte) + '")');
     if (root.dataset.roomBali) stage.style.setProperty('--sheet-bali', 'url("' + abs(root.dataset.roomBali) + '")');
-    vestiPelle();
 
     crowd = el('div', 'of-crowd');
     // I foglietti stanno appesi ai muri, quindi sotto la gente: uno che passa
@@ -703,6 +911,8 @@ window.OFFICE = (() => {
     // copre la pianta, non la fascia in cima.
     wrap.append(stage, sheet);
     root.append(bar, wrap, scheda.el, pelliMenu);
+    // Dopo che il palco e' nella pagina: la tinta attorno alla stanza si legge dal suo stile.
+    vestiPelle();
 
     // La scheda si chiude come si chiude una cosa aperta per sbaglio: col tasto
     // che chiude tutto, o cliccando altrove. La pedina se la richiude da se',
@@ -735,7 +945,7 @@ window.OFFICE = (() => {
     // La stanza vive per conto suo: la lista gliela si passa come funzione
     // perche' la gente va e viene, e chi e' in corridoio quando si chiude la sua
     // conversazione deve semplicemente sparire.
-    window.ROOM.accendi(() => [...people.values()]);
+    window.ROOM.accendi(vaganti, sgabelliPresi);
     // E chi lavora per qualcuno tiene d'occhio il suo capo.
     setInterval(aura, GIRO_AURA);
     // E fra un'occasione e l'altra, chi si trova vicino fa due chiacchiere.
@@ -875,7 +1085,12 @@ window.OFFICE = (() => {
     if (stage) {
       if (pelle === 'classico') delete stage.dataset.skin;
       else stage.dataset.skin = pelle;
+      // Quello che avanza attorno alla stanza, quando la scheda si stringe dopo che la
+      // pianta e' decisa (fit()), e' muro di fuori della pelle e non un buco nero.
+      if (stage.parentNode) stage.parentNode.style.backgroundColor = getComputedStyle(stage).getPropertyValue('--wall').trim();
     }
+    // Il bollino sul bottone dice quale pelle c'e' (skins.css, `.of-pelle::after`).
+    if (pelleBtn) pelleBtn.dataset.pelle = pelle;
     if (pelliMenu) {
       for (const b of pelliMenu.querySelectorAll('button')) {
         b.setAttribute('aria-checked', String(b.dataset.pelle === pelle));
@@ -919,6 +1134,10 @@ window.OFFICE = (() => {
   }
 
   let fitOn;
+  /** Per quale vista ('2d' o '3d') la stanza ha gia' deciso quanto crescere: vedi fit(). */
+  let cresciutaPer = '';
+  /** Il lato piu' corto di un ufficio che c'e' davvero, in pixel di scheda: sotto, si sta ancora aprendo. */
+  const MISURA_VERA = 120;
 
   /**
    * La stanza riempie la scheda in due mosse.
@@ -929,6 +1148,10 @@ window.OFFICE = (() => {
    * corridoio in mezzo e in fondo al salone, e i muri di fuori si spostano con
    * lui. Alla fine si rimisura, perche' una stanza cresciuta ci sta un pelo piu'
    * larga di prima.
+   *
+   * La crescita si decide una volta, alla prima misura vera; dopo resta solo la
+   * seconda parte, l'ingrandimento: la stanza ci sta intera e centrata, e attorno
+   * c'e' il muro.
    *
    * L'ordine e' quello e non l'inverso: se si ingrandisse in base alla stanza
    * cresciuta, la stanza crescerebbe in base a un ingrandimento che dipende da
@@ -942,20 +1165,38 @@ window.OFFICE = (() => {
     const R = window.ROOM;
     const largo = fitOn.clientWidth;
     const alto = fitOn.clientHeight;
-    if (largo < 2 || alto < 2) return;
+    // Sotto una misura vera la scheda si sta ancora aprendo: VS Code la stende a pezzi,
+    // e per un fotogramma l'ufficio e' una striscia alta tre pixel o larga sessanta.
+    // Crescere per riempirla voleva dire una stanza di duecentomila pixel — e il 3D la
+    // montava: pavimento corallo e scrivanie a puntini finche' la scheda non arrivava.
+    // Si aspetta la misura vera: il ResizeObserver qui sopra richiama appena c'e'.
+    if (largo < MISURA_VERA || alto < MISURA_VERA) return;
+    const vista = tre === 'acceso' && window.OFFICE3D ? '3d' : '2d';
+    // La pianta si decide una volta sola, alla prima misura vera (e di nuovo solo se
+    // cambia la vista, che ha un conto suo). Dopo, una scheda che si stringe — la barra
+    // laterale di VS Code che si apre — ingrandisce o rimpicciolisce la stanza tutta
+    // intera: rifarla voleva dire scrivanie che scivolano e gente che si alza.
+    const decidi = cresciutaPer !== vista;
+    cresciutaPer = vista;
     // In 3D la misura la da' il motore: da quella camera un pixel di pavimento non
     // e' un pixel di scheda, e la stanza cresce con un conto suo (vedi misura()).
-    if (tre === 'acceso' && window.OFFICE3D) {
-      const m = window.OFFICE3D.misura(largo, alto);
-      if (R.cresci(m.w, m.h) && last) render(last);
-      stage.style.transform = 'scale(' + m.k + ')';
+    // Dopo, e' il motore stesso a starci dentro (vedi `riquadro` in office3d.js).
+    if (vista === '3d') {
+      if (decidi) {
+        const m = window.OFFICE3D.misura(largo, alto);
+        if (R.cresci(m.w, m.h) && last) render(last);
+        stage.style.transform = 'scale(' + m.k + ')';
+      }
       window.OFFICE3D.sveglia();
       return;
     }
-    const k0 = Math.max(0.5, Math.min(12, Math.min(largo / R.W0, alto / R.H0)));
     // La gente sta su coordinate sue — la scrivania, la targhetta — e quelle le
     // sa solo chi disegna le persone: se la stanza si e' mossa, si ridisegna.
-    if (R.cresci(largo / k0, alto / k0) && last) render(last);
+    if (decidi) {
+      const k0 = Math.max(0.5, Math.min(12, Math.min(largo / R.W0, alto / R.H0)));
+      if (R.cresci(largo / k0, alto / k0) && last) render(last);
+    }
+    // Ci sta tutta, centrata: quello che avanza lo dipinge il muro (vestiPelle).
     const k = Math.max(0.5, Math.min(12, Math.min(largo / R.W, alto / R.H)));
     stage.style.transform = 'scale(' + k + ')';
   }
@@ -1042,8 +1283,16 @@ window.OFFICE = (() => {
   const SOGLIA = 320;
   let ultimaEntrata = 0;
 
+  /* Nessuno guarda (la scheda e' dietro, o VS Code la tiene nascosta): niente
+     sfilate. Chi arriva e' gia' seduto, chi se ne va e' gia' uscito. Prima gli
+     arrivi e le partenze si mettevano in fila alla porta coi timer rallentati della
+     scheda nascosta, e al ritorno partivano tutti insieme: una folla che entrava e
+     usciva per cose successe dieci minuti prima. */
+  const nascosto = () => document.hidden;
+
   /** Il proprio turno sulla soglia: si aspetta che l'abbia liberata chi c'era. */
   function turnoPorta() {
+    if (nascosto()) return Promise.resolve();
     const ora = Date.now();
     const quando = Math.max(ora, ultimaEntrata + PASSO_PORTA);
     ultimaEntrata = quando;
@@ -1078,6 +1327,16 @@ window.OFFICE = (() => {
     soglia(chi);
     await turnoPorta();
     if (!chi.el.isConnected) return false;
+    if (nascosto()) {
+      // Gia' arrivato: al suo posto, senza camminata.
+      chi.el.classList.remove('soglia', 'fuori', 'in-arrivo');
+      chi.el.style.transition = 'none';
+      chi.el.style.left = fx - 8 + 'px';
+      chi.el.style.top = fy - 24 + 'px';
+      chi.el.style.zIndex = fy;
+      chi.fuori = false;
+      return true;
+    }
     window.ROOM.apriPorta();
     chi.el.classList.remove('soglia');
     chi.el.classList.add('in-arrivo');
@@ -1091,6 +1350,8 @@ window.OFFICE = (() => {
   /** E se ne va dalla stessa porta, che e' l'unica che c'e'. */
   async function uscita(chi) {
     chi.fuori = true;
+    // Nessuno guarda: e' gia' uscito.
+    if (nascosto()) return chi.el.remove();
     chi.el.classList.add('fuori', 'via');
     window.ROOM.vesti(chi.fig, chi.seme, 'cammina');
     await window.ROOM.viaggio(chi.el, ...window.ROOM.INGRESSO);
@@ -1170,6 +1431,8 @@ window.OFFICE = (() => {
       el: b,
       fig: who,
       seme: capo.seme + '/' + nome,
+      // Appena arrivato si siede e lavora: il primo giro per la stanza dopo il riposo di tutti.
+      ultimo: Date.now(),
     };
     // Dietro un impiegato non c'e' nessuna conversazione dove andare: cliccarlo
     // dice cosa sta facendo, che e' l'unica cosa che ha da dire.
@@ -1206,6 +1469,23 @@ window.OFFICE = (() => {
   const sgabello = (i) => i >= scrivanie.length;
   const postoBanco = (i) =>
     sgabello(i) ? window.ROOM.SGABELLI[i - scrivanie.length] : window.ROOM.posto(i);
+  /* Quanto costa un posto che non e' una scrivania, in pixel di strada in piu': le
+     scrivanie prima a qualunque distanza (e quelle di sotto prima del soppalco), poi
+     gli sgabelli, e il divano per ultimo. Fra gli sgabelli decide la distanza: un
+     aiutante si siede vicino a chi l'ha lanciato, e il gruppetto resta insieme. */
+  const scomodo = (i) => {
+    if (!sgabello(i)) return i >= window.ROOM.DI_SOTTO ? 5e3 : 0;
+    return window.ROOM.SGABELLI[i - scrivanie.length].divano ? 3e4 : 1e4;
+  };
+  /** Per un capo, che non ha nessuno vicino a cui sedersi: a parita', il bancone prima del tavolino. */
+  const scomodoCapo = (i) => scomodo(i) + (sgabello(i) && !window.ROOM.SGABELLI[i - scrivanie.length].bar ? 1 : 0);
+  /** Gli sgabelli (e i posti del divano) dove lavora qualcuno, contati come li conta la stanza: indici in SGABELLI. */
+  function sgabelliPresi() {
+    const out = new Set();
+    for (const i of banchi.values()) if (sgabello(i)) out.add(i - scrivanie.length);
+    seats.forEach((id, i) => id && sgabello(i) && out.add(i - scrivanie.length));
+    return out;
+  }
 
   /** Da' un posto a chi non ce l'ha, e lo toglie a chi non c'e' piu' o se l'e' visto soffiare. */
   function assegnaBanchi(voluti) {
@@ -1229,8 +1509,8 @@ window.OFFICE = (() => {
         // Le scrivanie vengono prima degli sgabelli a qualunque distanza: un
         // posto col computer e' un posto migliore di uno col portatile, e la
         // sala riunioni si riempie solo quando il salone e' pieno davvero.
-        // E di sotto prima che sul soppalco: le nove di sopra sono i posti in piu'.
-        const d = Math.hypot(p.x - ancora.x, p.y - ancora.y) + (sgabello(i) ? 1e4 : i >= window.ROOM.DI_SOTTO ? 5e3 : 0);
+        // E di sotto prima che sul soppalco: le sei di sopra sono i posti in piu'.
+        const d = Math.hypot(p.x - ancora.x, p.y - ancora.y) + scomodo(i);
         if (d < quanto) {
           quanto = d;
           scelto = i;
@@ -1242,6 +1522,9 @@ window.OFFICE = (() => {
       presi.add(scelto);
     }
   }
+
+  /** Quale posto e' (non dove sta): l'indice del banco, o in piedi accanto al capo. */
+  const postoKey = (chiave, i, capo) => (banchi.has(chiave) ? banchi.get(chiave) : 'piedi' + i + '@' + seats.indexOf(capo.id));
 
   /** Il posto di questo impiegato: il suo, o la corsia accanto al capo. */
   function postoStaff(chiave, capo, i) {
@@ -1277,8 +1560,13 @@ window.OFFICE = (() => {
   function paintPortatili() {
     if (!portatili) return;
     const out = [];
-    for (const [chiave, i] of banchi) {
-      const chi = staff.get(chiave);
+    const seduti = [...banchi].map(([chiave, i]) => [staff.get(chiave), i]);
+    // E i capi senza scrivania, appena arrivati al posto (chi sta entrando dalla porta non e' ancora seduto).
+    seats.forEach((id, i) => {
+      const capo = id && people.get(id);
+      if (capo && !capo.el.classList.contains('in-arrivo') && !capo.el.classList.contains('soglia')) seduti.push([capo, i]);
+    });
+    for (const [chi, i] of seduti) {
       if (!sgabello(i) || !chi || chi.va || chi.esce) continue;
       const g = window.ROOM.SGABELLI[i - scrivanie.length];
       const n = el('i', 'of-portatile ' + (g.verso || 'giu'));
@@ -1338,9 +1626,12 @@ window.OFFICE = (() => {
         // bacheca sta nella stanza in cima e non sopra le scrivanie.
         if (!(await entrata(chi, ...window.ROOM.BACHECHE.muro.posto))) return;
         // Il gesto, detto addosso all'elemento finche' dura: lo legge la vista in 3D.
-        chi.el.dataset.gesto = 'stacca';
-        await attesa(GESTO);
-        delete chi.el.dataset.gesto;
+        // (A scheda nascosta il foglietto lo ha gia' in mano.)
+        if (!nascosto()) {
+          chi.el.dataset.gesto = 'stacca';
+          await attesa(GESTO);
+          delete chi.el.dataset.gesto;
+        }
         // Da qui in poi il foglietto e' suo: sta appeso addosso e cammina con
         // lui. E finche' ce l'ha in mano dalla bacheca sparisce — se no lo stesso
         // foglio sarebbe appeso al muro e in mano a qualcuno nello stesso momento.
@@ -1350,8 +1641,10 @@ window.OFFICE = (() => {
         paintBacheche();
       }
       window.ROOM.vesti(chi.fig, chi.seme, 'cammina');
+      // `viaggio` a scheda nascosta salta dritto al posto (vedi `muovi` in room.js).
       if (await window.ROOM.viaggio(chi.el, ...postoStaff(chi.chiave, capo, i))) {
         window.ROOM.vesti(chi.fig, chi.seme, 'digita');
+        chi.seduto = postoKey(chi.chiave, i, capo);
       }
     } finally {
       // Qualunque cosa succeda per strada, "sta arrivando" deve smettere di
@@ -1384,15 +1677,20 @@ window.OFFICE = (() => {
     // piu' da nessuna parte. Lo stesso per il giro all'archivio.
     await chi.andata;
     await chi.giro;
+    // E quello per la stanza (il bar, la sala giochi, una commissione): si torna al posto, poi si esce.
+    await chi.inGiro;
     // Alzandosi dice com'e' andata a chi gli aveva dato il lavoro.
     if (chi.esito) congedo(chi);
-    // Il faldone torna in archivio: chi se ne va non lascia carte sulla scrivania.
-    window.ROOM.riponi(chi);
+    // Il faldone torna in archivio e la tazza al bar: chi se ne va non lascia niente
+    // sulla scrivania, e una tazza portata fuori e' una tazza in meno per sempre.
+    window.ROOM.congeda(chi);
     window.ROOM.vesti(chi.fig, chi.seme, 'cammina');
     if (await window.ROOM.viaggio(chi.el, ...window.ROOM.BACHECHE.muro.posto)) {
-      chi.el.dataset.gesto = 'appende';
-      await attesa(GESTO);
-      delete chi.el.dataset.gesto;
+      if (!nascosto()) {
+        chi.el.dataset.gesto = 'appende';
+        await attesa(GESTO);
+        delete chi.el.dataset.gesto;
+      }
       // Il foglio si posa qui, e da qui in poi e' del muro. Portarlo in mano fino
       // alla porta voleva dire lo stesso foglio appeso e in mano a qualcuno nello
       // stesso momento — che e' l'unico modo in cui questa bacheca conta due
@@ -1405,7 +1703,7 @@ window.OFFICE = (() => {
       paintBacheche();
       // E com'e' andata torna a chi gli aveva passato il lavoro: una busta dalla
       // bacheca alla sua scrivania, verde o rossa come il foglio appena riappeso.
-      if (chi.esito) esito(chi);
+      if (chi.esito && !nascosto()) esito(chi);
       // E poi si esce, dalla porta, come si e' entrati. Sparire davanti alla
       // bacheca voleva dire che chi finiva svaniva dentro il muro.
       if (chi.el.isConnected) await uscita(chi);
@@ -2061,7 +2359,7 @@ window.OFFICE = (() => {
     recitaAppena('archivio', chi, vicinoA(chi, 120), { nota: corto(nota, 26) });
   }
 
-  /** Un capo: dalla sua scrivania, e il faldone accanto al monitor. */
+  /** Un capo: dalla sua scrivania, e il faldone accanto al monitor (sullo sgabello o sul divano resta in mano). */
   function archivioCapo(capo) {
     if (!capo.vuoleArchivio) return;
     if (Date.now() - capo.vuoleArchivio > ATTESA_ARCHIVIO) {
@@ -2070,7 +2368,8 @@ window.OFFICE = (() => {
     }
     if (!capo.casa || capo.fuori || !capo.el.isConnected) return;
     const c = capo.casa;
-    inArchivio(capo, [c.x + 8, c.y + 24], [c.x - 10, c.y - 8, c.y + 10], () => capo.posa);
+    const tavolo = !sgabello(seats.indexOf(capo.id));
+    inArchivio(capo, [c.x + 8, c.y + 24], tavolo ? [c.x - 10, c.y - 8, c.y + 10] : null, () => capo.posa);
   }
 
   /** Un aiutante: solo seduto. Sulla scrivania il faldone si posa; sullo sgabello resta in mano. */
@@ -2081,7 +2380,8 @@ window.OFFICE = (() => {
       return;
     }
     const i = banchi.get(chi.chiave);
-    if (i == null || chi.va || chi.esce || chi.archivio || !chi.el.isConnected) return;
+    // Chi e' in giro per la stanza ci va dopo, tornato al suo posto (il giro dopo).
+    if (i == null || chi.va || chi.esce || chi.archivio || chi.fuori || !chi.el.isConnected) return;
     const p = postoBanco(i);
     inArchivio(chi, [p.x + 8, p.y + 24], sgabello(i) ? null : [p.x - 10, p.y - 8, p.y + 10], () => 'digita');
   }
@@ -2151,7 +2451,8 @@ window.OFFICE = (() => {
         // nasce quando si accende: e' l'orologio del passo in corso.
         const nato = passo ? board[capo.id] && board[capo.id].activeSince : it.since;
         if (nato && Date.now() - nato < NATO_DA) compito(capo, it);
-      } else if (!chi.va && !chi.esce && !chi.archivio) {
+      } else if (!chi.va && !chi.esce && !chi.archivio && !chi.fuori) {
+        // (Chi e' in giro per la stanza lo riporta la stanza: al ritorno si sistema qui.)
         // Il posto puo' cambiare sotto i piedi: un fratello che finisce fa
         // scalare tutti gli altri di uno, e una conversazione nuova si riprende
         // la scrivania. Ci si sposta camminando, invece di teletrasportarsi.
@@ -2161,11 +2462,32 @@ window.OFFICE = (() => {
         // Sui due assi e non solo in orizzontale: due scrivanie della stessa
         // colonna stanno una sotto l'altra, e a guardare solo la x il trasloco
         // fra le due non parte mai.
-        if (Math.hypot(qx - fx, qy - fy) > 2) chi.andata = entra(chi, capo, i);
+        // Ma se il posto e' lo stesso e si e' mosso solo lui — la stanza si e' rifatta a
+        // un'altra misura, la scheda stretta dalla barra laterale — ci si ritrova
+        // seduti al posto nuovo: tutti in piedi a traslocare per un ridimensionamento
+        // era un ufficio che si alzava ogni volta che apri l'Explorer.
+        if (Math.hypot(qx - fx, qy - fy) > 2) {
+          if (chi.seduto != null && chi.seduto === postoKey(chiave, i, capo)) {
+            chi.el.style.transition = 'none';
+            chi.el.style.left = fx - 8 + 'px';
+            chi.el.style.top = fy - 24 + 'px';
+            chi.el.style.zIndex = fy;
+          } else chi.andata = entra(chi, capo, i);
+        }
       }
       const cosa = passo ? it.activeForm || it.content || '' : it.title || it.type || '';
       // Se la tiene addosso: e' quello che dice quando parla del suo lavoro.
       chi.cosa = cosa;
+      /* Quello che la stanza legge per mandarlo in giro (vedi `vaganti`): il posto dove
+         torna, e se lavora. Un aiutante al lavoro lavora — resta seduto come un capo
+         che macina — tranne quando ha passato il lavoro ai suoi: ha degli aiutanti
+         suoi al lavoro e li aspetta. Allora si alza anche lui, va al bar o in
+         riunione, e torna appena il lavoro torna suo. Chi porta un passo e' il
+         lavoro della conversazione stessa: lavora sempre. */
+      const banco = banchi.get(chiave);
+      chi.casa = banco != null ? postoBanco(banco) : null;
+      chi.posa = 'digita';
+      chi.lavora = passo || !alLavoro(capo.id).some((x) => x.parentId === it.id);
       chi.tipo = passo ? '' : it.type || '';
       chi.el.title = capo.pname.textContent + ' · ' + cosa;
       chi.el.setAttribute('aria-label', chi.el.title);
@@ -2387,7 +2709,7 @@ window.OFFICE = (() => {
     if (document.hidden || !stage || !stage.offsetWidth) return;
     const ora = Date.now();
     for (const chi of staff.values()) {
-      if (chi.va || chi.esce || chi.dice || chi.archivio || chi.inDialogo) continue;
+      if (chi.va || chi.esce || chi.dice || chi.archivio || chi.inDialogo || chi.fuori) continue;
       const capo = people.get(chi.capoId);
       if (!capo || !capo.el.isConnected) continue;
       if (ora - (chi.zitto || 0) < RESPIRO) continue;
@@ -2604,6 +2926,10 @@ window.OFFICE = (() => {
       }
       if (card && card.busy) doing = b.doing;
     }
+    // Dove lavora: alla scrivania, su uno sgabello o sul divano col portatile, o in
+    // piedi. Le battute sulla scrivania si dicono solo a chi una scrivania ce l'ha.
+    const i = chi.capoId ? banchi.get(chi.chiave) : seats.indexOf(chi.id);
+    r.posto = i == null || i < 0 ? 'piedi' : !sgabello(i) ? 'scrivania' : window.ROOM.SGABELLI[i - scrivanie.length].divano ? 'divano' : 'sgabello';
     // Il piano e' quello del capo, per tutti quelli che lavorano per lui.
     if (items.length) {
       r.totale = items.length;
@@ -2656,6 +2982,14 @@ window.OFFICE = (() => {
 
   /** Tutti quelli che stanno nella stanza: i capi e chi lavora per loro. */
   const presenti = () => [...people.values(), ...staff.values()].filter((c) => c.el.isConnected && !c.esce);
+
+  /* Chi la stanza puo' mandare in giro — al bar, in sala giochi, in riunione, alle
+     commissioni, a trovare un collega: i capi, e gli aiutanti seduti al loro posto.
+     Prima erano solo i capi, e gli aiutanti passavano la vita inchiodati alla sedia.
+     La regola e' la stessa per tutti: chi lavora resta seduto (`lavora`, che per un
+     aiutante scrive paintStaff). Chi sta arrivando, se ne sta andando o e' in
+     archivio ha gia' una strada sua, e non gliene si da' un'altra. */
+  const vaganti = () => [...people.values(), ...[...staff.values()].filter((c) => c.casa && !c.va && !c.esce && !c.archivio)];
 
   /** Pronto a fare due chiacchiere: fermo, non gia' in una scena, e zitto da un po'. */
   const pronto = (c, ora = Date.now()) =>
@@ -2772,9 +3106,11 @@ window.OFFICE = (() => {
     if (window.ROOM.dialoghi > 0 || Math.random() < 0.3) return;
     const tutti = presenti().filter((c) => pronto(c, ora));
     const coppie = [];
-    const alBar = (c) => c.fuori && (c.meta === 'caffe' || c.meta === 'spuntino');
+    const alBar = (c) => c.fuori && ['caffe', 'spuntino', 'barista', 'ospite'].includes(c.meta);
+    // Il bancone: chi fa il caffe' dietro, chi lo aspetta seduto davanti.
+    const alBancone = (a, b) => a.fuori && b.fuori && a.meta === 'barista' && b.meta === 'ospite';
     const inRiunione = (c) => c.fuori && (c.meta === 'riunione' || c.meta === 'tavolino');
-    // La sala svago del soppalco: il divano e il ping-pong.
+    // La sala giochi del soppalco: il divano e il ping-pong.
     const inSvago = (c) => c.fuori && (c.meta === 'svago' || c.meta === 'pingpong');
     const seduto = (c) => !c.fuori;
     for (let i = 0; i < tutti.length; i++) {
@@ -2786,6 +3122,8 @@ window.OFFICE = (() => {
         if (b.capoId && capoDi(b) === a) [a, b] = [b, a];
         if (a.capoId && capoDi(a) === b) coppie.push({ a, b, tipo: 'capoAiutante', peso: 3 });
         else if (a.capoId && a.capoId === b.capoId && d <= 110) coppie.push({ a, b, tipo: 'colleghi', peso: 2 });
+        else if (alBancone(a, b) && d <= 90) coppie.push({ a, b, tipo: 'bancone', peso: 5 });
+        else if (alBancone(b, a) && d <= 90) coppie.push({ a: b, b: a, tipo: 'bancone', peso: 5 });
         else if (alBar(a) && alBar(b) && d <= 90) coppie.push({ a, b, tipo: 'bar', peso: 4 });
         else if (inRiunione(a) && inRiunione(b) && d <= 90) coppie.push({ a, b, tipo: 'riunione', peso: 3 });
         else if (inSvago(a) && inSvago(b) && d <= 90) coppie.push({ a, b, tipo: 'svago', peso: 3 });
@@ -2796,7 +3134,7 @@ window.OFFICE = (() => {
     let tiro = Math.random() * coppie.reduce((n, c) => n + c.peso, 0);
     const c = coppie.find((x) => (tiro -= x.peso) < 0) || coppie[0];
     // Fra pari non c'e' un primo: chi comincia si tira a sorte.
-    const scambia = c.tipo !== 'capoAiutante' && Math.random() < 0.5;
+    const scambia = c.tipo !== 'capoAiutante' && c.tipo !== 'bancone' && Math.random() < 0.5;
     recita(c.tipo, scambia ? c.b : c.a, scambia ? c.a : c.b);
   }
 
@@ -2807,7 +3145,8 @@ window.OFFICE = (() => {
    */
   function visita() {
     const ora = Date.now();
-    const liberi = [...people.values()].filter(
+    // Capi e aiutanti: chi non lavora va a trovare qualcuno, chiunque sia.
+    const liberi = vaganti().filter(
       (c) => c.casa && !c.fuori && !c.lavora && pronto(c, ora) && ora - (c.ultimo || 0) >= 45000
     );
     if (!liberi.length) return false;
@@ -2833,7 +3172,7 @@ window.OFFICE = (() => {
     if (Math.random() < 0.5) lati.reverse();
     const dove = lati.find(([x, y]) => !occupato(x, y));
     if (!dove) return false;
-    R.visita(chi, dove, () => {
+    chi.inGiro = R.visita(chi, dove, () => {
       if (!da.el.isConnected || da.inDialogo) return null;
       return recita('visita', chi, da);
     });
@@ -2910,13 +3249,26 @@ window.OFFICE = (() => {
     // che stia lavorando, e richiama a sedersi chi era gia' uscito.
     chi.lavora = !!s.busy;
 
-    if (seat >= 0) {
+    if (seat >= 0 && !sgabello(seat)) {
       const d = scrivanie[seat];
       chi.casa = window.ROOM.posto(seat);
       chi.plate.hidden = false;
       chi.plate.style.left = d.x + window.ROOM.SW / 2 + 'px';
       chi.plate.style.top = d.top - 20 + 'px';
       chi.plate.style.zIndex = d.b;
+    } else if (seat >= 0) {
+      // Su uno sgabello o sul divano, col portatile: un mobile per la targhetta non
+      // c'e', e gli sta sopra la testa come a chi e' in piedi. Ma tre posti vicini
+      // sono tre nomi uno sull'altro: si sfalsano di una riga ciascuno. Sul divano,
+      // che sta contro il muro di fondo, sotto i piedi invece che sopra la testa.
+      // shortcut: il posto nel gruppo e' l'indice modulo tre, perche' SGABELLI0 va a
+      // gruppi di tre (tavolino, bancone, divano); con gruppi diversi va contato.
+      chi.casa = postoBanco(seat);
+      const k = (seat - scrivanie.length) % 3;
+      chi.plate.hidden = false;
+      chi.plate.style.left = chi.casa.x + 8 + 'px';
+      chi.plate.style.top = (chi.casa.divano ? chi.casa.y + 26 + k * 14 : chi.casa.y - 20 - k * 14) + 'px';
+      chi.plate.style.zIndex = 9000;
     } else {
       // Finiti i posti si sta in piedi in fondo al salone, in fila lungo il muro:
       // e' il posto dove uno aspetta davvero che si liberi una scrivania. Chi sta
@@ -2934,6 +3286,10 @@ window.OFFICE = (() => {
     // teletrasporto ogni due secondi.
     if (!chi.fuori) {
       if (chi.casa) {
+        // Al posto si sta, non ci si arriva: la transizione rimasta dall'ultima
+        // camminata farebbe scivolare la figura (e il suo gemello 3D) al posto nuovo
+        // quando la stanza si rifa' a un'altra misura.
+        b.style.transition = 'none';
         b.style.left = chi.casa.x + 'px';
         b.style.top = chi.casa.y + 'px';
         b.style.zIndex = chi.casa.y + 24;
@@ -3035,7 +3391,14 @@ window.OFFICE = (() => {
       }
       let seat = seats.indexOf(s.id);
       if (seat < 0) {
-        seat = seats.indexOf(null);
+        // La prima scrivania libera; finite quelle, uno sgabello col portatile e poi
+        // il divano (`scomodo`). Se sullo sgabello c'e' un ospite del bancone, si alza
+        // lui: chi lavora ha la precedenza su chi beve (vedi `ospite` in room.js).
+        seat = -1;
+        for (let i = 0; i < seats.length; i++) {
+          if (seats[i]) continue;
+          if (seat < 0 || scomodoCapo(i) < scomodoCapo(seat)) seat = i;
+        }
         if (seat >= 0) seats[seat] = s.id;
       }
       // In fila lungo il muro in fondo, dove il corridoio e' libero. Sei per
@@ -3079,6 +3442,8 @@ window.OFFICE = (() => {
             chi.el.style.top = chi.casa.y + 'px';
             chi.el.style.zIndex = chi.casa.y + 24;
           }
+          // Seduto su uno sgabello o sul divano: adesso il portatile si apre.
+          paintPortatili();
           if (nuovo && chi.el.isConnected) recitaAppena('benvenuto', vicinoA(chi, 170), chi);
         });
       }
@@ -3110,6 +3475,9 @@ window.OFFICE = (() => {
     paintCella(usoS, 'ctx.session', d.usage?.session, d.sessionReset);
     paintCella(usoW, 'ctx.week', d.usage?.week, d.weekReset);
     uso.hidden = !d.usage;
+    uso.title = t('usage.open');
+    if (uso.hidden) apriUso(false);
+    else paintUsoPop(d);
 
     // La sessione che passa l'ottanta (e il novanta): qualcuno lo dice ad alta voce.
     const ses = d.usage && d.usage.session;

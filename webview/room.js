@@ -30,10 +30,10 @@ window.ROOM = (() => {
   /* ---- due piani ----
    *
    * La stanza e' alta due piani, come quella dell'amico che l'ha rifatta: in fondo,
-   * rialzato e dietro un parapetto, il soppalco — l'open space con nove scrivanie,
-   * la sala svago a sinistra e la sala riunioni a vetri a destra; davanti, al piano
-   * di sotto, l'ufficio di sempre — l'angolo coi faldoni e la bacheca, il bar, il
-   * bagno, e le otto scrivanie delle conversazioni. In mezzo una scala.
+   * rialzato e dietro un parapetto, il soppalco — l'open space con sei scrivanie,
+   * la sala giochi a sinistra e la sala riunioni a vetri a destra; davanti, al piano
+   * di sotto, l'ufficio di sempre — l'angolo coi faldoni e la bacheca, il bar col
+   * suo bancone, e le otto scrivanie delle conversazioni. In mezzo una scala.
    *
    * Vista dall'alto il soppalco e' semplicemente la fascia in cima alla pianta
    * (righe 1-13), e il suo bordo (riga 14) e' un muro con un buco: la scala. Chi sta
@@ -75,7 +75,7 @@ window.ROOM = (() => {
   const AX = (x, a) => x + GX * a;
   const AY = (y, a) => y + GY * a;
 
-  /* E a quale muro sta un punto lo dice gia' dove sta. Sul soppalco: la sala svago
+  /* E a quale muro sta un punto lo dice gia' dove sta. Sul soppalco: la sala giochi
      col muro di sinistra, la sala riunioni con quello di destra, l'open space in
      mezzo. Di sotto: l'angolo coi faldoni e la scala col muro di sinistra, il bar
      con quello di destra, il passaggio con la porta in mezzo. E quello che sta
@@ -132,29 +132,34 @@ window.ROOM = (() => {
     { c: 0, r: ROWS - 1, w: COLS, h: 1, aw: 1, ay: 1 },
     { c: 0, r: 0, w: 1, h: ROWS, ah: 1 },
     { c: COLS - 1, r: 0, w: 1, h: ROWS, ax: 1, ah: 1 },
-    // --- il soppalco: la sala svago a sinistra, la sala riunioni a destra. Le
-    //     porte sono il buco fra i due pezzi (righe 9-11): la corsia fra la seconda
-    //     e la terza fila di scrivanie ci porta dritta.
+    // --- il soppalco: la sala giochi a sinistra, la sala riunioni a destra. Le
+    //     porte sono il buco fra i due pezzi (righe 9-11): la corsia davanti alla
+    //     fila di scrivanie piu' vicina alla scala ci porta dritta.
     { c: 9, r: 1, w: 1, h: 8 },
     { c: 9, r: 12, w: 1, h: 2 },
+    // La sala riunioni e' una scatola di vetro: insonorizzata, si vede dentro e non
+    // si sente niente. Vetro verso l'open space (con la porta), e vetro anche sul
+    // lato del parapetto — una riga prima del bordo, che e' il muro fra i due piani
+    // e non si tocca. In fondo c'e' gia' la vetrata, a destra il muro di fuori.
     { c: 24, r: 1, w: 1, h: 8, ax: 1, k: 'vetro' },
     { c: 24, r: 12, w: 1, h: 2, ax: 1, k: 'vetro' },
+    { c: 25, r: 13, w: COLS - 26, h: 1, ax: 1, k: 'vetro' },
     // --- il bordo del soppalco, col buco della scala. La porta d'ingresso sta
     //     disegnata su questo muro, ma non e' un buco: dietro c'e' il sotto del
     //     soppalco, e chi entra compare gia' dentro (INGRESSO).
     { c: 0, r: 14, w: 11, h: 1, k: 'bordo' },
     { c: 13, r: 14, w: COLS - 13, h: 1, aw: 1, k: 'bordo' },
     // --- di sotto: il fianco dell'angolo coi faldoni, che e' anche la sponda
-    //     sinistra della scala. L'angolo e' aperto verso il salone, come nella
-    //     foto: ci si entra da davanti.
+    //     sinistra della scala, e il suo muro verso il salone — alla stessa riga di
+    //     quello del bar, con la porta (colonne 6-7) davanti al cestino: aperto
+    //     sotto, l'angolo era l'unica stanza della pianta senza un muro e una porta.
     { c: 10, r: 15, w: 1, h: 7 },
+    { c: 1, r: 21, w: 5, h: 1 },
+    { c: 8, r: 21, w: 2, h: 1 },
     // --- il bar: la sua porta e' il buco nel muro di sinistra (righe 17-18).
     { c: 23, r: 15, w: 1, h: 2, ax: 1 },
     { c: 23, r: 19, w: 1, h: 3, ax: 1 },
     { c: 23, r: 21, w: 8, h: 1, ax: 1 },
-    // --- il bagno, nell'angolo in basso a sinistra: aperto sotto.
-    { c: 1, r: 25, w: 3, h: 1 },
-    { c: 4, r: 25, w: 1, h: 4 },
   ];
 
   /* Un mobile: `s` il ritaglio, `x` il bordo sinistro e `b` il bordo di sotto,
@@ -180,16 +185,15 @@ window.ROOM = (() => {
     { s: 'cabinet', x: 130, b: 272 },
     // Il cestino sta in `DISEGNATI`, qui sotto: nel foglio non c'e'.
 
-    // --- il bar: la dispensa in fila sul muro, il tavolino e tre sgabelli ---
+    // --- il bar: la dispensa in fila sul muro, e tre sgabelli davanti al bancone ---
     // Lo scaffale in mezzo e' vuoto apposta: e' la rastrelliera delle tazze, e le
     // tazze che ci stanno sopra sono quelle che ci sono davvero.
     { s: 'shelfJars', x: 386, b: 272 },
     { s: 'shelfEmpty', x: 416, b: 272 },
-    // La macchina del caffe' e il lavandino stanno in `DISEGNATI`.
-    { s: 'stoolRound', x: 398, b: 309 },
-    { s: 'meetTable', x: 416, b: 314 },
-    { s: 'stoolRound', x: 433, b: 332 },
-    { s: 'stoolRound', x: 469, b: 309 },
+    // La macchina del caffe', il lavandino e il bancone stanno in `DISEGNATI`.
+    { s: 'stoolRound', x: 429, b: 324 },
+    { s: 'stoolRound', x: 451, b: 324 },
+    { s: 'stoolRound', x: 473, b: 324 },
 
     /* --- il verde ---
      *
@@ -197,20 +201,23 @@ window.ROOM = (() => {
      * diversa dalla sua vicina, la pianta era l'unica cosa che si vedeva tre volte
      * uguale. I vasi piccoli vengono dalla casa di craftpix (`b` in sv-sheet). */
     { s: 'vasoAloe', x: 23, b: 334 },
-    { s: 'vasoFiori', x: 481, b: 336 },
+    // Dove stava il bagno: l'angolo di sinistra del salone. Nel bar, al suo vecchio
+    // posto, adesso c'e' l'ultimo sgabello del bancone.
+    { s: 'vasoFiori', x: 24, b: 446 },
     { s: 'plantPurple', x: 22, b: 374 },
     { s: 'plantBlue', x: 478, b: 374 },
     { s: 'vasoFoglie', x: 22, b: 524 },
     { s: 'vasoErba', x: 478, b: 524 },
-    // E sul soppalco: una accanto al frigo, una nell'angolo della sala riunioni.
+    // E sul soppalco: una accanto al frigo, una nell'angolo della sala riunioni —
+    // sopra la parete di vetro che la chiude verso il parapetto.
     { s: 'vasoErba', x: 126, b: 60 },
-    { s: 'plantPurple', x: 474, b: 216 },
+    { s: 'plantPurple', x: 474, b: 200 },
   ];
 
   /* ---- i mobili che nel foglio non ci sono ----
    *
    * SeasonVale e' una fattoria medievale: il cestino, la macchina del caffe', il
-   * divano, il ping-pong e il gabinetto non ce li ha. Si disegnano, con la stessa
+   * bancone del bar, il divano e il ping-pong non ce li ha. Si disegnano, con la stessa
    * regola del computer: colori pieni a stop netti, mai una sfumatura, e la sagoma
    * prima del dettaglio. Il disegno sta in `room.css`; qui c'e' solo dove stanno e
    * quanto sono grandi, e il 3D ne fa il gemello a volumi (webview3d/arredi.js).
@@ -230,17 +237,19 @@ window.ROOM = (() => {
     { s: 'macchina', x: 447, b: 272, w: 24, h: 40 },
     // E il lavandino in fondo alla fila, dove si va a lavare la tazza.
     { s: 'lavandino', x: 476, b: 272, w: 18, h: 28 },
+    /* Il bancone: dal muro di destra fin quasi alla porta, a tre caselle dalla
+       dispensa. Dietro resta la corsia di chi fa il caffe' (la rastrelliera, la
+       macchina e il lavandino stanno li', vedi BAR0), e ci si entra dal capo libero,
+       accanto alla porta; davanti, gli sgabelli. Il barista e' chi ci passa per
+       primo: fa il caffe' anche a chi arriva dopo e si siede davanti (`bancone`). */
+    { s: 'bancone', x: 420, b: 304, w: 76, h: 16 },
     // La scala: trentadue di larghezza, dal bordo del soppalco fino a meta' del
     // fianco dell'angolo coi faldoni. Piatta: ci si cammina sopra, e a tenere i piedi
     // sui gradini sono il fianco a sinistra e la ringhiera a destra.
     { s: 'scala', x: 176, b: 336, w: 32, h: 112, piatto: true },
     { s: 'ringhiera', x: 208, b: 336, w: 4, h: 96 },
-    // Il bagno: il water, il lavabo, e il cartello sul muro.
-    { s: 'wc', x: 22, b: 446, w: 16, h: 22 },
-    { s: 'lavabo', x: 44, b: 436, w: 16, h: 16 },
-    { s: 'cartello', x: 18, b: 414, w: 24, h: 10, testo: 'wc' },
 
-    // --- il soppalco, la sala svago: il divano rosa nell'angolo, il cucinino e il
+    // --- il soppalco, la sala giochi: il divano rosa nell'angolo, il cucinino e il
     //     frigo contro la vetrata, il ping-pong e il calcetto davanti ---
     { s: 'cartello', x: 30, b: 28, w: 52, h: 10, testo: 'svago' },
     { s: 'divano', x: 20, b: 62, w: 44, h: 30 },
@@ -254,13 +263,17 @@ window.ROOM = (() => {
     { s: 'sedieTonde', x: 414, b: 158, w: 68, h: 64, piatto: true },
     { s: 'tavoloTondo', x: 428, b: 140, w: 40, h: 30 },
     { s: 'lavagna', x: 410, b: 50, w: 36, h: 30 },
+    // E la porta a vetri, aperta contro la parete: incernierata in fondo al vano e
+    // girata dentro la sala, lungo il lato di chi entra. Ferma i piedi come un mobile:
+    // nel vetro non ci passa nessuno.
+    { s: 'portaVetro', x: 400, b: 194, w: 28, h: 8 },
   ];
 
   /* Le scrivanie. Le prime otto sono quelle di sempre, due file da quattro nel
      salone di sotto: sono le scrivanie delle conversazioni, e si riempiono prima.
-     Le altre nove sono l'open space sul soppalco, tre per tre: sono i posti in
-     piu', per quando la gente e' di piu' (i sub-agent, le conversazioni oltre
-     l'ottava).
+     Le altre sei sono l'open space sul soppalco, tre colonne per due file: sono i
+     posti in piu', per quando la gente e' di piu' (i sub-agent, le conversazioni
+     oltre l'ottava).
 
      Di sotto quattro scrivanie da quarantotto con corsie da trentadue: trentadue
      e' esattamente due persone di larghezza, il minimo perche' una corsia sia una
@@ -269,7 +282,10 @@ window.ROOM = (() => {
      (`POSTI_STAFF` in office.js), il centro della corsia.
 
      Sopra il passo e' lo stesso in orizzontale, e sessanta in verticale: la
-     scrivania, chi ci siede davanti, e la corsia dove si cammina.
+     scrivania, chi ci siede davanti, e la corsia dove si cammina. Due file e non
+     tre: davanti alla fila di qua resta un corridoio largo, in linea con le porte
+     delle due sale (righe 9-11) e con la cima della scala — chi sale va dritto
+     dove deve andare, invece di zigzagare fra le sedie.
 
      `ax` e' l'ancora di ogni colonna: quando la stanza si allarga le colonne si
      aprono, invece di restare un blocco in mezzo a un pavimento vuoto. */
@@ -283,15 +299,12 @@ window.ROOM = (() => {
     { x: 272, b: 490, ax: 0.6, ay: 0.5 },
     { x: 352, b: 490, ax: 0.8, ay: 0.5 },
     // Il soppalco: prima la fila davanti, la piu' vicina alla scala.
-    { x: 168, b: 192, ax: 0.35, ay: 0 },
-    { x: 248, b: 192, ax: 0.5, ay: 0 },
-    { x: 328, b: 192, ax: 0.65, ay: 0 },
-    { x: 168, b: 132, ax: 0.35, ay: 0 },
-    { x: 248, b: 132, ax: 0.5, ay: 0 },
-    { x: 328, b: 132, ax: 0.65, ay: 0 },
-    { x: 168, b: 72, ax: 0.35, ay: 0 },
-    { x: 248, b: 72, ax: 0.5, ay: 0 },
-    { x: 328, b: 72, ax: 0.65, ay: 0 },
+    { x: 168, b: 140, ax: 0.35, ay: 0 },
+    { x: 248, b: 140, ax: 0.5, ay: 0 },
+    { x: 328, b: 140, ax: 0.65, ay: 0 },
+    { x: 168, b: 80, ax: 0.35, ay: 0 },
+    { x: 248, b: 80, ax: 0.5, ay: 0 },
+    { x: 328, b: 80, ax: 0.65, ay: 0 },
   ];
   /** Le scrivanie del piano di sotto: le prime, nell'ordine. */
   const DI_SOTTO = 8;
@@ -349,8 +362,10 @@ window.ROOM = (() => {
 
   /* ---- e i posti che non sono scrivanie ----
    *
-   * Sei sgabelli: tre al tavolino dell'angolo coi faldoni, tre a quello del bar.
-   * Servono quando anche il soppalco e' pieno.
+   * Sei sgabelli: tre al tavolino dell'angolo coi faldoni, tre al bancone del bar
+   * (`bar`). E i tre posti del divano della sala giochi (`divano`), col portatile
+   * sulle ginocchia. Servono quando anche il soppalco e' pieno: prima gli sgabelli,
+   * poi il divano (vedi `scomodo` in office.js).
    *
    * `x`/`y` e' l'angolo in alto a sinistra della figura, come `posto`. Sul tavolo
    * un computer non c'e', quindi chi ci si siede se lo porta: `lap` e' dove finisce
@@ -361,9 +376,17 @@ window.ROOM = (() => {
     { x: 80, y: 300, lap: [82, 294], lz: 309, verso: 'giu' },
     { x: 44, y: 278, lap: [66, 284], lz: 309, verso: 'sx' },
     { x: 116, y: 278, lap: [97, 284], lz: 309, verso: 'dx' },
-    { x: 397, y: 285, lap: [418, 290], lz: 315, verso: 'sx' },
-    { x: 432, y: 308, lap: [434, 292], lz: 315, verso: 'giu' },
-    { x: 468, y: 285, lap: [448, 290], lz: 315, verso: 'dx' },
+    // Al bancone si siede tutti dalla stessa parte, davanti, col portatile sul piano.
+    { x: 428, y: 300, lap: [430, 290], lz: 305, verso: 'giu', bar: true },
+    { x: 450, y: 300, lap: [452, 290], lz: 305, verso: 'giu', bar: true },
+    { x: 472, y: 300, lap: [474, 290], lz: 305, verso: 'giu', bar: true },
+    /* Il divano: i piedi appena sotto il suo bordo (sopra e' tutto cuscino, e una
+       casella di mobile non la raggiunge nessuno), il portatile in grembo, davanti
+       alla figura. Tredici di passo: tre figure da sedici stanno nei quarantaquattro
+       del divano solo spalla a spalla, ed e' come ci si siede su un divano. */
+    { x: 21, y: 43, lap: [23, 54], lz: 76, verso: 'su', divano: true },
+    { x: 34, y: 43, lap: [36, 54], lz: 76, verso: 'su', divano: true },
+    { x: 47, y: 43, lap: [49, 54], lz: 76, verso: 'su', divano: true },
   ];
 
   /* La bacheca, e basta.
@@ -402,6 +425,10 @@ window.ROOM = (() => {
    */
   const MAX_TAZZE = 4;
   const BAR0 = { rastrelliera: [430, 284], macchina: [458, 284], lavandino: [484, 284] };
+  /** Dietro il bancone, di fronte allo sgabello `g`: tre pixel sotto la fila della macchina, che li' il 3D la riconoscerebbe come la macchina. */
+  function dietro(g) {
+    return [g.x + 8, BAR.macchina[1] + 3];
+  }
   /** Dove stanno le tazze sulla rastrelliera: due per ripiano. */
   const SCAFFALI0 = [
     [420, 246],
@@ -419,14 +446,24 @@ window.ROOM = (() => {
   /** Presa, erogazione, lavaggio, deposito, il broncio di chi non ne trova, e il faldone sfilato dallo scaffale. */
   const TEMPI = { prende: 800, fa: 2600, lava: 2400, posa: 600, broncio: 1600, faldone: 900 };
   /* E quello che si dice al bar mentre lo si fa: la ricarica, il lavaggio, la tazza
-     presa dalla rastrelliera e il broncio di chi non ne trova. */
+     presa dalla rastrelliera e il broncio di chi non ne trova. E il bancone: chi
+     passa dietro e fa il barista, chi si siede e ordina, la tazza consegnata, il
+     grazie. */
   const AL_BAR_IT = {
+    barista: ['Faccio io, chi ne vuole?', 'Oggi il barista sono io', 'Giro di caffe’, chi c’e’?', 'Macchina accesa, ordinate'],
+    ordina: ['Uno anche per me?', 'Me ne fai uno?', 'Corto, grazie', 'Lungo, se puoi', 'Se lo fai tu, lo prendo'],
+    servo: ['Ecco il tuo', 'Servito', 'Occhio che scotta', 'Questo e’ tuo', 'Il prossimo?'],
+    grazie: ['Grazie!', 'Sei un mito', 'Perfetto, grazie', 'Il migliore della giornata'],
     ricarica: ['Me ne faccio un altro', 'Il secondo. Forse il terzo', 'Questo e’ l’ultimo, giuro', 'Ancora mezza tazza', 'Ricarico e torno'],
     lava: ['La lavo e la rimetto', 'Due secondi e la lascio pulita', 'La rendo meglio di com’era', 'Le lavo io, tutte'],
     prende: ['Ne metto su uno', 'Questa sembra pulita', 'La mia era l’altra', 'Ci vuole, a quest’ora'],
     vuoto: ['Non c’e’ piu’ una tazza pulita', 'Sono sparite tutte', 'Qualcuno le tiene in ostaggio', 'Nemmeno una. Bene.'],
   };
   const AL_BAR_EN = {
+    barista: ['I’ll make them. Who wants one?', 'I’m on coffee duty', 'Coffee round, anyone?', 'Machine’s on, order up'],
+    ordina: ['One for me too?', 'Make me one?', 'Short, please', 'Long, if you can', 'If you’re making, I’m in'],
+    servo: ['Here’s yours', 'Served', 'Careful, it’s hot', 'This one’s yours', 'Next?'],
+    grazie: ['Thanks!', 'You’re a star', 'Perfect, thanks', 'Best one today'],
     ricarica: ['One more', 'The second. Maybe third', 'This is the last one, promise', 'Half a cup more', 'Refill and back'],
     lava: ['Wash it, put it back', 'Two seconds and it’s clean', 'Cleaner than I found it', 'I’ll wash them all'],
     prende: ['Putting one on', 'This one looks clean', 'Mine was the other one', 'I need it, at this hour'],
@@ -440,11 +477,13 @@ window.ROOM = (() => {
 
      Al bar ci sono due posti separati perche' due che ci vanno insieme sono una
      pausa, mentre due fermi nello stesso punto sono una persona sola disegnata
-     due volte. Sul soppalco: la sala riunioni (davanti al tavolo tondo), il divano
-     della sala svago e il ping-pong. Di sotto, il tavolino dell'angolo coi faldoni. */
+     due volte. Tutti e due dalla parte di chi beve, al capo libero del bancone:
+     dietro ci si va solo per farsi il caffe' (vedi `caffe`). Sul soppalco: la sala
+     riunioni (davanti al tavolo tondo), il divano della sala giochi e il ping-pong.
+     Di sotto, il tavolino dell'angolo coi faldoni. */
   const METE0 = {
-    caffe: [408, 286],
-    spuntino: [448, 286],
+    caffe: [404, 300],
+    spuntino: [404, 324],
     riunione: [448, 176],
     tavolino: [52, 326],
     svago: [80, 80],
@@ -459,7 +498,7 @@ window.ROOM = (() => {
    *
    * Le cose che in ufficio si fanno alzandosi e che non sono ne' lavoro ne'
    * caffe': annaffiare le piante, guardare cosa c'e' in dispensa, leggere la
-   * bacheca, buttare la carta nel cestino, il bagno.
+   * bacheca, buttare la carta nel cestino.
    *
    * `posto` e' dove ci si ferma, `fx` dove va disegnato quello che si vede —
    * niente, per l'annaffiatoio, che sta addosso a chi annaffia — e `durata`
@@ -528,15 +567,6 @@ window.ROOM = (() => {
         en: ['Cleaning day', 'Don’t need this anymore', 'Out, it’s in the way', 'Printed for nothing', 'Half a desk cleared'],
       },
     },
-    {
-      k: 'bagno',
-      posto: [52, 470],
-      durata: 3000,
-      dice: {
-        it: ['Torno subito', 'Due minuti', 'Chi ha finito la carta?', 'Occupato!'],
-        en: ['Back in a minute', 'Two minutes', 'Who used up the paper?', 'Occupied!'],
-      },
-    },
   ];
   const diceDi = (c) => (italiano() ? c.dice.it : c.dice.en);
   /** La prima dopo un po', poi ogni tanto: un ufficio non e' un cantiere. */
@@ -565,7 +595,6 @@ window.ROOM = (() => {
       'Questa macchina ha vita sua',
       'Aspetto che scenda',
       'Pausa breve, giuro',
-      'Ne faccio uno anche a te',
       'Buono oggi. Strano',
       'Chi lava le tazze qui?',
       'Il biscotto e’ un pasto',
@@ -577,6 +606,24 @@ window.ROOM = (() => {
       'Meglio di quello di ieri',
       'Chi l’ha lasciata cosi’?',
       'Bevo e torno di la’',
+    ],
+    // Dietro il bancone, chi fa il caffe' a tutti; e davanti, seduto, chi lo aspetta.
+    barista: [
+      'Ne faccio uno anche a te',
+      'Chi altro vuole un caffe’?',
+      'Un giro per tutti',
+      'Due minuti e arriva',
+      'Aspetto che scenda',
+      'Questa macchina ha vita sua',
+      'Il latte e’ finito. Di nuovo',
+    ],
+    ospite: [
+      'Al bancone si sta bene',
+      'Senza fretta, eh',
+      'Aspetto il mio',
+      'Questo sgabello gira',
+      'Mani d’oro, al bancone',
+      'Il bar migliore del palazzo',
     ],
     riunione: [
       'Punto veloce alle tre?',
@@ -594,7 +641,10 @@ window.ROOM = (() => {
       'Mettiamolo per iscritto',
       'Manca solo l’ultimo punto',
       'Sforiamo di dieci minuti',
-      'Il proiettore non parte',
+      'La lavagna non si cancella',
+      'Chiudi la porta, grazie',
+      'Tanto qui non ci sente nessuno',
+      'Dal vetro ci vedono, sorridi',
       'Ci sentiamo tutti?',
       'Passo la parola',
       'Rimandiamo a lunedi’',
@@ -617,6 +667,8 @@ window.ROOM = (() => {
       'Al calcetto sono imbattibile',
       'Chi ha preso il mio yogurt?',
       'Ancora un punto e torno',
+      'Sala giochi, finalmente',
+      'Il divano e’ gia’ preso?',
     ],
     scrivania: [
       'In locale funzionava',
@@ -664,7 +716,6 @@ window.ROOM = (() => {
       'This machine has a mind of its own',
       'Waiting for it to drip',
       'Short break, promise',
-      'Making you one too',
       'Good today. Weird',
       'Who washes the mugs here?',
       'A biscuit counts as lunch',
@@ -675,6 +726,23 @@ window.ROOM = (() => {
       'That was the last pod',
       'Better than yesterday’s',
       'Drink and back to it',
+    ],
+    barista: [
+      'Making you one too',
+      'Anyone else want one?',
+      'A round for everyone',
+      'Two minutes and it’s ready',
+      'Waiting for it to drip',
+      'This machine has a mind of its own',
+      'Out of milk. Again',
+    ],
+    ospite: [
+      'Nice at the counter',
+      'No rush, eh',
+      'Waiting for mine',
+      'This stool spins',
+      'Golden hands, behind there',
+      'Best bar in the building',
     ],
     riunione: [
       'Quick sync at three?',
@@ -692,7 +760,10 @@ window.ROOM = (() => {
       'Let’s write it down',
       'Just the last point left',
       'Running ten minutes over',
-      'The projector won’t start',
+      'The whiteboard won’t wipe',
+      'Close the door, please',
+      'Nobody can hear us in here',
+      'They can see us. Smile',
       'Can everyone hear me?',
       'Over to you',
       'Push it to Monday',
@@ -715,6 +786,8 @@ window.ROOM = (() => {
       'Unbeatable at foosball',
       'Who took my yogurt?',
       'One more point and back',
+      'Games room, at last',
+      'Is the sofa taken?',
     ],
     scrivania: [
       'Worked on my machine',
@@ -748,7 +821,7 @@ window.ROOM = (() => {
     ],
   };
   /** Di cosa si parla dove: la meta dove si e' andati lo dice gia'. */
-  const DOVE = { caffe: 'bar', spuntino: 'bar', riunione: 'riunione', tavolino: 'riunione', svago: 'svago', pingpong: 'svago' };
+  const DOVE = { caffe: 'bar', spuntino: 'bar', barista: 'barista', ospite: 'ospite', riunione: 'riunione', tavolino: 'riunione', svago: 'svago', pingpong: 'svago' };
 
   // ---------- dove si puo' mettere i piedi ----------
   //
@@ -817,11 +890,9 @@ window.ROOM = (() => {
     // Le scrivanie non stanno contro niente: ognuna ha la sua ancora (DESKS0).
     DESKS = DESKS0.map((d) => ({ x: AX(d.x, d.ax), b: AY(d.b, d.ay) }));
     SGABELLI = SGABELLI0.map((g) => ({
+      ...g,
       x: AX(g.x, ancoraX(g.x, g.y)),
-      y: g.y,
       lap: [AX(g.lap[0], ancoraX(g.lap[0], g.y)), g.lap[1]],
-      lz: g.lz,
-      verso: g.verso,
     }));
     BACHECHE = {
       muro: {
@@ -862,6 +933,8 @@ window.ROOM = (() => {
       bacheca: BACHECHE.muro.posto,
       archivio: ARCHIVIO,
       ...Object.fromEntries(SGABELLI.map((g, i) => ['sgabello' + i, [g.x + 8, g.y + 24]])),
+      // Dietro il bancone, di fronte a ogni sgabello: dove il barista consegna la tazza.
+      ...Object.fromEntries(SGABELLI.filter((g) => g.bar).map((g, i) => ['servizio' + i, dietro(g)])),
       ...Object.fromEntries(COMMISSIONI.map((c, i) => [c.k + i, c.posto])),
     };
 
@@ -1100,8 +1173,8 @@ window.ROOM = (() => {
     return scrivanie;
   }
 
-  /** Le parole sui cartelli, nella lingua di adesso: SVAGO o LOUNGE, e il WC che e' WC dappertutto. */
-  const CARTELLI = { svago: ['SVAGO', 'LOUNGE'], wc: ['WC', 'WC'] };
+  /** Le parole sui cartelli, nella lingua di adesso. La chiave resta `svago`: e' il nome della sala dentro la pianta (METE, DOVE), la parola e' quella che si legge. */
+  const CARTELLI = { svago: ['GIOCHI', 'GAMES'] };
   function scriviCartelli() {
     if (!palco) return;
     for (const n of palco.querySelectorAll('.of-cartello')) {
@@ -1300,6 +1373,15 @@ window.ROOM = (() => {
   function muovi(chi, fx, fy, passo = 1) {
     const x = fx - 8;
     const y = fy - 24;
+    // Nessuno guarda: ci si e' gia' arrivati. Coi timer rallentati della scheda
+    // nascosta i tratti si accodavano, e al ritorno sfilavano tutti insieme.
+    if (document.hidden) {
+      chi.el.style.transition = 'none';
+      chi.el.style.left = x + 'px';
+      chi.el.style.top = y + 'px';
+      depth(chi.el, fy);
+      return Promise.resolve();
+    }
     const dx = x - parseFloat(chi.el.style.left);
     const dy = y - parseFloat(chi.el.style.top);
     const ms = (Math.hypot(dx, dy) / (VELOCITA * passo)) * 1000;
@@ -1431,7 +1513,9 @@ window.ROOM = (() => {
   /** Aspetta, ma con un orecchio: se Claude riparte la pausa finisce subito. */
   async function pausa(chi, ms) {
     const fine = Date.now() + ms;
-    while (Date.now() < fine && !chi.lavora && chi.el.isConnected) {
+    // (A scheda nascosta la pausa finisce: nessuno la vede, e coi timer rallentati
+    // durerebbe minuti — chi intanto ha finito il lavoro uscirebbe al ritorno.)
+    while (Date.now() < fine && !chi.lavora && chi.el.isConnected && !document.hidden) {
       await attesa(Math.min(ORECCHIO, fine - Date.now()));
     }
   }
@@ -1639,6 +1723,7 @@ window.ROOM = (() => {
    * `caffe`, `lava`, `posa`, e il `broncio` di chi non ne trova.
    */
   async function gesto(chi, quale, ms) {
+    if (document.hidden) return;
     chi.el.dataset.gesto = quale;
     await attesa(ms);
     if (chi.el.dataset.gesto === quale) delete chi.el.dataset.gesto;
@@ -1653,12 +1738,17 @@ window.ROOM = (() => {
     chi.el.append(chi.tazza);
   }
 
+  /** Chi sta su uno sgabello o sul divano: lavora col portatile, e un tavolo per la tazza non ce l'ha. */
+  const senzaTavolo = (casa) => !!casa && SGABELLI.some((g) => g.x === casa.x && g.y === casa.y);
+
   /** E la posa sulla scrivania, dove resta a fumare anche mentre lui e' al bar. */
   function posa(chi) {
-    if (!chi.tazza) return;
+    // Senza una scrivania la tazza resta in mano: posata accanto a uno sgabello non
+    // la conterebbe nessuno (il 3D conta solo quelle sulle scrivanie). Di solito non
+    // ci arriva nemmeno: la lascia nel lavandino prima di tornare (vedi `giro`).
+    if (!chi.tazza || !chi.casa || !palco || senzaTavolo(chi.casa)) return;
     chi.tazza.remove();
     chi.tazza = null;
-    if (!chi.casa || !palco) return;
     chi.tazzaFerma = el('i', 'of-tazza piena');
     chi.tazzaFerma.style.left = chi.casa.x + 20 + 'px';
     chi.tazzaFerma.style.top = chi.casa.y - 6 + 'px';
@@ -1689,22 +1779,40 @@ window.ROOM = (() => {
         }
         return;
       }
-      if (!(await vai(chi, ...BAR.lavandino, true))) return;
-      await gesto(chi, 'posa', TEMPI.posa);
-      // Puo' non averla piu': se nel frattempo se n'e' andato, `congeda` l'ha gia' rimessa nel conto.
-      if (!chi.tazza) return;
-      chi.tazza.remove();
-      chi.tazza = null;
-      tazzeSporche++;
-      disegnaTazze();
+      await nelLavandino(chi);
+      if (chi.tazza || !elencoVivi().includes(chi)) return;
     }
     if (Math.random() >= 0.75) return;
-    // La rastrelliera vuota e' vuota davvero: e' il conto a farla vuota, e sono
-    // le stesse quattro tazze che girano da mezz'ora. Che e' vuota si vede da
-    // dove si sta, e si va dritti al lavandino; se no ci si va, e si guarda di
-    // nuovo una volta davanti — l'ultima puo' averla presa un altro per strada.
-    if (tazzePulite > 0 && !(await vai(chi, ...BAR.rastrelliera, true))) return;
-    if (tazzePulite <= 0 && !(await lava(chi))) return;
+    if (!(await pulita(chi))) return;
+    if (await vai(chi, ...BAR.macchina, true)) {
+      parla(chi, caso(alBar('prende')));
+      await gesto(chi, 'caffe', TEMPI.fa);
+    }
+  }
+
+  /** Lascia nel lavandino la tazza che ha in mano. */
+  async function nelLavandino(chi) {
+    if (!(await vai(chi, ...BAR.lavandino, true))) return;
+    await gesto(chi, 'posa', TEMPI.posa);
+    // Puo' non averla piu': se nel frattempo se n'e' andato, `congeda` l'ha gia' rimessa nel conto.
+    if (!chi.tazza) return;
+    tazzeSporche += inMano(chi);
+    chi.tazza.remove();
+    chi.tazza = null;
+    disegnaTazze();
+  }
+
+  /**
+   * Una tazza pulita in mano: dalla rastrelliera, o lavata. Torna true se ce l'ha.
+   *
+   * La rastrelliera vuota e' vuota davvero: e' il conto a farla vuota, e sono le
+   * stesse quattro tazze che girano da mezz'ora. Che e' vuota si vede da dove si
+   * sta, e si va dritti al lavandino; se no ci si va, e si guarda di nuovo una volta
+   * davanti — l'ultima puo' averla presa un altro per strada.
+   */
+  async function pulita(chi) {
+    if (tazzePulite > 0 && !(await vai(chi, ...BAR.rastrelliera, true))) return false;
+    if (tazzePulite <= 0 && !(await lava(chi))) return false;
     tazzePulite--;
     disegnaTazze();
     await gesto(chi, 'prende', TEMPI.prende);
@@ -1713,13 +1821,10 @@ window.ROOM = (() => {
     if (!elencoVivi().includes(chi)) {
       tazzePulite = Math.min(MAX_TAZZE, tazzePulite + 1);
       disegnaTazze();
-      return;
+      return false;
     }
     prendi(chi);
-    if (await vai(chi, ...BAR.macchina, true)) {
-      parla(chi, caso(alBar('prende')));
-      await gesto(chi, 'caffe', TEMPI.fa);
-    }
+    return true;
   }
 
   /**
@@ -1765,6 +1870,159 @@ window.ROOM = (() => {
     return chi.el.isConnected && tazzePulite > 0;
   }
 
+
+  // ---------- il bancone ----------
+  //
+  // Chi passa dietro il bancone per primo fa il barista: il caffe' lo fa anche agli
+  // altri. Chi arriva dopo si siede su uno sgabello libero davanti, ordina e
+  // aspetta; il barista gli fa il caffe' — una tazza per volta, alla macchina — e
+  // gliela porta dall'altra parte del bancone. Si beve seduti, poi si torna al
+  // posto. Il suo, il barista se lo fa per ultimo. Le tazze sono le stesse quattro
+  // di sempre: passano di mano in mano (`passa`), mai una in piu' o in meno.
+
+  /** Chi sta dietro il bancone a fare il caffe' a tutti, se c'e'. */
+  let barista = null;
+  /** Chi aspetta seduto davanti: `{ chi, g, seduto, fatto, servito }`, `g` l'indice in SGABELLI. */
+  const ospiti = [];
+  /** Gli sgabelli (indici in SGABELLI) dove qualcuno lavora col portatile: li assegna office.js (vedi `accendi`). */
+  let lavoranoSu = () => new Set();
+  /** Quanto il barista aspetta chi potrebbe arrivare, quanto resta al massimo, quanto aspetta un ospite, e quanto beve. */
+  const ASPETTA = { arrivi: 7000, turno: 70000, servito: 45000, beve: [6000, 9000] };
+
+  /** Chi lavora a uno sgabello del bancone: al bar ci va, ma non si siede davanti a se stesso. */
+  const alBancone0 = (casa) => !!casa && SGABELLI.some((g) => g.bar && g.x === casa.x && g.y === casa.y);
+
+  /** Uno sgabello del bancone libero — ne' un portatile ne' un ospite sopra — o -1. */
+  function sgabelloLibero() {
+    const presi = lavoranoSu();
+    const ospitati = new Set(ospiti.map((o) => o.g));
+    const liberi = [];
+    SGABELLI.forEach((g, i) => g.bar && !presi.has(i) && !ospitati.has(i) && liberi.push(i));
+    return liberi.length ? caso(liberi) : -1;
+  }
+
+  /** La tazza passa di mano, nello stesso istante: nel conto non c'e' mai un momento in cui e' di due, o di nessuno. */
+  function passa(da, a) {
+    if (!da.tazza || a.tazza) return false;
+    a.tazza = da.tazza;
+    da.tazza = null;
+    a.el.append(a.tazza);
+    return true;
+  }
+
+  /**
+   * Al bar. Se c'e' un barista e uno sgabello libero ci si siede e si ordina; se
+   * non c'e' nessuno dietro il bancone, il barista e' lui. Se il barista c'e' ma
+   * gli sgabelli sono tutti presi — o chi ci va lavora proprio li' — si passa
+   * dietro e ci si arrangia, come una volta.
+   */
+  async function alBancone(chi, meta) {
+    if (barista && barista !== chi && !alBancone0(chi.casa)) {
+      const g = sgabelloLibero();
+      // Torna vero se il barista se n'e' andato senza servirlo: allora dietro ci va lui.
+      if (g >= 0 && !(await ospite(chi, g))) return;
+      if (!elencoVivi().includes(chi) || chi.lavora) return;
+    }
+    if (!barista) return faIlBarista(chi, meta);
+    if (await vai(chi, ...METE[meta])) {
+      vesti(chi.fig, chi.seme, 'fermo');
+      parla(chi);
+      await pausa(chi, 8000 + Math.random() * 2500);
+      await caffe(chi);
+    }
+  }
+
+  /** Seduto al bancone ad aspettare il suo caffe', e poi a berlo. Torna true se il barista se n'e' andato senza servirlo. */
+  async function ospite(chi, g) {
+    const o = { chi, g, seduto: false, fatto: false, servito: false };
+    ospiti.push(o);
+    const meta = chi.meta;
+    chi.meta = 'ospite';
+    try {
+      const s = SGABELLI[g];
+      if (!(await vai(chi, s.x + 8, s.y + 24))) return false;
+      o.seduto = true;
+      vesti(chi.fig, chi.seme, 'fermo');
+      parla(chi, caso(alBar('ordina')));
+      // Lo sgabello serve a qualcuno per lavorare (un posto assegnato da office.js): glielo si lascia.
+      const resta = () => !chi.lavora && !document.hidden && elencoVivi().includes(chi) && !lavoranoSu().has(g);
+      const fino = Date.now() + ASPETTA.servito;
+      while (!o.fatto && resta() && Date.now() < fino) {
+        if (!barista) return true;
+        await attesa(ORECCHIO);
+      }
+      if (o.servito) {
+        parla(chi, caso(alBar('grazie')));
+        const bevuto = Date.now() + ASPETTA.beve[0] + Math.random() * (ASPETTA.beve[1] - ASPETTA.beve[0]);
+        while (Date.now() < bevuto && resta()) await attesa(ORECCHIO);
+      }
+      return false;
+    } finally {
+      ospiti.splice(ospiti.indexOf(o), 1);
+      chi.meta = meta;
+    }
+  }
+
+  /** Dietro il bancone: serve chi si siede davanti finche' ne arrivano, e per ultimo si fa il suo. */
+  async function faIlBarista(chi, meta) {
+    barista = chi;
+    chi.meta = 'barista';
+    const vivo = () => elencoVivi().includes(chi) && !chi.lavora && !document.hidden;
+    try {
+      if (!(await vai(chi, ...METE[meta]))) return;
+      vesti(chi.fig, chi.seme, 'fermo');
+      parla(chi, caso(alBar('barista')));
+      await pausa(chi, 1500);
+      if (!vivo() || !(await vai(chi, ...BAR.macchina, true))) return;
+      const fine = Date.now() + ASPETTA.turno;
+      let calma = Date.now() + ASPETTA.arrivi;
+      while (vivo() && Date.now() < fine) {
+        const o = ospiti.find((x) => x.seduto && !x.fatto);
+        if (o) {
+          await servi(chi, o);
+          calma = Date.now() + ASPETTA.arrivi;
+        } else if (Date.now() > calma && !ospiti.some((x) => !x.seduto)) break;
+        else await attesa(ORECCHIO);
+      }
+    } finally {
+      if (barista === chi) barista = null;
+      chi.meta = meta;
+    }
+    if (vivo()) await caffe(chi);
+  }
+
+  /**
+   * Un caffe' per l'ospite `o`: una tazza pulita (o la sua, se se l'e' portata
+   * dalla scrivania: gliela si prende da sopra il bancone), la macchina, e la tazza
+   * consegnata dall'altra parte. Se intanto l'ospite se n'e' andato, quel caffe' se
+   * lo beve il barista.
+   */
+  async function servi(b, o) {
+    const qui = () => ospiti.includes(o) && elencoVivi().includes(o.chi) && !o.chi.lavora;
+    const vivo = () => elencoVivi().includes(b);
+    const davanti = dietro(SGABELLI[o.g]);
+    try {
+      // A mani libere: la sua, se se l'era portata, va nel lavandino.
+      if (b.tazza) await nelLavandino(b);
+      if (b.tazza || !vivo() || !qui()) return;
+      if (o.chi.tazza) {
+        if (!(await vai(b, ...davanti, true))) return;
+        await gesto(b, 'serve', TEMPI.posa);
+        if (!vivo() || !qui() || !passa(o.chi, b)) return;
+      } else if (!(await pulita(b))) return;
+      if (!vivo() || !(await vai(b, ...BAR.macchina, true))) return;
+      await gesto(b, 'caffe', TEMPI.fa);
+      if (!vivo() || !(await vai(b, ...davanti, true))) return;
+      await gesto(b, 'serve', TEMPI.posa);
+      if (vivo() && qui() && passa(b, o.chi)) {
+        o.servito = true;
+        parla(b, caso(alBar('servo')));
+      }
+    } finally {
+      o.fatto = true;
+    }
+  }
+
   async function giro(chi, meta) {
     chi.fuori = true;
     chi.meta = meta;
@@ -1783,17 +2041,17 @@ window.ROOM = (() => {
     }
     vesti(chi.fig, chi.seme, 'cammina');
     const albar = meta === 'caffe' || meta === 'spuntino';
-    if (await vai(chi, ...METE[meta])) {
+    if (albar) await alBancone(chi, meta);
+    else if (await vai(chi, ...METE[meta])) {
       vesti(chi.fig, chi.seme, 'fermo');
-      // Al bar ci si ferma quattro volte tanto. Non e' un vezzo: fra andata e
-      // ritorno il tragitto e' mezzo minuto, e con una sosta di due secondi al
-      // bar non ci si vede mai nessuno — si vede solo gente nei corridoi.
-      const sosta = albar ? 8000 : 2000;
       parla(chi);
-      await pausa(chi, sosta + Math.random() * 2500);
-      if (albar) await caffe(chi);
+      await pausa(chi, 2000 + Math.random() * 2500);
       vesti(chi.fig, chi.seme, 'cammina');
     }
+    // Chi lavora su uno sgabello o sul divano un tavolo per la tazza non ce l'ha: la
+    // lascia nel lavandino prima di tornare, invece di portarsela al portatile.
+    if (chi.tazza && senzaTavolo(chi.casa) && elencoVivi().includes(chi)) await nelLavandino(chi);
+    vesti(chi.fig, chi.seme, 'cammina');
     // Si torna sempre, anche se la pausa e' finita a meta' strada: l'unico modo
     // di non tornare e' che la conversazione si sia chiusa, o che nel frattempo
     // il posto non sia piu' suo.
@@ -1830,11 +2088,20 @@ window.ROOM = (() => {
       if (dorme()) continue;
       const tutti = elenco();
       const fuori = tutti.filter((c) => c.fuori);
-      if (fuori.length >= MAX_FUORI) continue;
       // Chi lavora resta al suo posto: si va a cazzeggiare solo quando non c'e'
       // niente da fare, come in ufficio — e non due volte di fila.
       const liberi = tutti.filter(libero);
       if (!liberi.length) continue;
+      // Il bancone e' aperto: chi e' libero va a sedersi e ordinare anche se in giro
+      // ce ne sono gia' due. Seduti al bancone non si incrocia nessuno, e il barista
+      // che serve un bancone vuoto e' un barista che si fa il caffe' da solo.
+      const ordina = liberi.filter((c) => !alBancone0(c.casa));
+      if (barista && ordina.length && sgabelloLibero() >= 0 && Math.random() < 0.7) {
+        const chi = ordina.reduce((a, b) => ((a.ultimo || 0) <= (b.ultimo || 0) ? a : b));
+        chi.inGiro = giro(chi, 'caffe');
+        continue;
+      }
+      if (fuori.length >= MAX_FUORI) continue;
       // Anche le mete girano, invece di uscire a caso: fra andata, sosta e
       // ritorno un giro dura mezzo minuto, quindi in una stanza guardata per un
       // minuto il caso poteva benissimo non mandare nessuno al bar — ed e' meta'
@@ -1851,10 +2118,10 @@ window.ROOM = (() => {
       // Tocca a chi e' tornato al posto per primo: cosi' il giro fa il giro
       // davvero, invece di ricadere sempre sugli stessi due. Non si aspetta che
       // rientri — e' proprio l'attesa che teneva l'ufficio a uno in piedi.
-      giro(
-        liberi.reduce((a, b) => ((a.ultimo || 0) <= (b.ultimo || 0) ? a : b)),
-        meta
-      );
+      // Il giro resta addosso a chi lo fa (`inGiro`): chi lo manda via — un aiutante
+      // che ha finito — aspetta che sia tornato, invece di litigarsi i passi con lui.
+      const chi = liberi.reduce((a, b) => ((a.ultimo || 0) <= (b.ultimo || 0) ? a : b));
+      chi.inGiro = giro(chi, meta);
     }
   }
 
@@ -1870,7 +2137,7 @@ window.ROOM = (() => {
 
   /** Quello che si vede: le gocce addosso a chi annaffia, il resto sul mobile. */
   function effetto(chi, c) {
-    // Il bagno non ha niente da far vedere: ci si sta e basta.
+    // Chi non ha niente da far vedere sul mobile non lascia niente: ci si sta e basta.
     if (!c.fx && c.k !== 'annaffia') return null;
     if (c.k === 'annaffia') {
       const n = el('i', 'of-annaffia');
@@ -1924,7 +2191,10 @@ window.ROOM = (() => {
       if (!dorme() && Math.random() < 0.65) {
         const liberi = elenco().filter(libero);
         const posti = COMMISSIONI.map((_, i) => i).filter((i) => !prese.has(i));
-        if (liberi.length && posti.length) commissione(caso(liberi), caso(posti));
+        if (liberi.length && posti.length) {
+          const chi = caso(liberi);
+          chi.inGiro = commissione(chi, caso(posti));
+        }
       }
       await attesa(OGNI_COMMISSIONE[0] + Math.random() * (OGNI_COMMISSIONE[1] - OGNI_COMMISSIONE[0]));
     }
@@ -2109,8 +2379,15 @@ window.ROOM = (() => {
     },
     cella,
     /** Si accende una volta: da li' in poi la stanza vive da sola. */
-    accendi(elenco) {
+    accendi(elenco, sgabelliPresi) {
       elencoVivi = elenco;
+      if (sgabelliPresi) lavoranoSu = sgabelliPresi;
+      // La scheda si nasconde: chi sta facendo un tratto ci arriva adesso, invece di
+      // finirlo al ritorno (i tratti dopo li salta `muovi`).
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden || !palco) return;
+        for (const n of palco.querySelectorAll('.of-guy')) n.style.transition = 'none';
+      });
       vita(elenco);
       chiacchiere(elenco);
       commissioni(elenco);

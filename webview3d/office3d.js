@@ -16,7 +16,9 @@
  *     di fianco — e dentro restano tutte le scrivanie e tutti i posti dove si
  *     mettono i piedi. La camera non cambia idea (di fronte, trenta gradi, una
  *     lente lunga): e' la stanza che si adatta, crescendo in profondita' o in
- *     larghezza con una misura sua. Vedi quadro() e misura();
+ *     larghezza con una misura sua. Vedi quadro() e misura(). La misura si decide
+ *     una volta: se poi la scheda cambia, la stanza resta quella e ci sta dentro
+ *     intera, con lo sfondo della pelle nelle bande (vedi riquadro());
  *   - non si consuma batteria: si disegna solo mentre l'ufficio si vede, a trenta
  *     fotogrammi al secondo, e con le animazioni ridotte quello che si muove da solo
  *     (le nuvole, gli schermi, l'acqua) sta fermo — la gente no, che e' il punto;
@@ -71,6 +73,22 @@ const TESTA = 45;
 let M = null;
 
 const aspetto = (largo, alto) => largo / Math.max(1, alto);
+/** La proporzione su cui e' stata decisa la stanza (vedi misura()); prima che ci sia, quella della tela. */
+const aspetto0 = () => M.a0 || aspetto(M.largo, M.alto);
+
+/**
+ * Il riquadro della tela dove si disegna la stanza, in pixel di scheda (`y` dall'alto).
+ * La stanza si decide una volta, alla prima misura vera, e riempie la tela a quella
+ * proporzione. Se poi la scheda si stringe o si allarga, la stanza non si rifa' — le
+ * scrivanie si sposterebbero e la gente si alzerebbe —: ci sta dentro tutta, centrata,
+ * e le due bande che avanzano le dipinge lo sfondo della pelle (`M.bande`).
+ */
+function riquadro() {
+  const a = aspetto0();
+  const w = Math.min(M.largo, M.alto * a);
+  const h = Math.min(M.alto, M.largo / a);
+  return { x: (M.largo - w) / 2, y: (M.alto - h) / 2, w, h };
+}
 
 /**
  * Il quadro: dove sta la camera per una stanza profonda `H` in una scheda di
@@ -128,11 +146,18 @@ function misura(largo, alto) {
   }
   const h = R.H0 + g;
   const q = quadro(h, a);
+  // Chi chiede la misura (office.js, una volta per vista) ha deciso la stanza su questa proporzione: e' quella del quadro, da qui in poi.
+  if (M) M.a0 = a;
   return { w, h, wh: Math.round(q.cima), k: largo / (2 * q.mezza(h - 20, 0)) };
 }
 
 const pelleDi = (stage) => PELLI[stage.dataset.skin] || classico;
-const firma = () => window.ROOM.W + 'x' + window.ROOM.H + ':' + pelleDi(M.stage).nome;
+/* Anche la proporzione decisa: il guscio (pavimento e muri di fianco) arriva fin
+   dove esce dal quadro, e il quadro dipende da lei. Acceso dentro una scheda che si
+   stava ancora aprendo, misurata zero, il guscio restava quello di una tela senza
+   larghezza anche dopo; adesso si rimonta appena misura() fissa la proporzione vera.
+   Quella della tela, dopo, non conta: la stanza ci sta dentro (riquadro()). */
+const firma = () => window.ROOM.W + 'x' + window.ROOM.H + ':' + pelleDi(M.stage).nome + ':' + aspetto0().toFixed(3);
 
 /** La stanza si (ri)monta: a ogni cambio di pelle e a ogni cambio di misura. */
 function monta() {
@@ -142,7 +167,8 @@ function monta() {
     M.scena.remove(M.radice);
     via(M.radice);
     for (const k of Object.keys(M.mat)) M.mat[k].dispose();
-    if (M.scena.background && M.scena.background.dispose) M.scena.background.dispose();
+    // Lo sfondo della pelle sta sempre nelle bande; in scena, dopo `vuoto()`, c'e' un colore.
+    if (M.bande.background) M.bande.background.dispose();
   }
   M.S = S;
   M.firma = firma();
@@ -153,7 +179,7 @@ function monta() {
   M.mat = materiali(M.trama);
   // La pianta com'e' adesso. I getter di ROOM danno ogni volta la tavola fresca:
   // se ne prende una copia sola, e la stanza si monta tutta sugli stessi numeri.
-  const a = aspetto(M.largo, M.alto);
+  const a = aspetto0();
   const Q = quadro(R.H, a);
   // Fin dove devono arrivare il pavimento e i muri di fianco perche' il quadro non
   // ne esca mai: verso chi guarda, finche' il muro non e' uscito di lato lungo il
@@ -182,8 +208,8 @@ function monta() {
   const L = new Lotto();
   // Il lotto a tratto della stanza ferma, e le penne per scriverci (kit.js, «A TRATTO»).
   const tratto = new Tratto(U);
-  /* E quello del soppalco, che non fa ombra. Sopra ci sono nove scrivanie, la sala
-     svago e la sala riunioni: a farle passare anche dal giro delle ombre il
+  /* E quello del soppalco, che non fa ombra. Sopra ci sono sei scrivanie, la sala
+     giochi e la sala riunioni: a farle passare anche dal giro delle ombre il
      fotogramma sfondava il tetto dei triangoli (office3d-check), e da quella
      distanza l'ombra di un mobile su un pavimento visto di taglio non si legge. La
      gente di sopra la sua ombra la fa ancora. */
@@ -261,12 +287,14 @@ function monta() {
     M.radice.add(riempi, riempi.target);
   }
 
-  // Dietro la stanza non si vede niente: la riempie tutta. Lo sfondo resta per il
-  // fotogramma in cui la scheda ha gia' cambiato misura e la stanza non ancora.
+  // Dietro la stanza non si vede niente: il suo riquadro lo riempie tutto. Lo sfondo
+  // resta per il fotogramma in cui la stanza si sta ancora rimontando.
   const f = tela(512, 512);
   S.sfondo(f.g, 512, 512);
   f.tex.needsUpdate = true;
   M.scena.background = f.tex;
+  // Lo stesso sfondo dipinge le bande attorno al riquadro (vedi riquadro()).
+  M.bande.background = f.tex;
 
   M.specchio.segna();
   M.animali.stanza();
@@ -281,8 +309,9 @@ function monta() {
 function inquadra() {
   const { W, H, WH } = M.R;
   const c = M.camera;
-  const a = aspetto(M.largo, M.alto);
+  const a = aspetto0();
   const Q = quadro(H, a);
+  M.vp = riquadro();
   c.aspect = a;
   c.position.set(W / 2, Q.cz, Q.cy);
   c.quaternion.copy(M.vista.q);
@@ -311,6 +340,7 @@ function adatta() {
   // del lavoro per fotogramma, e a uno e mezzo il tratto regge.
   M.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   M.renderer.setSize(largo, alto, false);
+  M.vp = riquadro();
   if (M.R) inquadra();
   return true;
 }
@@ -333,9 +363,17 @@ function fotogramma(ora) {
   const prima = performance.now();
   try {
     adatta();
-    // La stanza cambia misura a ogni pixel di finestra tirato: si rimonta al
-    // massimo otto volte al secondo, e fra una e l'altra si disegna quella di prima.
-    if (firma() !== M.firma && ora - M.montato > 120) monta();
+    // La stanza si rimonta quando cambia pelle o pianta (una volta per vista, vedi
+    // fit() in office.js): al massimo otto volte al secondo, e fra una e l'altra si
+    // disegna quella di prima. Una scheda che cambia misura non la rimonta piu'.
+    if (firma() !== M.firma && ora - M.montato > 120) {
+      // La stanza rimontata ha la pianta spostata (la scheda si e' stretta o
+      // allargata): la gente non si alza e non attraversa la stanza per tornare al
+      // suo posto, ci si ritrova — riparte dalla stanza piatta com'e' adesso.
+      const misura = M.firma.split(':')[0] !== firma().split(':')[0];
+      monta();
+      if (misura) M.specchio.daCapo();
+    }
     const t = ora / 1000;
     if (!M.calmo) {
       for (const f of M.animazioni) f(t);
@@ -352,10 +390,22 @@ function fotogramma(ora) {
     M.B.sedie();
     // Le ombre si rifanno solo se qualcosa si e' mosso: ferma la stanza, ferma l'ombra.
     // Una volta in piu' appena si ferma, che l'ultima posa sia quella in ombra.
+    // Le bande prima delle ombre: un giro di disegno, anche vuoto, consuma il `needsUpdate` delle ombre.
+    const r = M.renderer;
+    const v = M.vp;
+    const bande = v.w < M.largo - 0.5 || v.h < M.alto - 0.5;
+    if (bande) {
+      r.setScissorTest(false);
+      r.setViewport(0, 0, M.largo, M.alto);
+      r.render(M.bande, M.camera);
+    }
+    r.setViewport(v.x, M.alto - v.y - v.h, v.w, v.h);
+    r.setScissor(v.x, M.alto - v.y - v.h, v.w, v.h);
+    r.setScissorTest(bande);
     const fermo = quieto();
-    if (!fermo || !M.fermo) M.renderer.shadowMap.needsUpdate = true;
+    if (!fermo || !M.fermo) r.shadowMap.needsUpdate = true;
     M.fermo = fermo;
-    M.renderer.render(M.scena, M.camera);
+    r.render(M.scena, M.camera);
   } catch (e) {
     rompi(e);
     return;
@@ -371,6 +421,13 @@ function quieto() {
 }
 
 function sveglia() {
+  // Nascosta: si segna quando, per sapere al ritorno se e' stato un attimo o un pezzo.
+  if (M && document.hidden) M.nascostaDa = M.nascostaDa || Date.now();
+  if (M && !document.hidden && M.nascostaDa) {
+    // Piu' di un paio di secondi dietro: la gente riparte dalla stanza com'e' adesso (vedi `daCapo`).
+    if (Date.now() - M.nascostaDa > 2000 && M.specchio) M.specchio.daCapo();
+    M.nascostaDa = 0;
+  }
   if (!M || M.raf || M.perso || !siVede()) return;
   M.ultimo = performance.now() - 1000 / FPS;
   M.raf = requestAnimationFrame(fotogramma);
@@ -395,7 +452,7 @@ function spegni() {
   if (m.specchio) m.specchio.smonta();
   try {
     via(m.scena);
-    if (m.scena.background && m.scena.background.dispose) m.scena.background.dispose();
+    if (m.bande.background) m.bande.background.dispose();
     m.trama.dispose();
     m.renderer.dispose();
     // Il contesto si restituisce subito: il browser ne tiene pochi, e uno lasciato
@@ -443,6 +500,8 @@ function accendi({ wrap, stage, rotto }) {
     tela: cv,
     renderer,
     scena: new THREE.Scene(),
+    /** Una scena vuota col solo sfondo della pelle: dipinge quello che avanza attorno al riquadro. */
+    bande: new THREE.Scene(),
     camera: new THREE.PerspectiveCamera(LENTE, 1, 50, 9000),
     gente: new THREE.Group(),
     vista: { avanti, su, destra: new THREE.Vector3(1, 0, 0), q },
@@ -559,6 +618,8 @@ window.OFFICE3D = {
       seduti: [...M.specchio.vivi.values()]
         .filter((P) => P.posto && P.posto.tipo === 'banco' && P.sit >= 1 && P.gira >= 1 && P.cam === 0)
         .map((P) => ({ i: P.posto.i, punto: punto(P.a, M.B.banchi[P.posto.i].normale) })),
+      // Quanti stanno seduti del tutto, dovunque e comunque girati: chi si alza (o non si e' ancora seduto) non c'e'.
+      sedute: [...M.specchio.vivi.values()].filter((P) => P.posto && P.sit >= 1).length,
       // Tutti i posti dove ci si siede (scrivanie e sgabelli): `p2` e' dove ci si mette i piedi nella stanza piatta.
       posti: M.B.posti.map((q) => ({ tipo: q.tipo, p2: q.p2 })),
     };
@@ -570,7 +631,7 @@ window.OFFICE3D = {
    */
   vuoto(colore) {
     if (!M) return;
-    if (M.scena.background && M.scena.background.dispose) M.scena.background.dispose();
+    // Lo sfondo della pelle resta alle bande, che lo buttano al prossimo montaggio.
     M.scena.background = new THREE.Color(colore);
   },
   /** Dove cade nella scheda un punto della stanza (unita', `z` in alto), in pixel: per chi deve ritagliare uno scatto attorno a una cosa. */
@@ -614,6 +675,7 @@ window.OFFICE3D = {
   stato() {
     if (!M) return null;
     const e = M.ingombro || { lo: 0, hi: 0, x: 0 };
+    const v = M.vp || { x: 0, y: 0, w: M.largo, h: M.alto };
     const info = M.renderer.info.render;
     return {
       pelle: M.S.nome,
@@ -630,7 +692,9 @@ window.OFFICE3D = {
       // La stanza riempie la scheda: `su` (la cima della vetrata) sta sotto zero e
       // `giu` (dove finisce il pavimento) oltre `alto`. `larga` e' il pavimento fra i
       // due muri sul bordo di sotto; piu' su il quadro lo chiudono i muri stessi.
-      stanza: { su: ((1 - e.hi) / 2) * M.alto, giu: ((1 - e.lo) / 2) * M.alto, larga: e.x * M.largo },
+      // Le misure sono dentro il riquadro (vedi riquadro()): alla prima misura e' tutta la tela.
+      stanza: { su: v.y + ((1 - e.hi) / 2) * v.h, giu: v.y + ((1 - e.lo) / 2) * v.h, larga: e.x * v.w },
+      riquadro: { x: +v.x.toFixed(1), y: +v.y.toFixed(1), w: +v.w.toFixed(1), h: +v.h.toFixed(1) },
       // Il bar com'e' di qua: quante tazze si vedono sulla rastrelliera, nel lavandino e su quali scrivanie, se la macchina versa, se il rubinetto scorre.
       bar: M.specchio.bar(),
       gente: [...M.specchio.vivi].map(([el, P]) => ({
