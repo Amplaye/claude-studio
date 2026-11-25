@@ -263,10 +263,9 @@ window.ROOM = (() => {
     { s: 'sedieTonde', x: 414, b: 158, w: 68, h: 64, piatto: true },
     { s: 'tavoloTondo', x: 428, b: 140, w: 40, h: 30 },
     { s: 'lavagna', x: 410, b: 50, w: 36, h: 30 },
-    // E la porta a vetri, aperta contro la parete: incernierata in fondo al vano e
-    // girata dentro la sala, lungo il lato di chi entra. Ferma i piedi come un mobile:
-    // nel vetro non ci passa nessuno.
-    { s: 'portaVetro', x: 400, b: 194, w: 28, h: 8 },
+    // E la porta a vetri, chiusa nel suo vano (righe 9-11 del muro a vetri). Piatta:
+    // chi entra ci passa, e nel 3D l'anta scorre via mentre passa (arredi.js).
+    { s: 'portaVetro', x: 384, b: 192, w: 16, h: 48, piatto: true },
   ];
 
   /* Le scrivanie. Le prime otto sono quelle di sempre, due file da quattro nel
@@ -325,9 +324,9 @@ window.ROOM = (() => {
    * cornice, cioe' "fuori dallo schermo, verso chi guarda", ed e' da li' che
    * volano le buste. Questa e' una porta vera, con due ante che si aprono.
    */
-  const INGRESSO0 = [240, 254];
-  /** Il vano: bordo sinistro e larghezza, in pixel. Due caselle. */
-  const VANO0 = [224, 32];
+  const INGRESSO0 = [288, 254];
+  /** Il vano: bordo sinistro e larghezza, in pixel. Due caselle, in mezzo al tratto di muro fra la scala (208) e il muro del bar (368). */
+  const VANO0 = [272, 32];
   /** Quanto resta aperta dopo che qualcuno ci e' passato. */
   const PORTA_APERTA = 1600;
 

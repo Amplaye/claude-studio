@@ -353,6 +353,8 @@ export function nuovo(fig, x, y) {
     oy: 0,
     oa: 0,
     porta: 0,
+    /** Sta passando la porta d'ingresso: 'entra' (dalla cabina al salone) o 'esce', o null. */
+    varco: null,
     cam: 0,
     verso: 0,
     visibile: true,
@@ -508,6 +510,8 @@ export function ingressi() {
     /** Sulla soglia: dentro la cabina, a `cabina` [x, y]. */
     soglia: false,
     cabina: null,
+    /** Quanto e' aperta la porta d'ingresso (0..1): si passa il vano solo a porta aperta. */
+    portaAperta: 1,
     /** 2 = a passo svelto (chi va in archivio). */
     passo: 1,
     /** Verso dove si gira chi sta fermo in piedi (radianti, 0 = a sud), o null. */
@@ -695,10 +699,32 @@ export function sposta(P, I, dt, daUltimo = dt) {
   if (P.fuori <= 0) P.tirata = null;
   if (!inPosto) {
     P.porta = verso(P.porta, I.soglia ? 1 : 0, dt * 3.5);
-    if (P.porta > 0.5 && I.cabina) {
-      gx = I.cabina[0];
-      gy = I.cabina[1];
-      fronte = 0;
+    /* La porta d'ingresso si passa dritti, sull'asse del vano, e a porta aperta. Il
+       gemello piatto ci arriva prima (chi lo segue e' indietro di qualche passo) e
+       la apre appena c'e': andandogli dietro si tagliava lo stipite in diagonale, si
+       passava fra le ante ancora chiuse, e chi usciva in ritardo spariva in mezzo
+       alla stanza. Quindi: chi esce va prima davanti alla porta, aspetta che sia
+       aperta, ed entra in cabina; chi entra aspetta in cabina e ne esce dritto fino
+       a un passo dalla soglia, e solo da li' va dietro al gemello. `davanti` e'
+       INGRESSO di room.js: la cabina e' otto dentro il bordo, che e' spesso sedici. */
+    const cab = I.cabina;
+    const davanti = cab ? [cab[0], cab[1] + 22] : null;
+    const aperta = I.portaAperta > 0.85;
+    if (cab && P.porta > 0.5) {
+      P.varco = 'esce';
+      // Gia' nel vano, o sull'asse davanti alla porta aperta: dentro. Se no, prima davanti.
+      const dentro = P.y < cab[1] + 12 && Math.abs(P.x - cab[0]) < 10;
+      const pronto = aperta && Math.abs(P.x - davanti[0]) < 6 && P.y < davanti[1] + 6;
+      if (dentro || pronto) (gx = cab[0]), (gy = cab[1]);
+      else (gx = davanti[0]), (gy = davanti[1]);
+      fronte = Math.PI;
+    } else if (cab && P.varco) {
+      if (P.varco === 'esce' && P.porta <= 0.5 && P.y < cab[1] + 12) P.varco = 'entra';
+      if (P.varco === 'entra' && P.y < davanti[1] - 6) {
+        gx = cab[0];
+        gy = aperta ? davanti[1] : cab[1];
+        fronte = 0;
+      } else P.varco = null;
     } else if (I.sosta && Math.hypot(I.fx - I.tx, I.fy - I.ty) < VICINO) {
       gx = I.sosta.x;
       gy = I.sosta.y;

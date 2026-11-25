@@ -852,14 +852,22 @@ t(
 // restano libere, e i tre impiegati se ne prendono una a testa. Il posto si
 // legge dalla posizione e non da un contatore: -1 vuol dire "in piedi in mezzo
 // alla stanza", che con sei scrivanie vuote non deve succedere.
-const banchi = await page.evaluate(() => {
-  const posti = ROOM.DESKS.map((_, i) => ROOM.posto(i)).map((c) => [c.x + 8, c.y + 24]);
-  return [...document.querySelectorAll('.of-staff')].map((s) => {
-    const x = parseFloat(s.style.left) + 8;
-    const y = parseFloat(s.style.top) + 24;
-    return posti.findIndex(([px, py]) => Math.hypot(px - x, py - y) <= 2);
+// (La porta sta in mezzo al muro fra la scala e il bar, e dalla bacheca dei faldoni
+// alle scrivanie l'ultimo dei quattro ci mette qualche secondo in piu': lo si aspetta.)
+const staffAlBanco = () =>
+  page.evaluate(() => {
+    const posti = ROOM.DESKS.map((_, i) => ROOM.posto(i)).map((c) => [c.x + 8, c.y + 24]);
+    return [...document.querySelectorAll('.of-staff')].map((s) => {
+      const x = parseFloat(s.style.left) + 8;
+      const y = parseFloat(s.style.top) + 24;
+      return posti.findIndex(([px, py]) => Math.hypot(px - x, py - y) <= 2);
+    });
   });
-});
+let banchi = await staffAlBanco();
+for (let i = 0; i < 25 && !banchi.every((b) => b >= 0); i++) {
+  await page.waitForTimeout(400);
+  banchi = await staffAlBanco();
+}
 t(
   banchi.every((i) => i >= 0),
   "un impiegato e' rimasto in piedi con le scrivanie libere: " + banchi.join(', ')
@@ -2069,7 +2077,7 @@ const menuPelli = await page.evaluate(() => {
 });
 t(menuPelli.aperto, 'il bottone delle pelli non apre il menu');
 t(menuPelli.voci === 'classico:true notte:false bali:false', 'il menu delle pelli non dice quale e’ scelta: ' + menuPelli.voci);
-t(menuPelli.nomi === 'Classic / Night in the city / Bali', 'il menu delle pelli non ha i nomi giusti: ' + menuPelli.nomi);
+t(menuPelli.nomi === 'Classic / Miami nights / Bali', 'il menu delle pelli non ha i nomi giusti: ' + menuPelli.nomi);
 t(menuPelli.dentro, 'il menu delle pelli esce dallo schermo');
 const giaMandati = await page.evaluate(() => (window.__sent || []).length);
 await page.keyboard.press('Escape');
@@ -2111,7 +2119,7 @@ const veste = async (nome) => {
   });
 };
 const notte = await veste('notte');
-t(notte.skin === 'notte', 'scelta «Notte in città», la stanza non la indossa: ' + notte.skin);
+t(notte.skin === 'notte', 'scelta «Miami di notte», la stanza non la indossa: ' + notte.skin);
 t(notte.luci === DESKS && notte.tappeto === 0, 'di notte mancano le luci sotto le scrivanie (o c’e’ il tappeto): ' + JSON.stringify(notte));
 // Un pezzo solo: la vetrata in fondo al soppalco non ha piu' la porta in mezzo.
 t(notte.nord === 1 && notte.vetrata, 'di notte il muro di sopra non e’ la vetrata con la citta’: ' + JSON.stringify(notte));

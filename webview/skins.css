@@ -472,15 +472,15 @@
 }
 .of-campione.classico,
 .of-pelle[data-pelle='classico'] {
-  --campione: linear-gradient(180deg, #cf8c4a 0 25%, #8ca86a 25% 50%, #8a4e2c 50% 75%, #3f7a55 75%);
+  --campione: linear-gradient(180deg, #a3b18f 0 25%, #d2ab76 25% 50%, #6e432a 50% 75%, #2f6553 75%);
 }
 .of-campione.notte,
 .of-pelle[data-pelle='notte'] {
-  --campione: linear-gradient(180deg, #3d4375 0 25%, #285468 25% 50%, #262b55 50% 75%, #b04a9c 75%);
+  --campione: linear-gradient(180deg, #3d2766 0 25%, #174a5a 25% 50%, #2b2048 50% 75%, #e8418f 75%);
 }
 .of-campione.bali,
 .of-pelle[data-pelle='bali'] {
-  --campione: linear-gradient(180deg, #ef857a 0 25%, #3f9c97 25% 50%, #f6c3bd 50% 75%, #e64f93 75%);
+  --campione: linear-gradient(180deg, #ebcb9c 0 25%, #efe6d3 25% 50%, #8a5530 50% 75%, #1ba3a6 75%);
 }
 
 /* Il bordo del soppalco e le pareti a vetri della sala riunioni sono gli stessi in

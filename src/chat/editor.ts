@@ -1,6 +1,7 @@
 // The piece that watches the editor: what you selected, which files are around, and
 // how to open a file or a native diff. It all sits here so the rest of the chat
 // doesn't have to know anything about VSCode.
+import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { PickItem } from '../engine/protocol';
@@ -155,96 +156,6 @@ export async function openFile(rel: string, line?: number): Promise<string | und
   }
 }
 
-// ---- l'editor che segue Claude ---------------------------------------------
-//
-// Guardare una chat che racconta modifiche a un codice che non vedi e' il modo piu'
-// scomodo di stare dentro un IDE: il codice vero e' li' di fianco, fermo. Con questo
-// acceso ogni file toccato si apre, scorre alle righe cambiate e le illumina per un
-// paio di secondi.
-//
-// `preserveFocus` e' la riga che rende tutto questo sopportabile: la scheda si apre,
-// scorre e si accende senza mai portarsi via il cursore da dove stai scrivendo.
-// Senza, sarebbe l'editor che ti strappa la tastiera di mano dieci volte per turno.
-
-/** Il colore resta uno solo per tutta la vita dell'estensione: crearne uno per ogni
-    modifica lascia in giro decorazioni che non si spengono piu'. */
-let touchDeco: vscode.TextEditorDecorationType | undefined;
-function deco(): vscode.TextEditorDecorationType {
-  if (!touchDeco) {
-    touchDeco = vscode.window.createTextEditorDecorationType({
-      isWholeLine: true,
-      backgroundColor: new vscode.ThemeColor('diffEditor.insertedLineBackground'),
-      overviewRulerColor: new vscode.ThemeColor('editorOverviewRuler.addedForeground'),
-      overviewRulerLane: vscode.OverviewRulerLane.Left,
-    });
-  }
-  return touchDeco;
-}
-
-/** Ogni file ha il suo timer: due modifiche in fila non devono spegnersi a vicenda. */
-const fading = new Map<string, ReturnType<typeof setTimeout>>();
-
-/**
- * In quale colonna aprire. Mai "quella attiva": se la chat e' aperta come scheda a
- * schermo intero, quella attiva e' la chat, e il file le prenderebbe il posto. Si
- * usa la colonna di un editor di testo gia' aperto, e solo se non ce n'e' nessuno si
- * apre di fianco.
- */
-function column(): vscode.ViewColumn {
-  const ed = vscode.window.visibleTextEditors.find((e) => e.viewColumn != null);
-  return ed?.viewColumn ?? vscode.ViewColumn.Beside;
-}
-
-/**
- * Mostra il file che Claude ha appena toccato e accende le righe.
- *
- * `needle` e' il testo appena scritto: si cerca nel documento perche' gli strumenti
- * di modifica non dicono a che riga hanno scritto — dicono cosa. Se non si trova
- * (riscritture grandi, indentazioni normalizzate) il file si apre lo stesso, in cima:
- * vedere il file giusto senza l'evidenziazione e' meglio che non vedere niente.
- */
-export async function follow(rel: string, needle?: string) {
-  try {
-    const doc = await vscode.workspace.openTextDocument(toUri(rel));
-    const ed = await vscode.window.showTextDocument(doc, {
-      preview: true,
-      preserveFocus: true,
-      viewColumn: column(),
-    });
-    const text = doc.getText();
-    const at = needle && needle.length > 2 ? text.indexOf(needle) : -1;
-    const range =
-      at >= 0
-        ? new vscode.Range(doc.positionAt(at), doc.positionAt(at + needle!.length))
-        : new vscode.Range(0, 0, 0, 0);
-    ed.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-    if (at < 0) return; // niente da illuminare: almeno il file giusto e' davanti
-    ed.setDecorations(deco(), [range]);
-    const key = doc.uri.toString();
-    clearTimeout(fading.get(key));
-    fading.set(
-      key,
-      setTimeout(() => {
-        fading.delete(key);
-        // L'editor puo' essere stato chiuso nel frattempo: si spegne quello che c'e'.
-        for (const e of vscode.window.visibleTextEditors) {
-          if (e.document.uri.toString() === key) e.setDecorations(deco(), []);
-        }
-      }, 2200)
-    );
-  } catch {
-    /* file sparito, binario, o su un disco che non risponde: non e' un errore da mostrare */
-  }
-}
-
-/** Alla chiusura: i timer in volo non devono accendere niente su un editor morto. */
-export function stopFollowing() {
-  for (const tmr of fading.values()) clearTimeout(tmr);
-  fading.clear();
-  touchDeco?.dispose();
-  touchDeco = undefined;
-}
-
 // ---- native diff -----------------------------------------------------------
 // The "before" isn't on disk (the disk already holds the "after"), so it's served
 // from a fake read-only in-memory document.
@@ -302,54 +213,132 @@ export function diagnostics(rel?: string): string {
 // andarla a prendere. E' la sola cosa che un IDE puo' dare a un agente e un terminale
 // no.
 
-/**
- * La firma di un errore: file, messaggio, codice. **Senza la riga**, ed e' il punto —
- * una modifica sposta tutto quello che c'e' sotto, e con la riga dentro ogni errore
- * di prima sembrerebbe nuovo di zecca.
- */
-function sigOf(rel: string, d: vscode.Diagnostic): string {
-  const code = typeof d.code === 'object' ? d.code.value : d.code;
-  return `${rel} ${code ?? ''} ${d.message}`;
-}
-
 /** Solo gli errori veri: un avviso non e' qualcosa per cui svegliare nessuno. */
 const isError = (d: vscode.Diagnostic) => d.severity === vscode.DiagnosticSeverity.Error;
 
-/** Com'erano le cose prima. Si scatta su tutto: quali file verranno toccati non si sa ancora. */
-export function errorSnapshot(): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>();
-  for (const [uri, list] of vscode.languages.getDiagnostics()) {
-    const rel = vscode.workspace.asRelativePath(uri, false);
-    const sigs = new Set(list.filter(isError).map((d) => sigOf(rel, d)));
-    if (sigs.size) out.set(uri.fsPath, sigs);
+/**
+ * Un nome solo per file. La CLI scrive `C:\x` o `C:/x`, VSCode tiene `c:\x`: con le
+ * due forme come chiavi diverse, su Windows la fotografia di prima non si ritrovava
+ * mai, e ogni errore vecchio di un file toccato tornava indietro come nuovo.
+ */
+export const fileKey = (p: string) => toUri(p).fsPath;
+
+/**
+ * Un errore: dove sta, per chi legge, e la sua firma — file, codice, messaggio.
+ * **Senza la riga** nella firma, ed e' il punto: una modifica sposta tutto quello che
+ * c'e' sotto, e con la riga dentro ogni errore di prima sembrerebbe nuovo di zecca.
+ */
+interface Err {
+  rel: string;
+  sig: string;
+  row: string;
+}
+
+const TS_FILE = /\.[cm]?[jt]sx?$/i;
+
+/**
+ * Gli errori di un file, adesso.
+ *
+ * TypeScript calcola gli errori solo dei file aperti in una scheda (`shouldValidate`
+ * nella sua estensione): di quello che Claude scrive a schede chiuse — quasi tutto —
+ * `getDiagnostics` non sa niente, e l'autofix restava muto. Per JS/TS si chiede
+ * quindi a tsserver direttamente, che risponde per qualunque documento l'editor
+ * abbia aperto, anche senza mostrarlo. Gli altri linguaggi restano quelli che
+ * l'editor gia' conosce. shortcut: Python, Go & co. a schede chiuse non si vedono,
+ * da allargare se qualcuno li usa con l'autofix.
+ */
+async function errorsIn(fsPath: string): Promise<Err[]> {
+  const uri = vscode.Uri.file(fsPath);
+  const rel = vscode.workspace.asRelativePath(uri, false);
+  const out: Err[] = [];
+  const add = (line: number, col: number, code: unknown, msg: string) =>
+    out.push({ rel, sig: `${rel} ${code ?? ''} ${msg}`, row: `${rel}:${line}:${col} ${msg}` });
+  let fromTs = false;
+  if (TS_FILE.test(fsPath)) {
+    try {
+      await vscode.workspace.openTextDocument(uri);
+      for (const kind of ['syntacticDiagnosticsSync', 'semanticDiagnosticsSync']) {
+        const r = await vscode.commands.executeCommand<any>('typescript.tsserverRequest', kind, { file: uri });
+        if (!Array.isArray(r?.body)) throw new Error('no tsserver');
+        for (const d of r.body) {
+          if (d.category === 'error') add(d.start?.line ?? 0, d.start?.offset ?? 0, d.code, String(d.text));
+        }
+      }
+      fromTs = true;
+    } catch {
+      out.length = 0; // niente TypeScript (o file sparito): restano le diagnostiche dell'editor
+    }
+  }
+  for (const d of vscode.languages.getDiagnostics(uri)) {
+    // Quelli di TypeScript li ha gia' dati tsserver: contarli due volte farebbe due errori di uno.
+    if (!isError(d) || (fromTs && d.source === 'ts')) continue;
+    const code = typeof d.code === 'object' ? d.code.value : d.code;
+    add(d.range.start.line + 1, d.range.start.character + 1, code, d.message);
   }
   return out;
+}
+
+/**
+ * Com'era un file prima che uno strumento lo scrivesse: le firme dei suoi errori.
+ * Si prende nel PreToolUse (vedi il controller), file per file, perche' una
+ * fotografia di tutto a inizio turno vede solo i file aperti in una scheda.
+ */
+export async function errorBaseline(fsPath: string): Promise<string[]> {
+  try {
+    return (await errorsIn(fsPath)).map((e) => e.sig);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Il documento dice quello che c'e' sul disco? Claude scrive sul disco, e l'editor
+ * se ne accorge un attimo dopo: chiedere gli errori prima vorrebbe dire chiederli
+ * sul testo vecchio. Si aspetta un poco, non per sempre.
+ */
+async function caughtUp(fsPath: string) {
+  const plain = (s: string) => s.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  for (let i = 0; i < 15; i++) {
+    let disk: string;
+    try {
+      disk = await fs.readFile(fsPath, 'utf8');
+    } catch {
+      return; // sparito: non c'e' niente da aspettare
+    }
+    const doc = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === fsPath);
+    // Non aperto: chi lo apre adesso lo legge gia' giusto. Con modifiche tue non salvate
+    // l'editor non lo ricarica, e aspettarlo sarebbe inutile.
+    if (!doc || doc.isDirty || plain(doc.getText()) === plain(disk)) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
 }
 
 /**
  * Gli errori comparsi *adesso* nei file che questo turno ha toccato.
  *
  * Due filtri, e servono tutti e due. Solo i file toccati: un progetto con duecento
- * errori suoi non e' una cosa che ti e' stata chiesta di sistemare. E solo le firme
- * che prima non c'erano: un errore che stava li' da ieri, in un file che oggi e'
- * stato modificato per altro, resta roba di ieri.
+ * errori suoi non e' una cosa che ti e' stata chiesta di sistemare. E solo quelli
+ * che prima non c'erano, contati: un errore che stava li' da ieri resta roba di
+ * ieri, ma se ce n'era uno e adesso ce ne sono due uguali, uno e' nuovo.
  */
-export function newErrors(
+export async function newErrors(
   files: Iterable<string>,
-  before: Map<string, Set<string>>
-): { text: string; count: number; files: string[] } {
+  before: Map<string, Promise<string[]>>
+): Promise<{ text: string; count: number; files: string[] }> {
   const rows: string[] = [];
   const hit = new Set<string>();
-  for (const fsPath of files) {
-    const uri = vscode.Uri.file(fsPath);
-    const rel = vscode.workspace.asRelativePath(uri, false);
-    const was = before.get(fsPath) ?? new Set<string>();
-    for (const d of vscode.languages.getDiagnostics(uri)) {
-      if (!isError(d)) continue;
-      const sig = sigOf(rel, d);
-      if (was.has(sig)) continue;
-      hit.add(rel);
-      rows.push(`${rel}:${d.range.start.line + 1}:${d.range.start.character + 1} ${d.message}`);
+  for (const key of new Set([...files].map(fileKey))) {
+    await caughtUp(key);
+    const left = new Map<string, number>();
+    for (const s of (await before.get(key)) ?? []) left.set(s, (left.get(s) ?? 0) + 1);
+    for (const e of await errorsIn(key)) {
+      const n = left.get(e.sig) ?? 0;
+      if (n) {
+        left.set(e.sig, n - 1);
+        continue;
+      }
+      hit.add(e.rel);
+      rows.push(e.row);
     }
   }
   // Un tetto c'e' perche' una modifica sbagliata in un file di tipi ne accende

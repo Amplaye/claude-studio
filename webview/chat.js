@@ -4148,7 +4148,6 @@
     paintLang();
     paintSound();
     paintVol();
-    $('cfgFollow').checked = !!prefs.follow;
     $('cfgAutofix').checked = !!prefs.autofix;
     $('cfgRecall').checked = prefs.memoryRecall !== false;
     $('cfgAway').checked = !!prefs.onlyWhenAway;
@@ -4229,7 +4228,6 @@
     push({ volume: Number(e.target.value) / 100 });
     previewSound();
   });
-  $('cfgFollow').addEventListener('change', (e) => push({ follow: e.target.checked }));
   $('cfgAutofix').addEventListener('change', (e) => push({ autofix: e.target.checked }));
   $('cfgRecall').addEventListener('change', (e) => push({ memoryRecall: e.target.checked }));
   $('cfgAway').addEventListener('change', (e) => push({ onlyWhenAway: e.target.checked }));

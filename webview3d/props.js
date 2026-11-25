@@ -313,14 +313,15 @@ export function costruisci(K) {
       const a1 = capo(perX ? m.x + m.w : m.y + m.h, 1);
       const m2 = SPESSO / 2;
       if (m.k === 'vetro') {
-        // La sala riunioni ha le pareti a vetri: lo zoccolo basso, i montanti, il
-        // traverso in cima, e il vetro (vetri(), in fondo a questa funzione).
-        blocco(pt, ...punto(a0, asse - m2), ...punto(a1, asse + m2), z, z + 6, C.wall, { r: 0.02 });
+        // La sala riunioni e' tutta a vetri, da terra al soffitto di vetro: un profilo
+        // sottile a terra, i montanti, il traverso in cima, e il vetro (in fondo a
+        // questa funzione).
+        blocco(pt, ...punto(a0, asse - 1.2), ...punto(a1, asse + 1.2), z, z + 2, C.infisso);
         for (let a = a0; a <= a1 + 0.1; a += Math.max(12, (a1 - a0) / Math.max(1, Math.round((a1 - a0) / 24)))) {
           blocco(pt, ...punto(a - 1, asse - 1), ...punto(a + 1, asse + 1), z, z + VETRO_H, C.infisso);
         }
         blocco(pt, ...punto(a0, asse - 1.2), ...punto(a1, asse + 1.2), z + VETRO_H - 2, z + VETRO_H, C.infisso);
-        vetrate.push([...punto(a0, asse), ...punto(a1, asse), z + 6, z + VETRO_H - 2]);
+        vetrate.push([...punto(a0, asse), ...punto(a1, asse), z + 2, z + VETRO_H - 2]);
         continue;
       }
       blocco(pt, ...punto(a0, asse - m2), ...punto(a1, asse + m2), z, z + DIVISORIO, C.wall, { r: 0.03 });
@@ -344,7 +345,51 @@ export function costruisci(K) {
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: C.vetro || '#cfeef6', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
       m.renderOrder = 2;
       K.radice.add(m);
+      tetto();
     }
+  }
+
+  /* Il tetto della sala riunioni, di vetro anche lui: dalle pareti a vetri al muro
+     di fuori e alla vetrata di fondo, all'altezza del traverso. Un vetro appena
+     tinto con due riflessi in diagonale, e l'orditura sottile dei montanti: la
+     camera ci guarda attraverso, e chi e' in riunione si vede. Non fa ombra e non
+     scrive la profondita'. */
+  function tetto() {
+    const x0 = Math.min(...vetrate.flatMap((v) => [v[0], v[2]]));
+    const y1 = Math.max(...vetrate.flatMap((v) => [v[1], v[3]]));
+    const x1 = W - 16;
+    const y0 = 16;
+    const zt = vetrate[0][5] + 2;
+    const { g, tex } = K.tela(128, 128);
+    g.fillStyle = C.vetro || '#cfeef6';
+    g.fillRect(0, 0, 128, 128);
+    g.fillStyle = C.vetroRiflesso || '#ffffff';
+    for (const [a, b] of [[20, 34], [52, 58]]) {
+      g.beginPath();
+      g.moveTo(a, 128);
+      g.lineTo(a + 70, 0);
+      g.lineTo(b + 70, 0);
+      g.lineTo(b, 128);
+      g.fill();
+    }
+    tex.needsUpdate = true;
+    const lastra = new THREE.Mesh(
+      new THREE.PlaneGeometry(x1 - x0, y1 - y0),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    );
+    lastra.rotation.x = -Math.PI / 2;
+    lastra.position.set((x0 + x1) / 2, zt, (y0 + y1) / 2);
+    lastra.renderOrder = 3;
+    lastra.name = 'tetto-vetro';
+    K.radice.add(lastra);
+    B.tetto = { x0, x1, y0, y1, z: zt };
+    // L'orditura: il telaio sui lati senza parete a vetri (i traversi delle pareti fanno gli altri due) e poche
+    // travette sottili da un fianco all'altro, nel lotto dei muri (niente ombra). Fitta in due versi era una
+    // gabbia, e da davanti a dietro le travette in prospettiva erano bastoni di sbieco sopra il tavolo.
+    blocco(pm, x0, y0, x1, y0 + 1.4, zt - 0.6, zt + 0.8, C.infisso);
+    blocco(pm, x1 - 1.4, y0, x1, y1, zt - 0.6, zt + 0.8, C.infisso);
+    const passo = (y1 - y0) / Math.max(1, Math.round((y1 - y0) / 48));
+    for (let y = y0 + passo; y < y1 - 4; y += passo) blocco(pm, x0, y - 0.4, x1, y + 0.4, zt - 0.3, zt + 0.6, C.infisso);
   }
   /** Le pareti a vetri: quanto sono alte (due metri e venti), e i pezzi raccolti da divisori(). */
   const VETRO_H = 66;
@@ -397,8 +442,10 @@ export function costruisci(K) {
     B.porta = {
       /** `u` da 0 (chiusa) a 1 (aperta): le ante girano sul perno e finiscono contro i fianchi della cabina. */
       apri(u) {
+        this.u = u;
         for (const a of ante) a.g.rotation.y = -a.s * u * 1.5;
       },
+      u: 0,
       /** Dove sta in piedi chi aspetta dentro la cabina, prima di entrare: nello spessore del bordo, che e' a pavimento zero (quota.js). */
       cabina: [m, R.SOPPALCO.y1 - 8],
     };

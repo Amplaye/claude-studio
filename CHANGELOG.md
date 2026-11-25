@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.40.2
+
+- **Impegno coi testi di Claude Code**: Low, Medium, High, Extra high, Max, con le
+  stesse spiegazioni di `/effort` (in italiano tradotte alla lettera).
+- **Via "l'editor segue Claude"**: impostazione, levetta e codice.
+- **Correzione automatica degli errori che introduce, davvero**: su Windows gli
+  errori vecchi tornavano come nuovi (percorsi `c:\` contro `C:\`), TypeScript a
+  schede chiuse non si vedeva, e le modifiche dei sub-agent erano ignorate.
+- **Sala riunioni tutta di vetro**, fino al soffitto e col tetto trasparente; la
+  porta e' chiusa e scorre quando qualcuno passa.
+- **Porta d'ingresso centrata** fra la scala e il bar, e chi entra o esce passa
+  davvero dalla porta aperta, dritto, senza sparire a meta' stanza.
+- **Visuale piu' vicina**, circa un ottavo.
+- **Pelli rifatte**: Classico salvia, noce e ottone; Bali teak, sabbia e cementine;
+  Notte diventa «Miami di notte», neon rosa e ciano. I panorami si muovono tutti.
+
 ## 0.40.0
 
 - **Ufficio fermo.** Aprire la barra laterale (Esplora, Estensioni) non sposta piu'

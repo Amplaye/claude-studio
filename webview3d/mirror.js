@@ -56,6 +56,7 @@ export function specchio(M) {
   const v3 = new THREE.Vector3();
   let geo = { k: 1, ox: 0, oy: 0 };
   let portaU = 0;
+  let vetroU = 0;
 
   /** Un punto della stanza → dove cade nella scheda, e quanti pixel vale li' un'unita'. `z` e' dal pavimento che c'e' li' (quota.js). */
   function proietta(x, y, z) {
@@ -425,9 +426,11 @@ export function specchio(M) {
       const I = P.I;
       I.gente = gente;
       I.banchi = banchi;
+      I.portaAperta = portaU;
       // Uscito dalla porta: il bottone non c'e' piu', ma lui finisce di entrare in cabina.
       if (!visti.has(el)) {
-        if (!I.soglia || !P.visibile || (P.addio = P.addio || t) < t - 2.5) {
+        // (Chi era rimasto indietro ha qualche secondo per arrivare alla porta ed entrare in cabina.)
+        if (!I.soglia || !P.visibile || (P.addio = P.addio || t) < t - 6) {
           muore(el, P);
           continue;
         }
@@ -665,8 +668,20 @@ export function specchio(M) {
       b.accendi(c && c.contains('working') ? 'working' : c && c.contains('on') ? 'on' : 'off');
     });
     const porta = stage.querySelector('.of-porta');
-    portaU = verso(portaU, porta && porta.classList.contains('aperta') ? 1 : 0, dt * 3.2);
+    // Aperta quando la apre la stanza piatta, e finche' qualcuno di qua sta passando il vano (gesti.js, `varco`): chi segue il gemello ci arriva dopo di lui.
+    let passa = false;
+    for (const P of vivi.values()) if (P.varco && Math.hypot(P.x - M.B.porta.cabina[0], P.y - M.B.porta.cabina[1]) < 40) passa = true;
+    portaU = verso(portaU, passa || (porta && porta.classList.contains('aperta')) ? 1 : 0, dt * 3.2);
     M.B.porta.apri(ease(portaU));
+    // La porta a vetri della sala riunioni non ha un gemello piatto: si apre quando
+    // qualcuno ci arriva a un metro e mezzo (al suo piano), e si richiude dietro di lui.
+    const pv = M.B.portaVetro;
+    if (pv) {
+      let vicino = false;
+      for (const P of vivi.values()) if (P.visibile !== false && Math.hypot(P.x - pv.centro[0], P.y - pv.centro[1]) < 45 && Math.abs(quota(P.x, P.y) - pv.z) < 10) vicino = true;
+      vetroU = verso(vetroU, vicino ? 1 : 0, dt * (vicino ? 3.5 : 1.6));
+      pv.apri(ease(vetroU));
+    }
 
     for (const q of M.B.posti) if (q.lap) q.lap.visible = false;
     for (const n of stage.querySelectorAll('.of-portatile')) {

@@ -642,7 +642,7 @@ export function mobili(K, B) {
     else continue;
     fatti.add(m.s);
   }
-  const DIS = { cestino, macchina, lavandino, bancone: () => {}, ...arredi(K) };
+  const DIS = { cestino, macchina, lavandino, bancone: () => {}, ...arredi(K, B) };
   for (const m of R.DISEGNATI) {
     if (!DIS[m.s]) continue;
     DIS[m.s](m);

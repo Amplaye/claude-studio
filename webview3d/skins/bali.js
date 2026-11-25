@@ -1,47 +1,46 @@
-/* Claude Studio — l'ufficio in 3D, la pelle «Bali».
+/* Claude Studio — l'ufficio in 3D, la pelle «Bali»: il resort.
  *
  * L'interfaccia di una pelle e' scritta in cima a skins/notte.js: qui ci sono solo i
- * valori di questa. Le tinte sono quelle di `[data-skin='bali']` in webview/skins.css —
- * il miele dei mobili, il teak chiaro, il bambu' dei muri, il turchese del mare —
- * cosi' la stanza piatta e questa dicono la stessa cosa.
+ * valori di questa.
  *
- * E' lo stesso libro illustrato della stanza di legno (skins/classico.js), in
- * un'altra pagina: tinte piatte, e fuori dalla vetrata il mare — il vulcano nella
- * foschia, un'isola, una barca, le palme sulla spiaggia, il sole coi suoi raggi e le
- * nuvole che passano. Di giorno: niente neon e niente aloni. Nella stanza piatta
- * mobili, pavimento, muri e tappeto sono tutti dello stesso miele, e li' li stacca
- * il contorno; qui lo fa anche il colore: il pavimento e' il piu' chiaro, i mobili
- * sono piu' carichi, e le sedie hanno il turchese del mare.
+ * Una villa sul mare, non una gelateria: muri color sabbia calda con le cornici di
+ * calce, il teak scuro a doghe larghe nel salone, cementine bianche e turchesi nelle
+ * stanze di sotto, pietra chiara sul soppalco, mobili di teak miele, sedie turchese come
+ * la laguna e il divano verde palma. Gli infissi sono di teak. Fuori dalla vetrata il
+ * mare dei tropici nel pomeriggio, e si muove: le onde, i luccichii sulla scia del
+ * sole, la risacca sulla battigia, le palme al vento, una barca a vela e una piroga
+ * che passano, i gabbiani.
  */
 import { G, INK, rnd, TAU, U } from '../kit.js';
+import { disco, grana, misure, ovale, panoramaVivo, riflessi, sole, uccello } from './vivo.js';
 
 const C = {
   // la stanza
   slab: '#7d5a2e', vuoto: '#3d2a17',
-  // I muri corallo e la ringhiera bianca dell'ufficio rifatto dall'amico.
-  wall: '#ef857a', wallHi: '#f9ab9f', wallLo: '#cf6459', infisso: '#b4683c', ringhiera: '#eef0f0',
-  divano: '#e8508f', divanoLo: '#bf3a72', cartello: '#2f7f88', vetro: '#cfeef6',
-  // i mobili
-  wood: '#dc9648', woodTop: '#eeb163', woodHi: '#ffdc98', woodLo: '#b47638', woodDk: '#2f6f72',
-  chair: '#e8508f', chairLo: '#6f4a55',
-  leaf: '#d6a45c', leafHi: '#ecc98e', leafLo: '#a77a3e', porta: '#a8793c', cabina: '#4a3520', pomello: '#fff6dc',
+  wall: '#ebcb9c', wallHi: '#fbf2df', wallLo: '#c99f6c', infisso: '#6e4526', ringhiera: '#f7f1e4',
+  divano: '#2e8a57', divanoLo: '#1d6340', cartello: '#1d7f84', vetro: '#cdf1ef',
+  // i mobili: teak miele, che sui tappeti chiari e sulla pietra si stacca
+  wood: '#b07440', woodTop: '#c4884e', woodHi: '#e2ae72', woodLo: '#7e4f2a', woodDk: '#1f7c7c',
+  chair: '#1ba3a6', chairLo: '#0d6467',
+  leaf: '#8c5a30', leafHi: '#a8703f', leafLo: '#6a4322', porta: '#7a4a26', cabina: '#3a2614', pomello: '#e2c06a',
   // il computer
   off: '#2e2620', bezel: '#5a4632', monLo: '#3d2e20', ink: '#3d2a17', tasti: '#fffaf0',
   // il bar, la fontanella, le piante
-  cream: '#fffaf0', steel: '#a9b4b8', carta: '#fffaf0',
-  mach: '#4f3f3a', machHi: '#6a5750', machLo: '#352a27', spia: '#ff8a65',
+  cream: '#fffaf0', steel: '#b4b8b2', carta: '#fffaf0',
+  mach: '#3f5c58', machHi: '#56766f', machLo: '#2b403d', spia: '#ff8a65',
   jar: '#22b3c4', jarHi: '#a6e4f5',
   stone: '#e3dccb', stoneLo: '#b9ae95', soil: '#5a3d24', steam: '#ffffff',
   acqua: ['#1d8f95', '#3ec7c4', '#c9fbf6'],
-  verde: ['#1f7a3e', '#2c9a4c', '#44b85c', '#7ad66e'], fiore: '#ff6f91',
-  vasi: ['#f3ecdc', '#e0603c', '#22b3c4', '#c8743c', '#3f9fd8', '#ffb347'],
-  faldoni: ['#22b3c4', '#ff8a65', '#ffd36b', '#fffaf0', '#4fae5a', '#e0603c'],
+  verde: ['#1f6b3e', '#2c8a4c', '#3fa85a', '#6cc66a'], fiore: '#ff7a8a',
+  vasi: ['#f3ecdc', '#c8693c', '#1ba3a6', '#8c5a30', '#2e8a57', '#e2c06a'],
+  faldoni: ['#1ba3a6', '#ff8a65', '#e2c06a', '#fffaf0', '#2e8a57', '#c8693c'],
+  pingpong: '#1d7f84', campo: '#2e8a57',
 };
 
-// ---- il pavimento (skins.css: pietra bianca di sopra, teak chiaro a doghe nel salone)
+// ---- il pavimento: cementine nelle due stanze di sotto, teak nel salone
 const F = {
-  fuga: '#e8a49c', scacchi: ['#fdf3f1', '#f4b8c4'], luce: 'rgba(255,255,255,0.35)',
-  doghe: ['#f8cbc4', '#f4c0b9', '#f9d2cc', '#f1bab3', '#f6c6bf'], giunto: '#e09a91', vena: 'rgba(200,110,100,0.16)', riflesso: 'rgba(255,245,240,0.4)',
+  fuga: '#d9d0bf', cemento: '#f5efe2', cerchio: '#8fcfca', cerchioLo: '#5fb5b0', petalo: '#bfe3dc', cuore: '#e8b878',
+  doghe: ['#8a5530', '#945c34', '#7f4e2b', '#9c643a', '#865330'], giunto: '#5a3418', fibra: 'rgba(50,25,10,0.2)', chiaro: 'rgba(255,220,170,0.1)', riflesso: 'rgba(255,230,190,0.2)',
   ghiaia: '#f3ecdc', ghiaiaLo: '#d2c5a4',
 };
 
@@ -50,29 +49,71 @@ function pavimento(g, R) {
     g.fillStyle = c;
     g.fillRect(x, y, w, h);
   };
-  // Il fondo di sotto, fra l'angolo coi faldoni e il bar: scacchi rosa e bianchi da
-  // ottanta centimetri, contati dalla linea di mezzo (allargando la stanza se ne
-  // aggiungono ai lati e nessuno cambia tinta).
+  // Le due stanze di sotto: cementine da ottanta centimetri, contate dalla linea di
+  // mezzo. Su ognuna un quarto di cerchio turchese per angolo — quattro cementine
+  // fanno un cerchio intero — e in mezzo un fiore a quattro petali.
   r(0, 0, R.W, R.MEZZO, F.fuga);
   const lato = 24;
-  for (let y = 16, j = 0; y < R.MEZZO; y += lato, j++) {
+  for (let y = 16; y < R.MEZZO; y += lato) {
     for (let x = R.W / 2 - Math.ceil(R.W / 2 / lato) * lato; x < R.W; x += lato) {
-      r(x, y, lato, Math.min(lato, R.MEZZO - y), F.scacchi[(Math.round((x - R.W / 2) / lato) + j) & 1]);
-      r(x + 1.2, y + 1.2, lato - 2.4, 0.55, F.luce);
+      const hh = Math.min(lato, R.MEZZO - y);
+      g.save();
+      g.beginPath();
+      g.rect(x + 0.3, y + 0.3, lato - 0.6, hh - 0.6);
+      g.clip();
+      r(x, y, lato, hh, F.cemento);
+      for (const [cx, cy] of [
+        [x, y],
+        [x + lato, y],
+        [x, y + lato],
+        [x + lato, y + lato],
+      ]) {
+        for (const [rr, c] of [
+          [6.5, F.cerchio],
+          [5.4, F.cemento],
+          [3.2, F.cerchioLo],
+        ]) {
+          g.fillStyle = c;
+          g.beginPath();
+          g.arc(cx, cy, rr, 0, TAU);
+          g.fill();
+        }
+      }
+      const [mx, my] = [x + lato / 2, y + lato / 2];
+      for (let k = 0; k < 4; k++) {
+        g.fillStyle = F.petalo;
+        g.beginPath();
+        g.ellipse(mx + Math.cos((k * TAU) / 4) * 3.2, my + Math.sin((k * TAU) / 4) * 3.2, 3.2, 1.6, (k * TAU) / 4, 0, TAU);
+        g.fill();
+      }
+      g.fillStyle = F.cuore;
+      g.beginPath();
+      g.arc(mx, my, 1.3, 0, TAU);
+      g.fill();
+      g.restore();
     }
   }
-  // Il salone: doghe di teak larghe quaranta centimetri e lunghe, tagliate dove
-  // capita, e su ognuna qualche venatura corta tirata a mano.
-  for (let y = R.MEZZO, j = 0; y < R.H; y += 12, j++) {
+  // Il salone: teak a doghe larghe trenta centimetri e lunghe, tagliate dove capita,
+  // la fibra mossa e la testa piu' chiara.
+  for (let y = R.MEZZO, j = 0; y < R.H; y += 9, j++) {
     for (let x = -rnd('testa', j) * 60, i = 0; x < R.W; i++) {
       const w = 40 + rnd('doga', j, i) * 34;
-      r(x, y, w + 0.5, 12, F.doghe[Math.floor(rnd('tinta', j, i) * F.doghe.length)]);
-      for (let k = 0; k < 3; k++) r(x + 3 + rnd('vx', j, i, k) * (w - 22), y + 2.2 + rnd('vy', j, i, k) * 7.6, 6 + rnd('vw', j, k) * 12, 0.35, F.vena);
-      r(x, y, 0.5, 12, F.giunto);
+      r(x, y, w + 0.5, 9, F.doghe[Math.floor(rnd('tinta', j, i) * F.doghe.length)]);
+      r(x, y, w * 0.3, 9, F.chiaro);
+      g.strokeStyle = F.fibra;
+      g.lineWidth = 0.22;
+      for (let k = 0; k < 4; k++) {
+        const fy = y + 1.3 + k * 2 + rnd('fy', j, i, k) * 0.8;
+        g.beginPath();
+        g.moveTo(x + 1, fy);
+        g.bezierCurveTo(x + w * 0.3, fy + (rnd('f1', j, i, k) - 0.5) * 1.8, x + w * 0.7, fy + (rnd('f2', j, i, k) - 0.5) * 1.8, x + w - 1, fy);
+        g.stroke();
+      }
+      r(x, y, 0.45, 9, F.giunto);
       x += w;
     }
-    r(0, y, R.W, 0.6, F.giunto);
-    r(0, y + 0.6, R.W, 0.4, F.riflesso);
+    r(0, y, R.W, 0.5, F.giunto);
+    r(0, y + 0.5, R.W, 0.35, F.riflesso);
   }
   r(R.VANO[0], 8, R.VANO[1], 8, C.vuoto);
   for (const q of R.ghiaia) {
@@ -90,273 +131,294 @@ function pavimento(g, R) {
 
 /* ---- il mare dalla vetrata ----
  *
- * Come il paese della stanza di legno, si dipinge in METRI dal pavimento e con la x
- * contata dalla linea di mezzo: l'orizzonte sta sempre a due metri e mezzo, tutto
- * quello che la vetrata guadagna in altezza e' cielo, e allargando la scheda la
- * spiaggia si scopre ai lati senza rimescolarsi.
+ * Come la campagna della stanza classica, si dipinge in METRI dal pavimento e con la
+ * x contata dalla linea di mezzo (vivo.js, `misure`): l'orizzonte sta sempre a due
+ * metri e mezzo, tutto quello che la vetrata guadagna in altezza e' cielo, e
+ * allargando la scheda la spiaggia si scopre ai lati senza rimescolarsi.
  *
- * Dal fondo venendo avanti: il cielo col sole, un banco di nuvole sull'orizzonte,
- * il vulcano nella foschia, le isole, il mare a fasce che schiarisce verso riva con
- * le sue onde e la barca, la battigia, la sabbia, e davanti le palme. Sta fermo:
- * ridipingere il mare ogni secondo era tutta la trama da rimandare alla scheda
- * grafica, e un mare disegnato le onde le ha gia'. I montanti e le nuvole li mette
- * il motore; i due muri di fianco sono pieni, come nelle altre due pelli.
+ * Fermi: il cielo, il banco di nuvole, il vulcano e le isole. Si muove il resto,
+ * dal sole in giu' (vivo.js): il mare a fasce, le onde, i luccichii, le barche, la
+ * risacca, le palme, i gabbiani.
  */
-const CIELO = ['#37abe6', '#93dcf4', '#e9fbff'];
-const MARE = ['#1697b4', '#22b3c4', '#55d2d3', '#9ee9e2'];
-const SABBIA = ['#f6e7bd', '#e7d19c'];
-const FRONDA = ['#17603c', '#1f7a4a', '#2c9a55', '#48b563'];
+const CIELO = ['#2a9fd6', '#8ad6ef', '#fdf0d4'];
+const MARE = ['#0e7896', '#149db2', '#34c2c0', '#7fded2'];
+const SABBIA = ['#f4e3bc', '#e2c995', '#cfae78'];
+const FRONDA = ['#145a36', '#1d7445', '#2a9150', '#45ad5e'];
 const ORIZZONTE = 2.5;
-/** Da dove si comincia a contare isole, onde e palme: piu' a sinistra di qualunque stanza. */
 const LONTANO = -40;
 
 function vetrata(g, w, h, lato, info = {}) {
   if (lato !== 'n') return false;
-  const z0 = (info.z0 || 0) / U;
-  const X = w / U / 2;
-  const alto = z0 + h / U;
-  // Dove la scheda taglia la vetrata: il sole sta un metro sotto, cosi' si vede
-  // sempre — meno, in una scheda larga, dove un metro sotto c'e' gia' il traverso. E
-  // sta appena a sinistra della porta, sul mare aperto, dove di palme non ce ne
-  // sono: il suo riflesso scende libero fino a riva.
-  const cima = info.cima ? info.cima / U : alto - 0.5;
-  const sole = [-1, cima - Math.min(1, Math.max(0.4, (cima - 3.13) * 0.6))];
-  g.save();
-  g.translate(w / 2, h);
-  g.scale(U, -U);
-  g.translate(0, -z0);
-  g.lineCap = 'round';
-
-  const cielo = g.createLinearGradient(0, Math.max(alto, 5), 0, ORIZZONTE);
-  cielo.addColorStop(0, CIELO[0]);
-  cielo.addColorStop(0.6, CIELO[1]);
-  cielo.addColorStop(1, CIELO[2]);
-  g.fillStyle = cielo;
-  g.fillRect(-X, z0, 2 * X, alto - z0);
-  // Il sole: il suo tepore, dodici raggi lunghi e corti, il disco.
-  const al = g.createRadialGradient(sole[0], sole[1], 0, sole[0], sole[1], 1.5);
-  al.addColorStop(0, 'rgba(255,246,204,0.95)');
-  al.addColorStop(0.3, 'rgba(255,240,190,0.5)');
-  al.addColorStop(1, 'rgba(255,240,190,0)');
-  g.fillStyle = al;
-  g.fillRect(sole[0] - 1.5, sole[1] - 1.5, 3, 3);
-  g.fillStyle = 'rgba(255,244,196,0.62)';
-  for (let i = 0; i < 12; i++) {
-    const a = (i * TAU) / 12 + 0.12;
-    const r = i % 2 ? 0.56 : 0.78;
-    g.beginPath();
-    g.moveTo(sole[0] + Math.cos(a - 0.085) * 0.33, sole[1] + Math.sin(a - 0.085) * 0.33);
-    g.lineTo(sole[0] + Math.cos(a) * r, sole[1] + Math.sin(a) * r);
-    g.lineTo(sole[0] + Math.cos(a + 0.085) * 0.33, sole[1] + Math.sin(a + 0.085) * 0.33);
-    g.fill();
-  }
-  const disco = (x, y, r, c) => {
-    g.fillStyle = c;
-    g.beginPath();
-    g.arc(x, y, r, 0, TAU);
-    g.fill();
-  };
-  const ovale = (x, y, rx, ry, c) => {
-    g.fillStyle = c;
-    g.beginPath();
-    g.ellipse(x, y, rx, ry, 0, 0, TAU);
-    g.fill();
-  };
-  disco(sole[0], sole[1], 0.3, '#fff8d8');
-  /** Una fila di cose contate da LONTANO: `fn(x, i)` per quelle che cadono nel muro. */
+  const { X, z0, alto, cima, Xv, cimaV, metri } = misure(w, h, info, 3.6);
+  // Il sole sta appena a sinistra della porta, sul mare aperto, dove di palme non ce
+  // ne sono: il suo riflesso scende libero fino a riva.
+  const astro = [-1, cima - Math.min(1, Math.max(0.4, (cima - 3.13) * 0.6))];
   const fila = (seme, passo, gioco, fn) => {
     for (let x = LONTANO, i = 0; x < X + 2; x += passo + rnd(seme, i) * gioco, i++) if (x > -X - 2) fn(x, i);
   };
-  /** Tutto quello che sta sotto una riga che ondeggia attorno a `y`. */
-  const sotto = (y, c, amp = 0, fr = 1, ph = 0) => {
-    g.fillStyle = c;
-    g.beginPath();
-    g.moveTo(-X, 0);
-    for (let x = -X; x <= X + 0.05; x += 0.05) g.lineTo(x, y + amp * Math.sin(x * fr + ph) + amp * 0.4 * Math.abs(Math.sin(x * fr * 2.9 + ph)));
-    g.lineTo(X, 0);
-    g.fill();
-  };
-  /** Un monte sull'orizzonte: largo `larga` attorno a `cx`, con la cima un po' spostata. */
-  const monte = (cx, larga, alta, c) => {
-    g.fillStyle = c;
-    g.beginPath();
-    g.moveTo(cx - larga / 2, ORIZZONTE);
-    g.quadraticCurveTo(cx - larga * 0.16, ORIZZONTE + alta * 0.5, cx - larga * 0.04, ORIZZONTE + alta);
-    g.lineTo(cx + larga * 0.03, ORIZZONTE + alta * 0.96);
-    g.quadraticCurveTo(cx + larga * 0.2, ORIZZONTE + alta * 0.4, cx + larga / 2, ORIZZONTE);
-    g.fill();
-  };
 
-  // Il banco di nuvole sull'orizzonte: il mare, dipinto dopo, gli taglia la base.
-  fila('banco', 1.5, 2.6, (x, i) => {
-    for (const [dx, r] of [[-0.3, 0.16], [0, 0.26], [0.32, 0.19], [0.6, 0.12]]) disco(x + dx, ORIZZONTE + 0.02, r * (0.8 + rnd('br', i) * 0.6), '#f4fcff');
-  });
-  // Il vulcano nella foschia, con la sua spalla e un filo di nuvola a mezza costa.
-  monte(1.7, 5.4, 1.08, '#8fc3e2');
-  monte(3.1, 3.2, 0.46, '#7ab4d8');
-  for (const [dx, rx] of [[-0.5, 0.5], [0.15, 0.62], [0.8, 0.36]]) ovale(1.5 + dx, ORIZZONTE + 0.52, rx, 0.075, '#f4fcff');
-  // Le isole: basse, verdi, con la loro striscia di sabbia e tre palme in cima.
-  fila('isole', 7.5, 4, (x, i) => {
-    const cx = x + 0.9;
-    const rx = 1.1 + rnd('ir', i) * 0.7;
-    for (const [dx, a] of [[-0.45, 0.26], [0.1, 0.34], [0.5, 0.22]]) {
-      const px = cx + dx * rx;
-      const py = ORIZZONTE + 0.2 + a;
-      g.strokeStyle = '#3d7d68';
-      g.lineWidth = 0.018;
-      g.beginPath();
-      g.moveTo(px, ORIZZONTE + 0.14);
-      g.lineTo(px + 0.03, py);
-      g.stroke();
-      for (let k = 0; k < 5; k++) ovale(px + 0.03 + Math.cos(0.4 + k * 0.58) * 0.07, py + Math.sin(0.4 + k * 0.58) * 0.035, 0.075, 0.022, '#3d8f6c');
-    }
-    g.fillStyle = '#4fae8d';
-    g.beginPath();
-    g.ellipse(cx, ORIZZONTE, rx, 0.3, 0, 0, Math.PI);
-    g.fill();
-    g.fillStyle = '#6cc39c';
-    g.beginPath();
-    g.ellipse(cx - rx * 0.15, ORIZZONTE + 0.1, rx * 0.5, 0.15, 0, 0, Math.PI);
-    g.fill();
-    g.fillStyle = SABBIA[0];
-    g.fillRect(cx - rx * 0.9, ORIZZONTE - 0.01, rx * 1.8, 0.035);
-  });
-
-  // Il mare: quattro fasce che schiariscono venendo a riva.
-  g.fillStyle = MARE[0];
-  g.fillRect(-X, 0, 2 * X, ORIZZONTE);
-  sotto(2.2, MARE[1], 0.012, 2.2, 0.5);
-  sotto(1.93, MARE[2], 0.02, 1.7, 2);
-  sotto(1.66, MARE[3], 0.028, 1.3, 4);
-  // Il riflesso del sole: una colonna di luccichii che si apre verso riva.
-  for (let i = 0; i < 9; i++) {
-    const lw = 0.1 + i * 0.05;
-    g.fillStyle = 'rgba(255,251,226,0.8)';
-    g.beginPath();
-    g.roundRect(sole[0] + (rnd('lx', i) - 0.5) * (0.08 + i * 0.05) - lw / 2, ORIZZONTE - 0.07 - i * 0.085, lw, 0.024, 0.012);
-    g.fill();
-  }
-  // Le onde: archetti bianchi, piu' lunghi e piu' radi venendo avanti.
-  g.strokeStyle = 'rgba(255,255,255,0.8)';
-  for (let j = 0; j < 7; j++) {
-    const k = j / 6;
-    const y = 2.42 - k * 0.74;
-    g.lineWidth = 0.012 + 0.014 * k;
-    fila('onde' + j, 0.5 + k * 0.5, 1.2, (x, i) => {
-      const l = (0.1 + 0.2 * k) * (0.7 + rnd('ol', j, i) * 0.6);
-      g.beginPath();
-      g.moveTo(x, y);
-      g.quadraticCurveTo(x + l / 2, y + 0.02 + 0.03 * k, x + l, y);
-      g.stroke();
+  const dietro = (c) => {
+    const cielo = c.createLinearGradient(0, Math.max(alto, 5), 0, ORIZZONTE);
+    cielo.addColorStop(0, CIELO[0]);
+    cielo.addColorStop(0.6, CIELO[1]);
+    cielo.addColorStop(1, CIELO[2]);
+    c.fillStyle = cielo;
+    c.fillRect(-X, z0, 2 * X, alto - z0);
+    const monte = (cx, larga, alta, col) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.moveTo(cx - larga / 2, ORIZZONTE);
+      c.quadraticCurveTo(cx - larga * 0.16, ORIZZONTE + alta * 0.5, cx - larga * 0.04, ORIZZONTE + alta);
+      c.lineTo(cx + larga * 0.03, ORIZZONTE + alta * 0.96);
+      c.quadraticCurveTo(cx + larga * 0.2, ORIZZONTE + alta * 0.4, cx + larga / 2, ORIZZONTE);
+      c.fill();
+    };
+    // Il banco di nuvole sull'orizzonte: il mare, dipinto dopo, gli taglia la base.
+    fila('banco', 1.5, 2.6, (x, i) => {
+      for (const [dx, r] of [
+        [-0.3, 0.16],
+        [0, 0.26],
+        [0.32, 0.19],
+        [0.6, 0.12],
+      ])
+        disco(c, x + dx, ORIZZONTE + 0.02, r * (0.8 + rnd('br', i) * 0.6), '#fff8ec');
     });
-  }
-  // La barca: uno scafo bianco e una vela color corallo.
-  const [bx, by] = [-1.75, 2.27];
-  g.fillStyle = '#ff8a65';
-  g.beginPath();
-  g.moveTo(bx - 0.01, by + 0.05);
-  g.lineTo(bx - 0.01, by + 0.36);
-  g.lineTo(bx + 0.2, by + 0.05);
-  g.fill();
-  g.fillStyle = '#fffaf0';
-  g.beginPath();
-  g.moveTo(bx - 0.18, by + 0.05);
-  g.lineTo(bx + 0.2, by + 0.05);
-  g.lineTo(bx + 0.13, by);
-  g.lineTo(bx - 0.12, by);
-  g.fill();
-  // La battigia e la sabbia: la schiuma, la sabbia bagnata, quella asciutta.
-  sotto(1.47, '#ffffff', 0.05, 0.8, 1);
-  sotto(1.42, SABBIA[1], 0.05, 0.8, 1);
-  sotto(1.3, SABBIA[0], 0.04, 0.8, 1.3);
-
-  /* Una palma: il tronco che piega coi suoi anelli, nove fronde che ricadono dalla
-     cima, e le noci. Stanno ai lati, mai in mezzo: li' c'e' la porta. E non passano i
-     tre metri e mezzo: piu' su ci sono le nuvole, che il motore stende DAVANTI al
-     vetro, e una nuvola che passa davanti a una palma e' un errore che si vede. */
-  const palma = (x, y, alta, piega, seme) => {
-    const cx = x + piega;
-    const cy = y + alta;
-    const su = (t) => [x + 2 * t * (1 - t) * piega * 0.1 + t * t * piega, y + 2 * t * (1 - t) * alta * 0.6 + t * t * alta];
-    for (const [c, lw, dx] of [['#8a5a34', 0.13, 0], ['#b0794a', 0.045, -0.025]]) {
-      g.strokeStyle = c;
-      g.lineWidth = lw;
-      g.beginPath();
-      g.moveTo(x + dx, y);
-      g.quadraticCurveTo(x + piega * 0.1 + dx, y + alta * 0.6, cx + dx, cy);
-      g.stroke();
-    }
-    g.fillStyle = 'rgba(70,40,20,0.35)';
-    for (let t = 0.08; t < 0.95; t += 0.09) g.fillRect(su(t)[0] - 0.06, su(t)[1], 0.12, 0.014);
-    const L = 0.56 + alta * 0.18;
-    for (let i = 0; i < 9; i++) {
-      const a = ((-205 + i * 28.75 + (rnd(seme, 'fa', i) - 0.5) * 14) * Math.PI) / 180;
-      const l = L * (0.8 + rnd(seme, 'fl', i) * 0.35);
-      const tx = cx + Math.cos(a) * l;
-      const ty = cy - Math.sin(a) * l * 0.7 - l * 0.38;
-      const mx = cx + Math.cos(a) * l * 0.55;
-      const my = cy - Math.sin(a) * l * 0.55 + l * 0.3;
-      g.fillStyle = FRONDA[i % FRONDA.length];
-      g.beginPath();
-      g.moveTo(cx, cy);
-      g.quadraticCurveTo(mx, my, tx, ty);
-      g.quadraticCurveTo(mx, my - l * 0.3, cx, cy);
-      g.fill();
-    }
-    for (const dx of [-0.05, 0.04, 0]) disco(cx + dx, cy - 0.07 - Math.abs(dx) * 0.4, 0.05, '#5a3a20');
+    // Il vulcano nella foschia, la sua spalla, le coste verdi, un filo di nuvola a mezza costa.
+    monte(1.7, 5.4, 1.08, '#94bcd2');
+    monte(3.1, 3.2, 0.46, '#7fb0c8');
+    monte(1.2, 3.6, 0.32, '#6fa79a');
+    for (const [dx, rx] of [
+      [-0.5, 0.5],
+      [0.15, 0.62],
+      [0.8, 0.36],
+    ])
+      ovale(c, 1.5 + dx, ORIZZONTE + 0.52, rx, 0.075, '#fff8ec');
+    // Le isole: basse, verdi, con la loro striscia di sabbia e tre palme in cima.
+    fila('isole', 7.5, 4, (x, i) => {
+      const cx = x + 0.9;
+      const rx = 1.1 + rnd('ir', i) * 0.7;
+      for (const [dx, a] of [
+        [-0.45, 0.26],
+        [0.1, 0.34],
+        [0.5, 0.22],
+      ]) {
+        const px = cx + dx * rx;
+        const py = ORIZZONTE + 0.2 + a;
+        c.strokeStyle = '#2f6e58';
+        c.lineWidth = 0.018;
+        c.beginPath();
+        c.moveTo(px, ORIZZONTE + 0.14);
+        c.lineTo(px + 0.03, py);
+        c.stroke();
+        for (let k = 0; k < 5; k++) ovale(c, px + 0.03 + Math.cos(0.4 + k * 0.58) * 0.07, py + Math.sin(0.4 + k * 0.58) * 0.035, 0.075, 0.022, '#2f7f5c');
+      }
+      c.fillStyle = '#3f9a72';
+      c.beginPath();
+      c.ellipse(cx, ORIZZONTE, rx, 0.3, 0, 0, Math.PI);
+      c.fill();
+      c.fillStyle = '#5bb487';
+      c.beginPath();
+      c.ellipse(cx - rx * 0.15, ORIZZONTE + 0.1, rx * 0.5, 0.15, 0, 0, Math.PI);
+      c.fill();
+      c.fillStyle = SABBIA[0];
+      c.fillRect(cx - rx * 0.9, ORIZZONTE - 0.01, rx * 1.8, 0.035);
+    });
   };
-  fila('palme', 1.5, 1.5, (x, i) => {
-    if (Math.abs(x) < 1.5) return;
-    palma(x, 0.95 + rnd('py', i) * 0.2, 1.45 + rnd('pa', i) * 0.45, (x < 0 ? 1 : -1) * (0.25 + rnd('pp', i) * 0.5) * (rnd('pv', i) < 0.25 ? -1 : 1), 'p' + i);
-  });
-  // Due gabbiani, dalla parte del sole.
-  g.strokeStyle = '#4d6f86';
-  g.lineWidth = 0.02;
-  for (const [dx, dy, s] of [[1.5, -0.2, 1], [2.05, 0.08, 0.7]]) {
-    g.beginPath();
-    g.moveTo(sole[0] + dx - 0.11 * s, sole[1] + dy + 0.02 * s);
-    g.quadraticCurveTo(sole[0] + dx - 0.05 * s, sole[1] + dy + 0.07 * s, sole[0] + dx, sole[1] + dy);
-    g.quadraticCurveTo(sole[0] + dx + 0.05 * s, sole[1] + dy + 0.07 * s, sole[0] + dx + 0.11 * s, sole[1] + dy + 0.02 * s);
-    g.stroke();
-  }
-  // Il vetro: due strisce di luce di sbieco su un vetro si' e uno no, una volta in alto e una in basso.
-  g.fillStyle = 'rgba(255,255,255,0.17)';
-  (info.vetri || []).forEach((v, i) => {
-    if (i % 2) return;
-    const cx = v / U - X;
-    const y = i % 4 ? Math.min(3.95, cima - 0.2) : 2.95;
-    for (const [dx, lw] of [[0, 0.2], [0.3, 0.07]]) {
-      g.beginPath();
-      g.moveTo(cx - 0.25 + dx, y);
-      g.lineTo(cx - 0.25 + dx + lw, y);
-      g.lineTo(cx - 0.62 + dx + lw, y - 0.62);
-      g.lineTo(cx - 0.62 + dx, y - 0.62);
-      g.fill();
-    }
-  });
-  g.restore();
 
-  // La grana della carta, come nella stanza di legno: in pixel di tela, non di stanza.
-  g.save();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  const { width: pw, height: ph } = g.canvas;
-  for (let i = 0, n = (pw * ph) / 1600; i < n; i++) {
-    g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : 'rgba(20,60,80,0.045)';
-    g.fillRect(rnd('gx', i) * pw, rnd('gy', i) * ph, 2 + rnd('gw', i) * 3, 2);
-  }
-  g.restore();
+  const mobile = (c, t) => {
+    sole(c, astro[0], astro[1], t, ['rgba(255,244,206,0.95)', 'rgba(255,244,196,0.6)', '#fff8dc']);
+    /** Tutto quello che sta sotto una riga che ondeggia attorno a `y`, e che scorre con `v`. */
+    const sotto = (y, col, amp = 0, fr = 1, ph = 0) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.moveTo(-X, 0);
+      for (let x = -X; x <= X + 0.05; x += 0.05) c.lineTo(x, y + amp * Math.sin(x * fr + ph) + amp * 0.4 * Math.abs(Math.sin(x * fr * 2.9 + ph)));
+      c.lineTo(X, 0);
+      c.fill();
+    };
+    // Il mare: quattro fasce che schiariscono venendo a riva, coi bordi che respirano.
+    c.fillStyle = MARE[0];
+    c.fillRect(-X, 0, 2 * X, ORIZZONTE);
+    sotto(2.22, MARE[1], 0.012, 2.2, 0.5 + t * 0.3);
+    sotto(1.95, MARE[2], 0.02, 1.7, 2 - t * 0.25);
+    sotto(1.7, MARE[3], 0.026, 1.3, 4 + t * 0.35);
+    // La scia del sole: luccichii che si accendono e si spengono, piu' larghi verso riva.
+    for (let i = 0; i < 26; i++) {
+      const k = i / 25;
+      const a = 0.5 + 0.5 * Math.sin(t * (2.2 + rnd('lt', i) * 2) + i * 1.7);
+      const lw = (0.06 + k * 0.22) * (0.5 + a * 0.6);
+      c.fillStyle = `rgba(255,251,226,${(0.35 + 0.6 * a).toFixed(2)})`;
+      c.beginPath();
+      c.roundRect(astro[0] + (rnd('lx', i) - 0.5) * (0.1 + k * 0.7) - lw / 2 + Math.sin(t * 0.8 + i) * 0.03, ORIZZONTE - 0.05 - k * 0.78, lw, 0.018 + k * 0.01, 0.01);
+      c.fill();
+    }
+    // E qualche scintilla sparsa sul resto del mare, a quattro punte.
+    fila('scintille', 0.7, 1.1, (x, i) => {
+      const a = Math.sin(t * 1.7 + i * 2.3);
+      if (a < 0.6) return;
+      const y = 1.75 + rnd('sy', i) * 0.65;
+      const s = (a - 0.6) * 0.12;
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      for (let p = 0; p < 8; p++) c.lineTo(x + Math.cos((p * TAU) / 8) * (p % 2 ? s * 0.2 : s), y + Math.sin((p * TAU) / 8) * (p % 2 ? s * 0.2 : s * 0.6));
+      c.fill();
+    });
+    // Le onde: archetti bianchi, piu' lunghi e piu' radi venendo avanti, che scorrono e si alzano.
+    c.strokeStyle = 'rgba(255,255,255,0.8)';
+    for (let j = 0; j < 7; j++) {
+      const k = j / 6;
+      const y = 2.42 - k * 0.68;
+      c.lineWidth = 0.012 + 0.014 * k;
+      const dx = ((t * (0.04 + 0.05 * k)) % 3) * (j % 2 ? 1 : -1);
+      fila('onde' + j, 0.5 + k * 0.5, 1.2, (x, i) => {
+        const l = (0.1 + 0.2 * k) * (0.7 + rnd('ol', j, i) * 0.6);
+        const su = 0.5 + 0.5 * Math.sin(t * 1.3 + i * 1.9 + j);
+        c.globalAlpha = 0.35 + 0.65 * su;
+        c.beginPath();
+        c.moveTo(x + dx, y);
+        c.quadraticCurveTo(x + dx + l / 2, y + (0.01 + 0.03 * k) * (0.4 + su), x + dx + l, y);
+        c.stroke();
+      });
+    }
+    c.globalAlpha = 1;
+    // La barca a vela: attraversa in quattro minuti e dondola. La vela e' color corallo.
+    const L = 2 * X + 2;
+    const bx = -X - 1 + ((t * 0.06 + X + 0.25) % L);
+    const by = 2.27 + Math.sin(t * 1.1) * 0.008;
+    c.save();
+    c.translate(bx, by);
+    c.rotate(Math.sin(t * 1.1) * 0.04);
+    c.fillStyle = '#ff8a65';
+    c.beginPath();
+    c.moveTo(-0.01, 0.05);
+    c.lineTo(-0.01, 0.38);
+    c.lineTo(0.2, 0.05);
+    c.fill();
+    c.fillStyle = '#fff4e4';
+    c.beginPath();
+    c.moveTo(-0.03, 0.06);
+    c.lineTo(-0.03, 0.3);
+    c.lineTo(-0.16, 0.06);
+    c.fill();
+    c.fillStyle = '#fffaf0';
+    c.beginPath();
+    c.moveTo(-0.18, 0.05);
+    c.lineTo(0.2, 0.05);
+    c.lineTo(0.13, 0);
+    c.lineTo(-0.12, 0);
+    c.fill();
+    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,0.6)';
+    c.lineWidth = 0.01;
+    c.beginPath();
+    c.moveTo(bx - 0.2, by + 0.005);
+    c.lineTo(bx - 0.5, by + 0.002);
+    c.stroke();
+    // La piroga coi bilancieri, piu' vicina, che va dall'altra parte.
+    const px = X + 1 - ((t * 0.09 + 3) % L);
+    const py = 1.86 + Math.sin(t * 1.6) * 0.012;
+    c.fillStyle = '#7a4a26';
+    c.beginPath();
+    c.moveTo(px - 0.28, py + 0.05);
+    c.quadraticCurveTo(px, py - 0.03, px + 0.28, py + 0.05);
+    c.lineTo(px + 0.22, py + 0.02);
+    c.quadraticCurveTo(px, py - 0.06, px - 0.22, py + 0.02);
+    c.fill();
+    c.strokeStyle = '#5a3418';
+    c.lineWidth = 0.012;
+    c.beginPath();
+    c.moveTo(px - 0.12, py + 0.03);
+    c.lineTo(px - 0.12, py - 0.02);
+    c.moveTo(px + 0.12, py + 0.03);
+    c.lineTo(px + 0.12, py - 0.02);
+    c.moveTo(px - 0.22, py - 0.02);
+    c.lineTo(px + 0.22, py - 0.02);
+    c.stroke();
+    c.fillStyle = '#e34f6a';
+    c.beginPath();
+    c.moveTo(px - 0.02, py + 0.04);
+    c.lineTo(px + 0.02, py + 0.3);
+    c.lineTo(px + 0.16, py + 0.06);
+    c.fill();
+    // La battigia: la schiuma che sale e scende, la sabbia bagnata, quella asciutta.
+    const risacca = 0.02 * Math.sin(t * 0.9);
+    sotto(1.49 + risacca, '#ffffff', 0.05, 0.8, 1);
+    sotto(1.44 + risacca * 0.6, SABBIA[1], 0.05, 0.8, 1);
+    sotto(1.3, SABBIA[0], 0.04, 0.8, 1.3);
+    fila('conchiglie', 0.6, 0.9, (x, i) => disco(c, x, 1.05 + rnd('cy', i) * 0.2, 0.012 + rnd('cr', i) * 0.01, i % 2 ? SABBIA[2] : '#fffaf0'));
+
+    /* Una palma: il tronco che piega coi suoi anelli, nove fronde che ricadono dalla
+       cima e ondeggiano, e le noci. Stanno ai lati, mai in mezzo: li' c'e' la porta.
+       E non passano i tre metri e mezzo: piu' su ci sono le nuvole, che il motore
+       stende DAVANTI al vetro. */
+    const palma = (x, y, alta, piega, seme) => {
+      const sw = Math.sin(t * 0.9 + x * 0.7) * 0.6 + Math.sin(t * 1.7 + x) * 0.4;
+      const pg = piega + sw * 0.03;
+      const cx = x + pg;
+      const cy = y + alta;
+      const su = (q) => [x + 2 * q * (1 - q) * pg * 0.1 + q * q * pg, y + 2 * q * (1 - q) * alta * 0.6 + q * q * alta];
+      for (const [col, lw, dx] of [
+        ['#7a4e2c', 0.13, 0],
+        ['#a5713f', 0.045, -0.025],
+      ]) {
+        c.strokeStyle = col;
+        c.lineWidth = lw;
+        c.beginPath();
+        c.moveTo(x + dx, y);
+        c.quadraticCurveTo(x + pg * 0.1 + dx, y + alta * 0.6, cx + dx, cy);
+        c.stroke();
+      }
+      c.fillStyle = 'rgba(60,35,15,0.35)';
+      for (let q = 0.08; q < 0.95; q += 0.09) c.fillRect(su(q)[0] - 0.06, su(q)[1], 0.12, 0.014);
+      const Lf = 0.56 + alta * 0.18;
+      for (let i = 0; i < 9; i++) {
+        const a = ((-205 + i * 28.75 + (rnd(seme, 'fa', i) - 0.5) * 14 + sw * (6 + (i % 3) * 3)) * Math.PI) / 180;
+        const l = Lf * (0.8 + rnd(seme, 'fl', i) * 0.35);
+        const tx = cx + Math.cos(a) * l;
+        const ty = cy - Math.sin(a) * l * 0.7 - l * 0.38;
+        const mx = cx + Math.cos(a) * l * 0.55;
+        const my = cy - Math.sin(a) * l * 0.55 + l * 0.3;
+        c.fillStyle = FRONDA[i % FRONDA.length];
+        c.beginPath();
+        c.moveTo(cx, cy);
+        c.quadraticCurveTo(mx, my, tx, ty);
+        c.quadraticCurveTo(mx, my - l * 0.3, cx, cy);
+        c.fill();
+      }
+      for (const dx of [-0.05, 0.04, 0]) disco(c, cx + dx, cy - 0.07 - Math.abs(dx) * 0.4, 0.05, '#5a3a20');
+    };
+    fila('palme', 1.5, 1.5, (x, i) => {
+      if (Math.abs(x) < 1.5) return;
+      palma(x, 0.95 + rnd('py', i) * 0.2, 1.45 + rnd('pa', i) * 0.45, (x < 0 ? 1 : -1) * (0.25 + rnd('pp', i) * 0.5) * (rnd('pv', i) < 0.25 ? -1 : 1), 'p' + i);
+    });
+    // I gabbiani: tre che girano larghi dalla parte del sole, battendo le ali.
+    for (let i = 0; i < 3; i++) {
+      const a = t * (0.12 + i * 0.03) + i * 2.1;
+      uccello(c, astro[0] + 1.8 + Math.cos(a) * (0.8 + i * 0.3), astro[1] - 0.2 + Math.sin(a * 1.3) * 0.18, 1 - i * 0.15, Math.sin(t * 6 + i * 2), '#3f6075');
+    }
+  };
+
+  const davanti = (c) => {
+    metri(c, () => riflessi(c, info, Xv, 'rgba(255,255,255,0.15)', (i) => (i % 4 ? Math.min(3.95, cimaV - 0.2) : Math.min(2.95, cimaV - 0.5))), true);
+    grana(c, 'rgba(255,255,255,0.07)', 'rgba(20,60,80,0.045)');
+  };
+
+  return panoramaVivo(g, (c) => metri(c, dietro), (c, t) => metri(c, () => mobile(c, t)), davanti);
 }
 
-/* Una striscia di cielo con le sue due nuvole: le stesse della stanza di legno, con
+/* Una striscia di cielo con le sue due nuvole: quelle della stanza classica, con
    l'ombra color del mare, e nella meta' alta della striscia — cosi' la corsia piu'
    bassa passa sopra le palme e non davanti. Il motore la ripete di fianco e la fa
    scorrere. */
-const NUVOLA = ['#ffffff', '#bde8f4'];
+const NUVOLA = ['#ffffff', '#c4e6f0'];
 function nuvole(g, w, h, i) {
   g.save();
   g.scale(w / 512, h / 128);
   const una = (cx, cy, s) => {
-    for (const [c, dy] of [[NUVOLA[1], 6 * s], [NUVOLA[0], 0]]) {
+    for (const [c, dy] of [
+      [NUVOLA[1], 6 * s],
+      [NUVOLA[0], 0],
+    ]) {
       g.save();
       g.beginPath();
       g.rect(0, 0, 512, cy + dy + 7 * s);
@@ -364,7 +426,12 @@ function nuvole(g, w, h, i) {
       g.fillStyle = c;
       g.beginPath();
       g.roundRect(cx - 48 * s, cy + dy - 8 * s, 94 * s, 15 * s, 7 * s);
-      for (const [x, y, r] of [[-36, 0, 15], [-15, -11, 21], [11, -6, 18], [33, 1, 13]]) {
+      for (const [x, y, r] of [
+        [-36, 0, 15],
+        [-15, -11, 21],
+        [11, -6, 18],
+        [33, 1, 13],
+      ]) {
         g.moveTo(cx + x * s + r * s, cy + y * s + dy);
         g.arc(cx + x * s, cy + y * s + dy, r * s, 0, TAU);
       }
@@ -390,26 +457,30 @@ function sfondo(g, w, h) {
    una chiamata al disegno in piu', e prende le ombre come il pavimento. Segue i
    banchi: quando la stanza cresce il tappeto cresce con loro. */
 function extra(K) {
-  // Due tappeti: l'arancio sotto le scrivanie di sotto, il grigio azzurro a quadri
-  // sotto l'open space del soppalco (K.qui sa a che piano sta).
-  tappeto(K, K.R.DESKS.slice(0, K.R.DI_SOTTO), ['#d9823c', '#fbc98d', '#f4a95c'], '#e08f45');
-  tappeto(K, K.R.DESKS.slice(K.R.DI_SOTTO), ['#8fa6bd', '#eef3f8', '#d5dfe9'], '#b9c8d8');
+  // Due tappeti di fibra intrecciata, bordati di laguna sotto le scrivanie di sotto e
+  // di verde palma sotto l'open space del soppalco (K.qui sa a che piano sta).
+  tappeto(K, K.R.DESKS.slice(0, K.R.DI_SOTTO), ['#1d7f84', '#f6ead0', '#f1e5c8'], '#ddc89c');
+  tappeto(K, K.R.DESKS.slice(K.R.DI_SOTTO), ['#2e8a57', '#f6ead0', '#f1e5c8'], '#ddc89c');
 }
 
-/** Il soppalco: doghe color laguna, e piu' chiare sotto l'open space. */
+/** Il soppalco: lastre di pietra chiara da un metro, a giunti sfalsati, con un filo di luce in testa. */
 function soppalco(g, P) {
-  const tinte = ['#3f9c97', '#3a938e', '#45a39e', '#378c87'];
-  for (let y = P.y0, j = 0; y < P.y1; y += 10, j++) {
-    for (let x = P.x0 - rnd('sop', j) * 50, i = 0; x < P.x1; i++) {
-      const w = 36 + rnd('sopw', j, i) * 30;
-      g.fillStyle = tinte[Math.floor(rnd('sopt', j, i) * tinte.length)];
-      g.fillRect(x, y, w + 0.5, 10);
-      g.fillStyle = '#2c7d79';
-      g.fillRect(x, y, 0.5, 10);
-      x += w;
+  const tinte = ['#efe6d3', '#e9dfca', '#f3ebdb', '#e5d9c2'];
+  g.fillStyle = '#cdbb98';
+  g.fillRect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0);
+  for (let y = P.y0, j = 0; y < P.y1; y += 20, j++) {
+    for (let x = P.x0 - (j % 2) * 15, i = 0; x < P.x1; x += 30, i++) {
+      g.fillStyle = tinte[Math.floor(rnd('pietra', i, j) * tinte.length)];
+      g.beginPath();
+      g.roundRect(x + 0.35, y + 0.35, 29.3, 19.3, 0.8);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.4)';
+      g.fillRect(x + 1.2, y + 1.1, 27.6, 0.45);
+      g.fillStyle = 'rgba(160,130,90,0.12)';
+      g.beginPath();
+      g.ellipse(x + 5 + rnd('px', i, j) * 20, y + 4 + rnd('py', i, j) * 12, 3 + rnd('pr', i, j) * 4, 1.5, rnd('pa', i, j) * 3, 0, TAU);
+      g.fill();
     }
-    g.fillStyle = '#2c7d79';
-    g.fillRect(P.x0, y, P.x1 - P.x0, 0.6);
   }
 }
 
@@ -450,7 +521,7 @@ export default {
   nome: 'bali',
   C,
   schermi: {
-    on: ['#3ec7c4', '#c9fbf6', '#1d8f95'],
+    on: ['#34c2c0', '#c9fbf6', '#16848a'],
     working: ['#ff8a65', '#ffe0cf', '#e0603c'],
     luce: 0,
   },
@@ -458,13 +529,13 @@ export default {
   aloni: 0,
   portaAccesa: false,
   montanti: 45,
-  // Due luci, a tinte piatte, come nella stanza di legno. L'ambiente e' il colore di
-  // ogni ombra: l'azzurro del cielo, che sul miele da' un'ombra fresca. La chiave e'
+  // Due luci, a tinte piatte, come nella stanza classica. L'ambiente e' il colore di
+  // ogni ombra: un lilla del cielo, che sul teak e sulla sabbia da' un'ombra fresca. La chiave e'
   // il sole dei tropici — da sinistra come quello dipinto, e piu' alto, cosi' le
   // ombre sono corte — e ci aggiunge quello che manca per arrivare a un bianco caldo.
   luci: {
-    ambiente: ['#bfb3c6', 1],
-    chiave: ['#b8bf9d', 1, [-0.5, 0.3, 0.9]],
+    ambiente: ['#b6b4c2', 1],
+    chiave: ['#d2c79e', 1, [-0.5, 0.3, 0.9]],
     riempi: ['#ffffff', 0],
   },
   sfondo,

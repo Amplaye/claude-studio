@@ -786,7 +786,7 @@ for (const surface of ['view', 'panel']) {
   const st = await lastSent();
   t(st?.cmd === 'setPrefs' && st.value?.thinking === 'off', 'thinking does not turn off: ' + JSON.stringify(st));
 
-  // ---- from "very thorough" up, thinking is not optional ----
+  // ---- from "extra high" up, thinking is not optional ----
   //
   // Not our rule: the API refuses the request outright — "output_config.effort
   // 'xhigh' is not supported when thinking is disabled on this model. Use effort
@@ -806,7 +806,7 @@ for (const surface of ['view', 'panel']) {
   });
   t(forced.on === 'On', 'at xhigh the thinking is not on: ' + forced.on);
   t(forced.offDisabled === true, 'at xhigh "Off" is still clickable: it would earn a 400');
-  t(/very thorough/i.test(forced.hint), 'the panel does not say who turned thinking on: ' + forced.hint);
+  t(/extra high/i.test(forced.hint), 'the panel does not say who turned thinking on: ' + forced.hint);
 
   // Back down to a level that does not demand it, and Off is available again.
   await post({ k: 'prefs', value: { effort: 'high' } });
@@ -1197,7 +1197,7 @@ for (const surface of ['view', 'panel']) {
   });
   t(!!recap, 'the end of turn does not say which model answered');
   t(/Opus 5\.5/.test(recap?.text || ''), 'the model chip does not name the model: ' + recap?.text);
-  t(/Thorough/.test(recap?.text || ''), 'the model chip does not name the effort: ' + recap?.text);
+  t(/· High/.test(recap?.text || ''), 'the model chip does not name the effort: ' + recap?.text);
   t(recap?.fam === 'fam-opus', 'the model chip is not in its family colour: ' + recap?.fam);
 
   const r = await page.evaluate(() => {

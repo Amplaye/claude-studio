@@ -3,7 +3,7 @@
  * Sono i gemelli a volumi dei mobili disegnati che room.js ha aggiunto con i due
  * piani (`DISEGNATI`): il divano, il cucinino e il frigo, il ping-pong e il
  * calcetto della sala giochi; il tavolo tondo con le sue dodici sedie, la lavagna
- * e la porta a vetri della sala riunioni; e il cartello. Stessa regola del resto
+ * e la porta a vetri (scorrevole) della sala riunioni; e il cartello. Stessa regola del resto
  * di mobili.js: una penna piantata dove sta il mobile nella pianta (K.qui, che sa
  * gia' a che piano), forme tonde, tinte piatte e il contorno a inchiostro — tutto
  * nel lotto della stanza, cosi' dodici sedie non sono dodici chiamate al disegno.
@@ -16,7 +16,7 @@
 import { THREE, U, TAU } from './kit.js';
 import { quota } from './quota.js';
 
-export function arredi(K) {
+export function arredi(K, B) {
   const { C } = K;
   const rosa = C.divano || '#e64f93';
   const rosaLo = C.divanoLo || '#c23a73';
@@ -162,26 +162,49 @@ export function arredi(K) {
 
   // La scala e le sue ringhiere le fa il guscio (props.js, soppalco()).
   const niente = () => {};
-  /* La porta a vetri della sala riunioni, aperta contro la parete: il telaio come
-     quello delle pareti (props.js, divisori()), la maniglia, e il vetro chiaro che
-     non fa ombra — lo stesso delle pareti. */
+  /* La porta a vetri della sala riunioni: chiusa, nel vano della parete. E' un'anta
+     scorrevole, appena dentro la sala, col telaio sottile come quello delle pareti
+     (props.js, divisori()) e lo stesso vetro chiaro che non fa ombra. Quando
+     qualcuno le arriva vicino scorre lungo la parete verso la vetrata, e si
+     richiude quando e' passato: lo decide lo specchio (mirror.js, stanza()), che sa
+     dov'e' la gente. `m` e' il vano: largo quanto il muro, lungo quanto il passaggio. */
   function portaVetro(m) {
-    const z = quota(m.x + m.w / 2, m.b - m.h / 2);
+    const x = m.x + m.w / 2;
     const y = m.b - m.h / 2;
-    const q = K.qui(m.x + m.w / 2, y);
-    const w = m.w / U;
-    const h = 2.1;
+    const z = quota(x, y);
+    const lungo = (m.h + 2) / U;
+    const h = 2.12;
     const infisso = C.infisso || C.steel;
-    for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) q.box(0.05, h, 0.05, x, 0, 0, infisso, { r: 0.01, filo: 0.004 });
-    for (const yy of [0, h - 0.05]) q.box(w, 0.05, 0.05, 0, yy, 0, infisso, { r: 0.01, filo: 0.004 });
-    q.box(0.03, 0.22, 0.06, w / 2 - 0.12, 0.95, 0, C.steel, { r: 0.01, filo: 0.004 });
+    const g = K.parte((p) => {
+      for (const zz of [-lungo / 2 + 0.03, lungo / 2 - 0.03]) p.box(0.05, h, 0.05, 0, 0, zz, infisso, { r: 0.01, filo: 0.004 });
+      for (const yy of [0, h - 0.05]) p.box(0.05, 0.05, lungo, 0, yy, 0, infisso, { r: 0.01, filo: 0.004 });
+      // La maniglia lunga, dalla parte che scorre via per ultima.
+      p.box(0.07, 0.5, 0.03, 0, 0.8, lungo / 2 - 0.14, C.steel, { r: 0.012, filo: 0.004 });
+    }, false);
     const vetro = new THREE.Mesh(
-      new THREE.PlaneGeometry(m.w - 3, (h - 0.1) * U),
-      new THREE.MeshBasicMaterial({ color: C.vetro || '#cfeef6', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.PlaneGeometry(lungo - 0.08, h - 0.1),
+      new THREE.MeshBasicMaterial({ color: C.vetro || '#cfeef6', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })
     );
-    vetro.position.set(m.x + m.w / 2, z + (h / 2) * U, y);
+    vetro.rotation.y = Math.PI / 2;
+    vetro.position.y = h / 2;
     vetro.renderOrder = 2;
-    K.radice.add(vetro);
+    g.add(vetro);
+    // Appena dentro la sala (lo zoccolo e i montanti stanno fino a due unita' dall'asse).
+    g.position.set(x + 3.4, z, y);
+    K.radice.add(g);
+    if (B)
+      B.portaVetro = {
+        /** Il centro del vano, in pianta, e a che piano. */
+        centro: [x, y],
+        z,
+        /** `u` da 0 (chiusa) a 1 (aperta): l'anta scorre verso la vetrata di quasi tutta la sua lunghezza. */
+        apri(u) {
+          this.u = u;
+          g.position.z = y - u * (m.h - 3);
+        },
+        u: 0,
+        anta: g,
+      };
   }
 
   return { divano, cucinino, frigo, pingpong, calcetto, tavoloTondo, sedieTonde, lavagna, portaVetro, cartello, scala: niente, ringhiera: niente };

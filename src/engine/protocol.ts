@@ -101,16 +101,6 @@ export interface Prefs {
   /** The language of the interface: it changes on the spot, nothing reloads. */
   lang: Lang;
   /**
-   * L'editor segue Claude: ogni file che tocca si apre di fianco, scorre alle righe
-   * cambiate e le illumina per un attimo.
-   *
-   * Il fuoco non si sposta mai (`preserveFocus`), che e' l'unico motivo per cui questa
-   * puo' stare accesa di serie: vedi il codice muoversi mentre continui a scrivere
-   * nella chat. Spegnibile lo stesso — con dieci modifiche di fila in un file solo
-   * c'e' chi preferisce leggere il diff a lavoro finito.
-   */
-  follow: boolean;
-  /**
    * Gli errori che l'editor gia' conosce, rimandati indietro da soli.
    *
    * A fine turno si guardano le diagnostiche dei soli file toccati; quelle che prima
@@ -154,7 +144,6 @@ export const DEFAULT_PREFS: Prefs = {
   soundOnAsk: true,
   toast: true,
   lang: 'en',
-  follow: true,
   autofix: true,
   memoryRecall: true,
   skin: 'classico',

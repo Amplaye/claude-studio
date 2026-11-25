@@ -60,13 +60,14 @@ const TT = Math.tan(INCLINA - MEZZA);
 const TB = Math.tan(INCLINA + MEZZA);
 /** La faccia del muro di fondo, nella pianta: e' li' che il bordo di sopra incontra la vetrata. */
 const MURO = 16;
-/** A che altezza la incontra nella stanza com'e' disegnata, e di quanto sale per ogni unita' di salone in piu'. */
-const CIMA = 126 + SOPRA;
+/** A che altezza la incontra nella stanza com'e' disegnata, e di quanto sale per ogni unita' di salone in piu'.
+ *  Una striscia di cielo e non mezzo cielo: col cielo in meno (e LATO, FONDO) la camera e' piu' vicina di un ottavo. */
+const CIMA = 82 + SOPRA;
 const SALE = 0.8;
 /** Il bordo di sotto tocca il pavimento a tanto dal fondo della pianta: gli ultimi piedi stanno a venti. */
-const FONDO = 12;
-/** Chi cammina lungo un muro di fianco sta a ventotto dal bordo della pianta, ed e' largo: a tanto il quadro deve arrivarci, all'altezza di una testa. */
-const LATO = 22;
+const FONDO = 18;
+/** Davanti il quadro arriva fino a tanto dal bordo della pianta, all'altezza di una testa: all'altezza del bordo del soppalco ci stanno ancora i due muri di fianco (il bar e i faldoni interi), e davanti escono solo gli angoli con le piante. Piu' largo, e la camera torna indietro; piu' stretto, e si perde il bar. */
+const LATO = 50;
 const TESTA = 45;
 
 /** La scena accesa, o null. */
@@ -353,6 +354,8 @@ function fotogramma(ora) {
   M.raf = requestAnimationFrame(fotogramma);
   if (ora - M.ultimo < 1000 / (M.fermo ? FPS_FERMO : FPS) - 4) return;
   const dt = Math.min(0.1, Math.max(0.001, (ora - M.ultimo) / 1000));
+  // Quanto passa davvero fra due fotogrammi, mediato: sopra un nono di secondo la stanza fatica (vedi le vetrate qui sotto).
+  M.passo = (M.passo || 0) + (Math.min(1, (ora - M.ultimo) / 1000) - (M.passo || 0)) * 0.1;
   M.ultimo = ora;
   if (!siVede() || M.perso) {
     // Niente da disegnare: ci si ferma del tutto, e a risvegliare e' `sveglia`.
@@ -377,11 +380,10 @@ function fotogramma(ora) {
     const t = ora / 1000;
     if (!M.calmo) {
       for (const f of M.animazioni) f(t);
-      const g = Math.floor(t);
-      if (g !== M.giroVetri) {
-        M.giroVetri = g;
-        for (const v of M.B.vetri) if (v.vivo(g)) v.tex.needsUpdate = true;
-      }
+      // Le vetrate vive si chiedono a ogni fotogramma: si ridipingono da sole quando tocca
+      // (vivo.js: dodici volte al secondo, due se la stanza fatica), e dicono se l'hanno fatto.
+      const lento = M.passo > 0.11;
+      for (const v of M.B.vetri) if (v.vivo(lento)) v.tex.needsUpdate = true;
     }
     M.specchio.giro(t, dt);
     M.animali.giro(t, dt);
@@ -695,6 +697,16 @@ window.OFFICE3D = {
       // Le misure sono dentro il riquadro (vedi riquadro()): alla prima misura e' tutta la tela.
       stanza: { su: v.y + ((1 - e.hi) / 2) * v.h, giu: v.y + ((1 - e.lo) / 2) * v.h, larga: e.x * v.w },
       riquadro: { x: +v.x.toFixed(1), y: +v.y.toFixed(1), w: +v.w.toFixed(1), h: +v.h.toFixed(1) },
+      // La sala riunioni: il tetto di vetro (trasparente, non scrive la profondita': non copre chi c'e' sotto) e quanto e' aperta la porta a vetri.
+      sala: (() => {
+        const t = M.radice.getObjectByName('tetto-vetro');
+        const pv = M.B.portaVetro;
+        return {
+          tetto: t ? { trasparente: t.material.transparent && !t.material.depthWrite && t.material.opacity < 0.5, z: M.B.tetto.z, sopra: M.B.tetto } : null,
+          porta: pv ? +pv.u.toFixed(2) : null,
+          vano: pv ? pv.centro : null,
+        };
+      })(),
       // Il bar com'e' di qua: quante tazze si vedono sulla rastrelliera, nel lavandino e su quali scrivanie, se la macchina versa, se il rubinetto scorre.
       bar: M.specchio.bar(),
       gente: [...M.specchio.vivi].map(([el, P]) => ({
@@ -704,7 +716,10 @@ window.OFFICE3D = {
         alta: P.px,
         seduto: P.sit > 0.5,
         visibile: P.fig.g.visible,
+        pianta: [+P.x.toFixed(1), +P.y.toFixed(1)],
       })),
+      // La porta d'ingresso: quanto e' aperta (0..1), e la cabina dietro (in pianta).
+      porta: { u: +M.B.porta.u.toFixed(2), cabina: M.B.porta.cabina },
     };
   },
 };

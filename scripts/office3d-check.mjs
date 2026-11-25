@@ -169,6 +169,18 @@ const fermoImmagine = () =>
       gente: [...document.querySelectorAll('.of-guy:not(.via)')].map((g) => (g.getAttribute('aria-label') || g.title).split(' — ')[0] + '@' + g.style.left + ',' + g.style.top).sort().join(' | '),
     };
   });
+// Prima di stringere la scheda la stanza e' quella delle quattro conversazioni qui sopra:
+// chi era dell'anteprima (e chi portava il suo passo in corso, che prima finisce di
+// arrivare, poi riappende il foglietto e solo dopo esce) se n'e' andato davvero. Se
+// no il controllo fotografa uno che sta uscendo per conto suo e da' la colpa alla scheda.
+const estranei = () =>
+  page.evaluate(() => [...document.querySelectorAll('.of-stage .of-guy')].filter((g) => !/^Seduta \d/.test(g.getAttribute('aria-label') || g.title || '')).length);
+let rimasti = await estranei();
+for (let i = 0; i < 300 && rimasti; i++) {
+  await page.waitForTimeout(200);
+  rimasti = await estranei();
+}
+t(!rimasti, 'un minuto dopo che le loro conversazioni sono sparite, ' + rimasti + ' persone dell’anteprima sono ancora nella stanza');
 const immagine = await fermoImmagine();
 let menoSeduti = Infinity;
 const mossi = [];
@@ -552,6 +564,72 @@ const calmi = await scambio();
 t(!!calmi && (await risiedono(calmi)), 'con le animazioni ridotte chi si scambia il posto non cammina o non si siede');
 await page.emulateMedia({ reducedMotion: 'no-preference' });
 
+// --- la porta d'ingresso: chi esce e chi rientra passa dal vano, dritto, a porta aperta.
+//     Prima chi seguiva il gemello tagliava lo stipite in diagonale, passava fra le ante
+//     ancora chiuse, e chi era rimasto indietro spariva in mezzo alla stanza.
+const varco = await page.evaluate(() => {
+  const el = [...document.querySelectorAll('.of-guy:not(.of-staff):not(.via)')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Seduta 2 '));
+  if (!el) return false;
+  const [x0, y0] = [parseFloat(el.style.left) + 8, parseFloat(el.style.top) + 24];
+  window.__varco = 'esce';
+  (async () => {
+    el.classList.add('fuori', 'via');
+    await ROOM.viaggio(el, ...ROOM.INGRESSO);
+    ROOM.apriPorta();
+    el.classList.add('soglia');
+    await new Promise((r) => setTimeout(r, 2500));
+    window.__varco = 'entra';
+    ROOM.apriPorta();
+    el.classList.remove('soglia', 'via');
+    await ROOM.viaggio(el, x0, y0);
+    el.classList.remove('fuori');
+    window.__varco = 'fatto';
+  })();
+  return true;
+});
+t(varco, 'non trovo «Seduta 2» da far uscire e rientrare');
+const passaggi = { dentro: 0, chiusa: [], muro: [], cabina: false };
+for (let i = 0; varco && i < 600; i++) {
+  const s = await stato();
+  const [cx, cy] = s.porta.cabina;
+  const io = s.gente.find((g) => g.nome.startsWith('Seduta 2 '));
+  if (io && io.visibile) {
+    const [x, y] = io.pianta;
+    // Nello spessore del muro (da cy - 8 a cy + 8) e appena davanti, si sta nel vano, e la porta e' aperta.
+    if (y > cy - 6 && y < cy + 12) {
+      passaggi.dentro++;
+      if (Math.abs(x - cx) > 10) passaggi.muro.push([x, y].join());
+      if (s.porta.u < 0.8) passaggi.chiusa.push([x, y, s.porta.u].join());
+    }
+  } else if (io) passaggi.cabina = true;
+  if ((await page.evaluate(() => window.__varco)) === 'fatto') break;
+  await page.waitForTimeout(60);
+}
+t(passaggi.cabina, 'chi esce non sparisce mai in cabina');
+t(passaggi.dentro > 0, 'chi esce e rientra non passa mai dal vano della porta');
+t(!passaggi.muro.length, 'chi passa la porta d’ingresso attraversa il muro accanto al vano: ' + passaggi.muro.slice(0, 5).join(' | '));
+t(!passaggi.chiusa.length, 'chi passa la porta d’ingresso ci passa a porta chiusa: ' + passaggi.chiusa.slice(0, 5).join(' | '));
+await finche((s) => s.porta.u === 0, 200);
+
+// --- la sala riunioni: tutta a vetri, col tetto di vetro, e la porta chiusa. Chi ci va
+//     la trova chiusa, si apre (scorre) mentre passa e si richiude dietro di lui; il
+//     tetto e' trasparente e non scrive la profondita', cosi' chi c'e' sotto si vede.
+const sala0 = (await stato()).sala;
+t(sala0.tetto && sala0.tetto.trasparente, 'la sala riunioni non ha il tetto di vetro, o non e’ trasparente: ' + JSON.stringify(sala0.tetto));
+t(sala0.porta === 0, 'la porta a vetri della sala riunioni non e’ chiusa: ' + sala0.porta);
+const ospite = await page.evaluate(() => {
+  const el = [...document.querySelectorAll('.of-guy:not(.of-staff):not(.via)')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Seduta 3 '));
+  if (!el) return false;
+  el.classList.add('fuori');
+  ROOM.viaggio(el, ...ROOM.METE.riunione);
+  return true;
+});
+t(ospite, 'non trovo «Seduta 3» da mandare in riunione');
+const aperta = ospite && (await finche((s) => s.sala.porta > 0.8, 600));
+t(aperta, 'chi va in sala riunioni passa e la porta a vetri non si apre');
+const richiusa = aperta && (await finche((s) => s.sala.porta === 0 && s.gente.some((g) => g.nome.startsWith('Seduta 3 ') && Math.hypot(g.pianta[0] - s.sala.vano[0], g.pianta[1] - s.sala.vano[1]) > 50), 600));
+t(richiusa, 'la porta a vetri della sala riunioni non si richiude dietro chi e’ entrato');
+
 // --- e si spegne senza lasciare niente appeso
 await post({ k: 'prefs', value: { skin: 'classico', office3d: false } });
 await page.waitForTimeout(500);
@@ -569,4 +647,4 @@ if (fails.length) {
   console.error('office3d-check FAIL\n - ' + fails.join('\n - '));
   process.exit(1);
 }
-console.log('office3d-check ok — in tre pelli: la stanza che riempie la scheda, chi siede davanti al suo schermo, le tazze contate, il caffe’ e il rubinetto, il gatto e il cane, il costo; la camminata (piedi, suole, incroci, gambe sotto la scrivania); la nuvoletta ferma accanto alla targhetta; e le mani sui tasti');
+console.log('office3d-check ok — in tre pelli: la stanza che riempie la scheda, chi siede davanti al suo schermo, le tazze contate, il caffe’ e il rubinetto, il gatto e il cane, il costo; la camminata (piedi, suole, incroci, gambe sotto la scrivania); la nuvoletta ferma accanto alla targhetta; le mani sui tasti; la porta d’ingresso passata dritta e aperta; la sala riunioni a vetri col tetto, e la sua porta che si apre e si richiude');

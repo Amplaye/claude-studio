@@ -35,10 +35,10 @@ import { owned } from '../context/owned';
 import {
   currentSelection,
   diagnosticsSettled,
-  errorSnapshot,
+  errorBaseline,
+  fileKey,
   findFiles,
   findSymbols,
-  follow,
   newErrors,
   workspaceRoot,
 } from './editor';
@@ -173,6 +173,12 @@ const WRITERS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 const PLAN_TOOL = 'mcp__editor__plan';
 
 /** Un percorso puo' arrivare relativo o gia' intero: qui diventa sempre intero. */
+/** Il file che uno strumento di scrittura sta per toccare. */
+function writtenFile(input: unknown): string {
+  const i = (input ?? {}) as { file_path?: unknown; path?: unknown };
+  return String(i.file_path || i.path || '');
+}
+
 function absolute(p: string): string {
   return /^([a-zA-Z]:[\\/]|\/)/.test(p) ? p : nodePath.join(workspaceRoot(), p);
 }
@@ -264,17 +270,19 @@ export class ChatController {
   /**
    * I file che questo turno ha scritto, e cosa ci ha scritto dentro.
    *
-   * Serve a due cose che si somigliano solo di sbieco: far seguire l'editor a Claude
-   * (si apre il file e si illuminano le righe appena scritte) e sapere, a fine turno,
-   * dove andare a cercare gli errori che prima non c'erano. Chiave = il `tool_use_id`,
-   * perche' il nome del file lo dice la chiamata e l'esito la risposta, e fra le due
-   * possono passarne altre tre.
+   * Serve a sapere, a fine turno, dove andare a cercare gli errori che prima non
+   * c'erano. Chiave = il `tool_use_id`, perche' il nome del file lo dice la chiamata
+   * e l'esito la risposta, e fra le due possono passarne altre tre.
    */
-  private writing = new Map<string, { file: string; wrote?: string }>();
+  private writing = new Map<string, string>();
   /** I file toccati dal turno in corso, per nome intero. Si azzera a ogni messaggio tuo. */
   private touched = new Set<string>();
-  /** Gli errori che c'erano gia' prima che questo messaggio partisse. */
-  private errorsBefore = new Map<string, Set<string>>();
+  /**
+   * Gli errori che ogni file aveva prima che questo messaggio lo scrivesse la prima
+   * volta (vedi `baseline`). Una promessa: se l'editor tarda, lo strumento non
+   * aspetta oltre il dovuto, e la risposta si raccoglie a fine turno.
+   */
+  private errorsBefore = new Map<string, Promise<string[]>>();
   /** Quante volte l'autofix e' gia' ripartito su questo messaggio. */
   private fixRound = 0;
   private mode: Mode = 'bypassPermissions';
@@ -650,7 +658,7 @@ export class ChatController {
     this.touched.clear();
     this.writing.clear();
     this.fixRound = 0;
-    this.errorsBefore = errorSnapshot();
+    this.errorsBefore = new Map();
     this.planWritten = '';
     this.turnSince = Date.now();
     return cp;
@@ -735,11 +743,10 @@ export class ChatController {
     if (this.session?.hasQueued()) return;
 
     await diagnosticsSettled();
+    const found = await newErrors(this.touched, this.errorsBefore);
     // Nel frattempo puo' essere cambiato il mondo: un nuovo messaggio tuo, o un altro
     // turno gia' partito. In tutti e due i casi questo giro non ha piu' senso.
     if (this.busy || this.session?.hasQueued()) return;
-
-    const found = newErrors(this.touched, this.errorsBefore);
     if (!found.count) return;
 
     if (this.fixRound >= FIX_ROUNDS) {
@@ -760,6 +767,24 @@ export class ChatController {
       undefined,
       true
     );
+  }
+
+  /**
+   * Gli errori di un file prima che lo strumento lo scriva: il PreToolUse arriva
+   * davvero prima (anche in Yolo, anche per i sub-agent), e solo da qui si sa com'era
+   * un file che nessuna scheda teneva aperto. Solo la prima scrittura del messaggio
+   * conta: le successive partono da un file gia' cambiato da questo turno.
+   */
+  private async baseline(tool: string, input: Record<string, unknown>) {
+    if (!this.prefs.autofix || !WRITERS.has(tool)) return;
+    const file = writtenFile(input);
+    if (!file) return;
+    const key = fileKey(absolute(file));
+    let p = this.errorsBefore.get(key);
+    if (!p) this.errorsBefore.set(key, (p = errorBaseline(key)));
+    // shortcut: un tsserver lento oltre 3 s lascia scrivere lo strumento e la
+    // fotografia puo' uscire col file gia' nuovo (un errore perso, mai uno inventato).
+    await Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
   }
 
   /** Cambia la selezione nell'editor: la chat lo fa sapere, non lo indovina. */
@@ -1538,7 +1563,10 @@ export class ChatController {
       // La memoria sta nello stesso posto del ponte con l'editor: cosi' la usano anche i
       // sub-agent, che dei server del motore ereditano tutto.
       ide: { editor: ideServer(), memoria: memoryServer({ cwd: currentCwd() }) },
-      beforeTool: (tool, input) => this.checkpoints.before(tool, input),
+      beforeTool: async (tool, input) => {
+        await this.checkpoints.before(tool, input);
+        await this.baseline(tool, input);
+      },
       // Letta a ogni messaggio: spegnerla dalle impostazioni vale da subito.
       recall: (prompt) => {
         if (!this.prefs.memoryRecall) return null;
@@ -1712,38 +1740,29 @@ export class ChatController {
         ambient: e.ambient,
       });
     }
-    // ---- l'editor che segue Claude, e gli errori che tornano indietro da soli ----
+    // ---- gli errori che tornano indietro da soli ----
     //
     // Il nome del file lo dice la chiamata, l'esito la risposta, e in mezzo possono
     // passarne altre tre: si tiene da parte sotto il `tool_use_id` e si riprende di
-    // la'. Solo il filo principale: quello che scrive un sub-agent lo racconta la sua
-    // card, e far saltare l'editor per ognuna delle sue modifiche sarebbe una
-    // giostra.
+    // la'. Anche quello che scrivono i sub-agent: un errore che lasciano loro e'
+    // roba di questo turno come gli altri.
     //
-    // Mai da una trascrizione riletta: riaprendo una conversazione di ieri l'editor
-    // riapriva, uno dopo l'altro, tutti i file che quella conversazione aveva scritto
-    // — e li contava fra i «toccati» di un turno che non c'e'.
-    if (e.k === 'tool_start' && !e.parent && WRITERS.has(e.name) && !this.replaying) {
-      const i = (e.input ?? {}) as { file_path?: unknown; path?: unknown; new_string?: unknown; content?: unknown };
-      const file = String(i.file_path || i.path || '');
+    // Mai da una trascrizione riletta: riaprendo una conversazione di ieri si
+    // contavano fra i «toccati» i file di un turno che non c'e'.
+    if (e.k === 'tool_start' && WRITERS.has(e.name) && !this.replaying) {
+      const file = writtenFile(e.input);
       if (file) {
-        this.writing.set(e.id, {
-          file,
-          wrote: typeof i.new_string === 'string' ? i.new_string : undefined,
-        });
+        this.writing.set(e.id, file);
         // Il file del piano, in plan mode, la CLI lo scrive senza chiedere: lo si
         // riconosce qui, mentre passa (vedi `planFile`).
-        if (this.mode === 'plan' && inPlans(file, planCtx())) this.planWritten = absolute(file);
+        if (!e.parent && this.mode === 'plan' && inPlans(file, planCtx())) this.planWritten = absolute(file);
       }
     }
     if (e.k === 'tool_end') {
-      const w = this.writing.get(e.id);
-      if (w) {
+      const file = this.writing.get(e.id);
+      if (file) {
         this.writing.delete(e.id);
-        if (e.ok) {
-          this.touched.add(absolute(w.file));
-          if (this.prefs.follow) void follow(w.file, w.wrote);
-        }
+        if (e.ok) this.touched.add(fileKey(absolute(file)));
       }
     }
 
