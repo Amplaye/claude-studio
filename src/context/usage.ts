@@ -194,11 +194,16 @@ export function refreshUsage(done: () => void, force = false) {
   if (!force && state.data && now - state.ts < TTL_MS) return;
 
   // Taken before the token is read: two ticks in a row must not knock twice.
+  const prevTry = state.lastTry;
   state.pending = true;
   state.lastTry = now;
   void oauthToken().then((token) => {
     if (token) ask(token, done);
-    else state.pending = false;
+    else {
+      // Nessun token, nessuna chiamata: il turno non e' stato speso.
+      state.pending = false;
+      state.lastTry = prevTry;
+    }
   });
 }
 

@@ -15,6 +15,8 @@
 - **Visuale piu' vicina**, circa un ottavo.
 - **Pelli rifatte**: Classico salvia, noce e ottone; Bali teak, sabbia e cementine;
   Notte diventa «Miami di notte», neon rosa e ciano. I panorami si muovono tutti.
+- **Consumi dell'account subito dopo il login**: senza token non si consumava piu'
+  il turno di 10 secondi, quindi i numeri arrivano appena le credenziali ci sono.
 
 ## 0.40.0
 
