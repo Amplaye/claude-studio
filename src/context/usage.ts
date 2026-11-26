@@ -127,6 +127,8 @@ function saveSharedUsage() {
   });
 }
 
+let keychainMissUntil = 0;
+
 /**
  * The OAuth token. On macOS it lives in the keychain (the same one the CLI uses); on
  * Windows and Linux the `security` binary doesn't exist and the CLI keeps it in the
@@ -144,7 +146,9 @@ async function readOauthToken(): Promise<string> {
       return '';
     }
   };
-  if (process.platform === 'darwin') {
+  // Senza login il token si cerca a ogni tick: il file costa poco, il processo
+  // `security` no, quindi il portachiavi vuoto si richiede al massimo ogni 10 s.
+  if (process.platform === 'darwin' && Date.now() >= keychainMissUntil) {
     // Asynchronous: a keychain that takes its time must not freeze the extension.
     const raw = await new Promise<string>((ok) =>
       cp.execFile(
@@ -156,6 +160,7 @@ async function readOauthToken(): Promise<string> {
     );
     const tok = tokenIn(raw);
     if (tok) return tok;
+    keychainMissUntil = Date.now() + MIN_GAP_MS;
   }
   try {
     return tokenIn(await fs.promises.readFile(path.join(claudeDir(), '.credentials.json'), 'utf8'));
@@ -204,7 +209,7 @@ export function refreshUsage(done: () => void, force = false) {
       state.pending = false;
       state.lastTry = prevTry;
     }
-  });
+  }).catch(() => (state.pending = false)); // ask() che lancia non deve congelare i consumi
 }
 
 /** The request itself, token in hand. */

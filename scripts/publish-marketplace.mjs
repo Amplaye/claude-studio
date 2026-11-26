@@ -49,8 +49,13 @@ for (const name of ['Accept', 'Accetta']) {
   }
 }
 
-const bodyText = await page.locator('body').innerText();
-const esiste = /Claude Studio/i.test(bodyText);
+// La lista arriva dopo il load: leggerla a tempo fisso la trovava vuota e mandava
+// un'estensione esistente nel flusso "New extension", che non pubblica niente.
+const esiste = await page
+  .getByText(/Claude Studio/i)
+  .first()
+  .waitFor({ timeout: 30000 })
+  .then(() => true, () => false);
 console.log(`  estensione già presente sul publisher: ${esiste ? 'sì → update' : 'no → primo upload'}`);
 
 const fileInput = () => page.locator('input[type=file]');

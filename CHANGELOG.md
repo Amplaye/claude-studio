@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.40.2
+## 0.40.3
 
 - **Impegno coi testi di Claude Code**: Low, Medium, High, Extra high, Max, con le
   stesse spiegazioni di `/effort` (in italiano tradotte alla lettera).
@@ -15,8 +15,8 @@
 - **Visuale piu' vicina**, circa un ottavo.
 - **Pelli rifatte**: Classico salvia, noce e ottone; Bali teak, sabbia e cementine;
   Notte diventa «Miami di notte», neon rosa e ciano. I panorami si muovono tutti.
-- **Consumi dell'account subito dopo il login**: senza token non si consumava piu'
-  il turno di 10 secondi, quindi i numeri arrivano appena le credenziali ci sono.
+- **Consumi dell'account fino a 10 secondi prima dopo il login**: un giro senza
+  token non conta piu' come chiamata fatta.
 
 ## 0.40.0
 
