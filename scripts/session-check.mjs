@@ -302,6 +302,16 @@ console.log('draft files ok');
 }
 console.log('agent map ok');
 
+// Le pelli: l'estensione salva solo quelle che conosce, quindi le tre liste devono coincidere.
+{
+  const { SKINS } = await load('src/engine/protocol.ts');
+  const web = fs.readFileSync(path.join(root, 'webview', 'office.js'), 'utf8').match(/const PELLI = \[([^\]]*)\]/)[1].replace(/['\s]/g, '').split(',');
+  const d3 = fs.readFileSync(path.join(root, 'webview3d', 'office3d.js'), 'utf8').match(/const PELLI = \{([^}]*)\}/)[1].replace(/\s/g, '').split(',');
+  assert.deepEqual([...SKINS], web, 'protocol.ts SKINS e office.js PELLI non coincidono');
+  assert.deepEqual([...SKINS], d3, 'protocol.ts SKINS e office3d.js PELLI non coincidono');
+  console.log('skins ok');
+}
+
 if (process.argv.includes('--live')) {
   const { Session } = await load('src/engine/session.ts');
   const { claudeCli } = await load('src/engine/cli.ts');

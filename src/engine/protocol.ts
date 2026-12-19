@@ -131,8 +131,8 @@ export interface Prefs {
 }
 
 /** Le pelli che l'ufficio sa indossare. */
-export type Skin = 'classico' | 'notte' | 'bali';
-export const SKINS: readonly Skin[] = ['classico', 'notte', 'bali'];
+export const SKINS = ['classico', 'notte', 'bali', 'inverno', 'sakura', 'nuvole', 'fondale', 'orbita'] as const;
+export type Skin = (typeof SKINS)[number];
 
 export const DEFAULT_PREFS: Prefs = {
   model: '',
