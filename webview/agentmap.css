@@ -417,6 +417,9 @@
   cursor: pointer;
   white-space: nowrap;
 }
+.am-pill[hidden] {
+  display: none;
+}
 .am-pill:hover,
 .am-pill:focus-visible {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
@@ -453,48 +456,6 @@
   }
 }
 
-/* L'avviso di chi ha finito a mappa chiusa: una riga, resta finche' non la guardi. */
-.am-toast {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  padding: 5px 6px 5px 9px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--ok);
-  border-radius: 8px;
-  background: var(--card);
-  font-size: 12px;
-}
-.am-toast.s-failed {
-  border-left-color: var(--bad);
-}
-.am-toast > .ico {
-  flex: 0 0 auto;
-  color: var(--ok);
-}
-.am-toast.s-failed > .ico {
-  color: var(--bad);
-}
-.am-toast-t {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.am-toast-go {
-  flex: 0 0 auto;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 5px;
-}
-.am-toast-x,
 .am-iconbtn {
   flex: 0 0 auto;
   display: grid;
@@ -507,11 +468,8 @@
   color: inherit;
   cursor: pointer;
 }
-.am-toast-x:hover,
 .am-iconbtn:hover,
-.am-iconbtn:focus-visible,
-.am-toast-go:hover,
-.am-toast-go:focus-visible {
+.am-iconbtn:focus-visible {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .am-flip {
@@ -830,18 +788,51 @@
 }
 
 /* ---- dentro la chat vera ---- */
-/* Il bottone sta in fila con la graffetta: in basso come lei, alto meno. */
-.composer > .am-pill {
+/* In testata, o accanto al 2D/3D nell'ufficio: alto quanto i bottoni vicini, e non
+   si stringe. Stretto, la parola resta nell'etichetta e si vede il numero di stato
+   (pallino e colore dicono quale). */
+.top > .am-pill,
+.of-bar .am-pill {
   flex: 0 0 auto;
-  margin-bottom: 4px;
+  height: var(--ctl);
+}
+body:not(.wide):not(.inoffice) .top > .am-pill {
+  gap: 4px;
+  padding: 0 8px;
+}
+body:not(.wide):not(.inoffice) .top > .am-pill > span {
+  display: none;
+}
+body:not(.wide):not(.inoffice) .top > .am-pill::after {
+  content: attr(data-n);
+  font-variant-numeric: tabular-nums;
+}
+/* Nella barra laterale il posto del bottone lo pagano il marchio, le parole dei modi
+   in cui non sei, cronologia e "apri come scheda" (Alt+H, Alt+O): la stessa scaletta
+   di chat.css quando lavora. Sotto i 456 i modi restano icone; sotto i 410 lo stato
+   va su una riga sua, come sotto i 340: tagliato non direbbe niente. */
+body:not(.wide):not(.inoffice) .top:has(> .am-pill:not([hidden])) :is(.brand, #btnHistory, #btnTab),
+body:not(.wide):not(.inoffice) .top:has(> .am-pill:not([hidden])) .modeseg-btn:not(.on) span {
+  display: none;
+}
+@container chat (max-width: 456px) {
+  body:not(.wide):not(.inoffice) .top:has(> .am-pill:not([hidden])) .modeseg-btn span {
+    display: none;
+  }
+}
+@container chat (max-width: 410px) {
+  body:not(.wide):not(.inoffice) .top.busy:has(> .am-pill:not([hidden])) {
+    flex-wrap: wrap;
+    row-gap: 7px;
+  }
+  body:not(.wide):not(.inoffice) .top.busy:has(> .am-pill:not([hidden])) .activity {
+    order: 1;
+    flex: 1 0 100%;
+  }
 }
 .am-pill[data-state='failed'] {
   border-color: color-mix(in srgb, var(--bad) 60%, transparent);
   color: var(--bad);
-}
-/* L'avviso sta sopra il composer, largo quanto lui. */
-.chatcol > .am-toast {
-  margin: 0 var(--pad) 6px;
 }
 /* La riga "Agent · …" che la mappa conosce: un clic porta li', quindi si vede che e' un link. */
 .msg.tool.on-map > summary {

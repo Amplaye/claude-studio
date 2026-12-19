@@ -66,11 +66,6 @@
         failed: pl('pill.failed'),
       },
       pillHint: t('pillHint'),
-      ended: (x) => t('ended', { t: x }),
-      endedBad: (x) => t('endedBad', { t: x }),
-      read: t('read'),
-      readWhy: t('readWhy'),
-      dismiss: t('dismiss'),
       still: t('still'),
       result: t('result'),
     };
@@ -353,15 +348,13 @@
      * che scappa nella piega mentre la stai per cliccare e' peggio di una lista in ritardo.
      */
     const pinned = new Set();
-    let notice = null;
     /** La vista dell'ultimo disegno: lo scorrimento si tiene solo se si ridisegna la stessa. */
     let painted = '';
     let opener = null;
     const pill = el('button', 'am-pill');
     pill.type = 'button';
+    pill.hidden = true; // finche' non c'e' un agente
     pill.addEventListener('click', () => go({ kind: 'map' }));
-    const toast = el('div', 'am-toast');
-    toast.hidden = true;
     const sheet = el('div', 'am-sheet');
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-label', S.map);
@@ -377,8 +370,6 @@
     function go(v) {
       const wasClosed = view.kind === 'closed';
       if (wasClosed && v.kind !== 'closed') opener = document.activeElement;
-      // Aprire la mappa e' averli visti: chi era nuovo torna nella piega dei finiti.
-      if (v.kind !== 'closed' && wasClosed) notice = null;
       if (v.kind === 'closed') {
         unseen.clear();
         pinned.clear();
@@ -409,32 +400,13 @@
         : ok ? ['completed', S.pill.done(ok)]
         : ['idle', S.pill.idle];
       pill.dataset.state = state;
+      // Il numero dello stato, per la testata stretta che la parola non la scrive (agentmap.css).
+      pill.dataset.n = String(w || bad || r || ok || all.length);
       pill.hidden = !all.length;
       pill.setAttribute('aria-label', label + ' · ' + S.pillHint);
       pill.title = S.pillHint;
       pill.setAttribute('aria-expanded', String(view.kind !== 'closed'));
       pill.replaceChildren(icon('people'), el('i', 'am-dot'), el('span', null, label));
-
-      const a = notice && all.find((x) => x.id === notice);
-      toast.hidden = !a || view.kind !== 'closed';
-      toast.replaceChildren();
-      if (!a) return;
-      toast.className = 'am-toast s-' + a.status;
-      const read = el('button', 'am-toast-go', a.status === 'failed' ? S.readWhy : S.read);
-      read.type = 'button';
-      read.addEventListener('click', () => go({ kind: 'card', id: a.id }));
-      const x = el('button', 'am-toast-x');
-      x.type = 'button';
-      x.setAttribute('aria-label', S.dismiss);
-      x.append(icon('close'));
-      x.addEventListener('click', () => {
-        notice = null;
-        paint();
-        pill.focus();
-      });
-      const txt = el('span', 'am-toast-t', (a.status === 'failed' ? S.endedBad : S.ended)(a.title));
-      txt.title = a.title;
-      toast.append(icon(STATE_ICON[a.status]), txt, read, x);
     }
 
     function mapRow(a, lv, kids) {
@@ -652,10 +624,8 @@
         const was = lastStatus.get(a.id);
         if (was && was !== a.status) said.push(S.said(a.title, S.st[a.status]));
         // Finito mentre la mappa era chiusa: lo deve dire il bottone, o non lo sai.
-        if (was && !isDone({ status: was }) && isDone(a) && view.kind === 'closed') {
-          unseen.add(a.id);
-          notice = a.id;
-        }
+        // Solo il bottone: il rapporto sta nella scheda dell'agente, nessun avviso te lo spinge davanti.
+        if (was && !isDone({ status: was }) && isDone(a) && view.kind === 'closed') unseen.add(a.id);
         lastStatus.set(a.id, a.status);
       }
       if (said.length) live.textContent = said.join('. ');
@@ -671,9 +641,8 @@
 
     return {
       render,
-      /** Il bottone da mettere nella barra del composer, e l'avviso che gli sta sopra. */
+      /** Il bottone che apre la mappa: chi lo monta decide dove (chat.js). */
       pill,
-      toast,
       open: (v) => go(v || { kind: 'map' }),
       isOpen: () => view.kind !== 'closed',
       back,

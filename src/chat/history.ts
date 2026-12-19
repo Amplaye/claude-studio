@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { projectsDirFor } from '../context/paths';
 import { getSessionMessages, getSubagentMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentLogItem, HistoryItem, Wire } from '../engine/protocol';
+import type { AgentLogItem, HistoryItem, Pasted, SentFile, Wire } from '../engine/protocol';
 import { planName, savedPlanPath } from './planReady';
 import { stepOf } from '../tasks/steps';
 
@@ -119,15 +119,61 @@ export async function replayUntil(
 }
 
 /**
- * Righe della trascrizione che non sono parole tue: l'avvertenza che la CLI mette prima
- * di ogni comando locale, e /keepwarm con la sua risposta (dal vivo non si vedono).
+ * Righe della trascrizione che non sono parole tue, e che dal vivo non diventano un tuo
+ * messaggio: l'avvertenza e l'uscita dei comandi locali, /keepwarm, le notifiche degli
+ * agenti e dei comandi in background (le CLI vecchie non le segnano in `origin`), i
+ * promemoria di sistema e l'interruzione che la CLI scrive al tuo posto. Le righe
+ * `isMeta` e i riassunti di /compact li toglie gia' getSessionMessages.
  */
-const NOT_SAID = /^\s*(<local-command-caveat>|<command-name>\/?keepwarm<\/command-name>|<local-command-stdout>\[keepwarm\])/;
+const NOT_SAID =
+  /^\s*(<local-command-caveat>|<local-command-std(out|err)>|<task-notification>|<system-reminder>|<command-name>\/?keepwarm<\/command-name>|\[Request interrupted by user)/;
+
+/** L'inizio del giro dell'autofix (chat/controller.ts): parte in silenzio, la sua card e' un'altra. */
+export const AUTOFIX_LEAD = 'The editor reports these errors in the files this turn just changed.';
+
+/** Scritto da qualcun altro: la CLI lo dice in `origin` (notifiche, altre sessioni, canali). */
+function fromElsewhere(m: SessionMessage): boolean {
+  const kind = (m as any).origin?.kind;
+  return !!kind && kind !== 'human';
+}
+
+/**
+ * Il tuo messaggio com'era nella chat dal vivo: senza la selezione e l'elenco degli
+ * allegati che `send` gli attacca per il modello (chat/controller.ts), con i file
+ * tornati pastiglie. Un comando torna `/nome argomenti`, come l'avevi scritto.
+ */
+export function asTyped(raw: string): { text: string; files?: SentFile[] } {
+  const name = raw.match(/^\s*<command-name>\/?([^<]*)<\/command-name>/);
+  if (name) {
+    const args = (raw.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1] ?? '').trim();
+    return { text: `/${name[1]}${args ? ' ' + args : ''}` };
+  }
+  let text = raw;
+  let files: SentFile[] | undefined;
+  const att = text.match(/\n*<attachments>\n([\s\S]*?)\n<\/attachments>\nThe files above are attached to this message:[^\n]*$/);
+  if (att) {
+    files = att[1]
+      .split('\n')
+      .map((l) => l.replace(/^- /, '').trim())
+      .filter(Boolean)
+      .map((p) => ({ path: p, name: p.split(/[\\/]/).pop() || p }));
+    text = text.slice(0, att.index);
+  }
+  text = text.replace(/\n*<selection file="[^"]*" lines="[^"]*">\n[\s\S]*\n<\/selection>$/, '');
+  return { text, files };
+}
 
 export function toWire(msgs: SessionMessage[]): Wire[] {
   const out: Wire[] = [];
   /** Le ExitPlanMode di questa conversazione, con quello che si portavano dietro. */
   const exits = new Map<string, Record<string, unknown>>();
+  /** Un tuo messaggio, se lo e': testo, immagini e file come li aveva la chat dal vivo. */
+  const typed = (m: SessionMessage, raw: string, images: Pasted[]) => {
+    if (fromElsewhere(m) || NOT_SAID.test(raw) || raw.trimStart().startsWith(AUTOFIX_LEAD)) return;
+    const { text, files } = asTyped(raw);
+    if (!text.trim() && !images.length && !files?.length) return;
+    out.push({ k: 'user', text, ...(images.length ? { images } : {}), ...(files?.length ? { files } : {}) });
+  };
 
   for (const m of msgs) {
     const content = (m.message as any)?.content;
@@ -135,7 +181,7 @@ export function toWire(msgs: SessionMessage[]): Wire[] {
 
     if (m.type === 'user') {
       if (typeof content === 'string') {
-        if (content.trim() && !NOT_SAID.test(content)) out.push({ k: 'user', text: content });
+        typed(m, content, []);
         continue;
       }
       if (!Array.isArray(content)) continue;
@@ -143,7 +189,10 @@ export function toWire(msgs: SessionMessage[]): Wire[] {
         .filter((b: any) => b?.type === 'text')
         .map((b: any) => b.text)
         .join('\n');
-      if (said.trim() && !NOT_SAID.test(said)) out.push({ k: 'user', text: said });
+      const images: Pasted[] = content
+        .filter((b: any) => b?.type === 'image' && b.source?.type === 'base64' && b.source.data)
+        .map((b: any) => ({ mime: b.source.media_type, data: b.source.data }));
+      typed(m, said, images);
       for (const b of content as any[]) {
         if (b?.type !== 'tool_result') continue;
         const text = flatten(b.content);

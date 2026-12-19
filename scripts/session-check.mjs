@@ -185,6 +185,35 @@ console.log('rules ok');
   ]);
   assert.deepEqual(past.map((e) => e.text), ['ciao', 'risposta'], 'the history shows keepwarm rows: ' + JSON.stringify(past));
 
+  // Quello che la CLI scrive al posto tuo non torna come tuo messaggio; quello che hai
+  // scritto tu si', anche quando somiglia (un tag in mezzo, "origin" human).
+  const from = (content, origin) => ({ ...row('user', content), ...(origin ? { origin } : {}) });
+  const note = '<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<summary>Agent "x" finished</summary>\n</task-notification>';
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
+  const replayed = toWire([
+    from(note, { kind: 'task-notification', producer: 'session-task' }),
+    from(note), // una CLI vecchia, senza origin
+    from('ciao dall’altra sessione', { kind: 'peer', from: 'x' }),
+    from([{ type: 'text', text: '<system-reminder>\nroba\n</system-reminder>' }]),
+    from('<local-command-stdout>Set model to opus</local-command-stdout>'),
+    from([{ type: 'text', text: '[Request interrupted by user]' }]),
+    from('The editor reports these errors in the files this turn just changed. They were not there before it ran.\n\nx.ts:1:1 boom'),
+    from('scritto da me', { kind: 'human' }),
+    from('spiegami <task-notification> e <system-reminder>'),
+    from('<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>opus</command-args>'),
+    from('guarda questi\n\n<selection file="a.ts" lines="1-2">\nx\n</selection>\n\n<attachments>\n- C:\\x\\listino.pdf\n- /y/z.csv\n</attachments>\nThe files above are attached to this message: open them with your tools (Read for text, PDFs and notebooks) before answering.'),
+    from([img, { type: 'text', text: 'e questa foto' }]),
+    from([img]),
+  ]);
+  assert.deepEqual(
+    replayed.map((e) => e.text),
+    ['scritto da me', 'spiegami <task-notification> e <system-reminder>', '/model opus', 'guarda questi', 'e questa foto', ''],
+    'the history shows CLI rows as yours, or hides yours: ' + JSON.stringify(replayed.map((e) => e.text))
+  );
+  assert.deepEqual(replayed[3].files, [{ path: 'C:\\x\\listino.pdf', name: 'listino.pdf' }, { path: '/y/z.csv', name: 'z.csv' }], 'the attached files did not come back as chips: ' + JSON.stringify(replayed[3]));
+  assert.deepEqual(replayed[4].images, [{ mime: 'image/png', data: 'AAAA' }], 'the pasted image did not come back');
+  assert.equal(replayed[5].images.length, 1, 'a message that was only an image disappeared');
+
   // una conversazione riaperta: l'orologio parte dall'ultima risposta del filo principale
   const { cacheOf } = await load('src/chat/history.ts');
   const tmp = path.join(os.tmpdir(), 'cs-cacheof-' + process.pid + '.jsonl');

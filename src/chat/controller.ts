@@ -44,7 +44,7 @@ import {
 } from './editor';
 import type { AskRequest } from '../engine/session';
 import { Session } from '../engine/session';
-import { recentSessions, replaySession, replayUntil, subagentLog } from './history';
+import { AUTOFIX_LEAD, recentSessions, replaySession, replayUntil, subagentLog } from './history';
 import { type Past, page, seqIndex, slimToolEnd } from './pages';
 import { sound } from './sound';
 import { tips } from './tips';
@@ -499,7 +499,11 @@ export class ChatController {
   /** Una pagina della storia, quella che finisce prima dell'evento in posizione `end`. */
   private pageWire(k: 'replay' | 'older', end: number): Wire {
     const p = page(this.history, end, end >= this.history.length, this.seq + 1);
-    return { k, key: this.key, epoch: this.epoch, ...p };
+    // Il tuo ultimo messaggio sta in cima alla chat anche se la coda non arriva fin li'.
+    let i = end - 1;
+    while (k === 'replay' && i >= 0 && this.history[i].e.k !== 'user') i--;
+    const pin = k === 'replay' && i >= 0 && this.history[i].n < p.first ? this.history[i].e : undefined;
+    return { k, key: this.key, epoch: this.epoch, ...p, ...(pin ? { pin } : {}) };
   }
 
   /**
@@ -746,8 +750,8 @@ export class ChatController {
     this.fixRound++;
     this.emit({ k: 'autofix', n: found.count, files: found.files, round: this.fixRound });
     this.session?.send(
-      'The editor reports these errors in the files this turn just changed. They were ' +
-        'not there before it ran, so they came from these changes.\n\n' +
+      AUTOFIX_LEAD +
+        ' They were not there before it ran, so they came from these changes.\n\n' +
         found.text +
         '\n\nFix them. Change only what is needed to clear these errors: do not delete ' +
         'code or tests to silence them, and do not start anything else. If an error is ' +

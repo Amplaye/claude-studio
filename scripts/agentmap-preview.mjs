@@ -124,7 +124,6 @@ const html = `<!doctype html>
   .composer .foot { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--line); }
   .composer .foot .sp { flex: 1; }
   .composer .foot .fake { font-size: 11.5px; opacity: .7; }
-  .toastslot { margin: 0 10px -4px; }
   /* Su <html>, come fa VS Code: tokens.css risolve --fg e --surface su :root. */
   :root { ${THEMES.dark} }
   :root.light { ${THEMES.light} }
@@ -155,7 +154,7 @@ ${sprite}
       '<p>Divido il lavoro: uno cerca da dove arriva il numero dei token, uno sistema il crash, uno ripulisce i build vecchi. Ti dico quando hanno finito.</p>' +
       '<div class="tool">Agent · Trova dove nasce il numero dei token…</div><div class="tool">Agent · Sistema il crash all’avvio…</div><div class="tool">Agent · Ripulisci i build vecchi…</div>';
     host.insertBefore(chat, host.firstChild);
-    host.insertAdjacentHTML('beforeend', '<div class="toastslot"></div><div class="composer"><div class="field">Scrivi a Claude…</div><div class="foot"><span class="fake">Opus</span><span class="fake">· Ask</span><span class="sp"></span></div></div>');
+    host.insertAdjacentHTML('beforeend', '<div class="composer"><div class="field">Scrivi a Claude…</div><div class="foot"><span class="fake">Opus</span><span class="fake">· Ask</span><span class="sp"></span></div></div>');
   }
   const finish = q.get('finish');
   window.map = AgentMap(document.getElementById('map'), {
@@ -171,7 +170,6 @@ ${sprite}
   map.render({ session, agents });
   if (isC) {
     document.querySelector('.composer .sp').after(map.pill);
-    document.querySelector('.toastslot').append(map.toast);
   }
 </script>
 </body>
@@ -236,7 +234,7 @@ const c = await browser.newPage({ viewport: { width: 340, height: 760 } });
 await c.goto(url + '?v=map&finish=a6');
 const pillTxt = await c.textContent('.am-pill');
 if (!/aspetta te/.test(pillTxt)) errors.push('il bottone non dice chi aspetta: ' + pillTxt);
-if (await c.isHidden('.am-toast')) errors.push('chi finisce a mappa chiusa non lo dice nessuno');
+if (await c.locator('.am-toast').count()) errors.push('il rapporto viene ancora spinto davanti in un avviso');
 await c.click('.am-pill');
 if (await c.isHidden('.am-sheet')) errors.push('il bottone non apre la mappa');
 if (!(await c.isVisible('.am-row[data-id="a6"] .am-new'))) errors.push('il finito a mappa chiusa non e\' segnato nuovo');

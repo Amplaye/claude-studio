@@ -107,7 +107,8 @@ body.wide .log {
 body.wide .queued {
   margin-left: var(--gutter);
 }
-body.wide .composer {
+body.wide .composer,
+body.wide .pinned {
   margin-left: var(--gutter);
   margin-right: var(--gutter);
 }
@@ -3182,6 +3183,125 @@ body.inoffice .top #btnBackChat {
 @media (prefers-reduced-motion: reduce) {
   .fix-ico {
     animation: none;
+  }
+}
+
+/* Il tuo ultimo messaggio, fissato sopra il discorso: due righe, che si aprono con la
+   freccia, e sotto gli allegati in piccolo. E' una fascia sua (fra la testata e il
+   discorso), non sta sopra il discorso: non ne copre neanche una riga. Aperta non
+   cresce all'infinito, scorre. */
+.pinned {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 6px var(--pad) 0;
+  padding: 5px 5px 5px 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid color-mix(in srgb, var(--claude-1) 70%, var(--line));
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--claude-1) 5%, var(--card));
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.pinned[hidden] {
+  display: none;
+}
+.pin-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.pin-go {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 1px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.pin-go:hover,
+.pin-go:focus-visible,
+.pin-more:hover,
+.pin-more:focus-visible {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.pin-go > .ico {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+  opacity: 0.6;
+}
+.pin-text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.4;
+}
+.pinned.open .pin-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+}
+.pin-text:empty {
+  display: none;
+}
+.pin-more {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.pin-more[hidden] {
+  display: none;
+}
+.pin-more .ico {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.18s ease;
+}
+.pinned.open .pin-more .ico {
+  transform: rotate(180deg);
+}
+.pinned .uimgs,
+.pinned .ufiles {
+  margin: 0 0 0 19px;
+  gap: 5px;
+}
+.pinned .uimg {
+  height: 32px;
+  border-radius: 5px;
+}
+.pinned .att {
+  font-size: 11px;
+  /* la fascia si ridisegna a ogni tuo messaggio: le pastiglie non rientrano ogni volta */
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-more .ico {
+    transition: none;
   }
 }
 

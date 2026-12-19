@@ -1657,6 +1657,7 @@ for (const surface of ['view', 'panel']) {
   const st = await page.evaluate(() => window.__state);
   t(st.drafts && st.drafts['sid-b'] === 'bozza di B', 'la bozza di B non e’ messa da parte sotto il suo id: ' + JSON.stringify(st.drafts));
   t(st.draft === 'bozza di A', 'la casella della faccia non e’ quella di A: ' + JSON.stringify(st.draft));
+  t(st.atts && st.atts['sid-b'] && st.atts['sid-b'].files[0].name === 'listino.pdf', 'l’allegato di B non e’ messo da parte sotto il suo id: ' + JSON.stringify(st.atts));
   await page.close();
 
   page = await open(st);
@@ -1667,6 +1668,7 @@ for (const surface of ['view', 'panel']) {
   t((await box()) === 'bozza di A', 'dopo il reload la casella non e’ quella di prima: ' + JSON.stringify(await box()));
   await swap('chat2', 'sid-b');
   t((await box()) === 'bozza di B', 'dopo il reload la bozza di B non torna: ' + JSON.stringify(await box()));
+  t((await chips()) === 1, 'dopo il reload l’allegato di B si e’ perso: ' + (await chips()));
   // E una conversazione che il suo id lo sa solo un attimo dopo: la bozza arriva con lui.
   await swap('chat3', '', false);
   t((await box()) === '', 'una conversazione senza id ha preso una bozza non sua: ' + JSON.stringify(await box()));
@@ -1848,13 +1850,20 @@ for (const surface of ['view', 'panel']) {
 // this is what says so. If it fails, the numbers there are the thing to move.
 {
   const bad = [];
-  for (let w = 260; w <= 560; w += 5) {
+  // Anche col bottone degli agenti in testata (dodici al lavoro: il numero piu' largo), ferma e al lavoro.
+  const agents = { k: 'tasks', d: { S: { items: [], done: 0, total: 0, active: -1, busy: true, doing: '', agents: Array.from({ length: 12 }, (_, i) => ({ id: 'a' + i, toolUseId: 't' + i, parentId: null, depth: 1, title: 'x', type: 'Explore', status: 'in_progress', since: Date.now() })) } } };
+  for (const v of ['busy', 'busy+agents', 'idle+agents'])
+  for (let w = 260; w <= 560; w += v === 'busy' ? 5 : 10) {
     const page = await browser.newPage({ viewport: { width: w, height: 700 }, colorScheme: 'dark' });
     await page.goto(url);
     await page.evaluate(() =>
       window.postMessage({ k: 'hello', cwd: 'C:/x', project: 'x', cliVersion: '1', surface: 'view' }, '*')
     );
-    await page.evaluate(() => window.postMessage({ k: 'busy', value: true }, '*'));
+    await page.evaluate((busy) => window.postMessage({ k: 'busy', value: busy }, '*'), v !== 'idle+agents');
+    if (v !== 'busy') {
+      await page.evaluate(() => window.postMessage({ k: 'sid', id: 'S' }, '*'));
+      await page.evaluate((m) => window.postMessage(m, '*'), agents);
+    }
     await page.waitForTimeout(140);
     const r = await page.evaluate(() => {
       const top = document.querySelector('.top');
@@ -1868,9 +1877,9 @@ for (const surface of ['view', 'panel']) {
         overflow: top.scrollWidth - top.clientWidth,
       };
     });
-    if (r.cut) bad.push(`${w}px: the state is clipped (pill ${r.pill}px)`);
-    if (r.time < 20) bad.push(`${w}px: the clock has been squeezed away (${r.time}px)`);
-    if (r.overflow > 1) bad.push(`${w}px: the header overflows by ${r.overflow}px`);
+    if (v !== 'idle+agents' && r.cut) bad.push(`${v} ${w}px: the state is clipped (pill ${r.pill}px)`);
+    if (v !== 'idle+agents' && r.time < 20) bad.push(`${v} ${w}px: the clock has been squeezed away (${r.time}px)`);
+    if (r.overflow > 1) bad.push(`${v} ${w}px: the header overflows by ${r.overflow}px`);
     await page.close();
   }
   for (const b of bad.slice(0, 8)) fails.push('[widths] ' + b);
@@ -1914,8 +1923,9 @@ for (const surface of ['view', 'panel']) {
 
 // ---- la mappa degli agenti, nella chat vera ----
 //
-// Il bottone nel composer dice chi lavora e chi aspetta; chi finisce a mappa chiusa lo
-// dice una riga sopra il composer; la riga "Agent · …" in chat apre la mappa su
+// Il bottone in testata (nell'ufficio accanto al 2D/3D) dice chi lavora e chi aspetta;
+// chi finisce a mappa chiusa non ha un avviso suo, il rapporto sta nella scheda; la
+// riga "Agent · …" in chat apre la mappa su
 // quell'agente; Consenti sulla riga risponde alla stessa domanda della scheda in chat;
 // Ferma e Trascrizione chiedono all'estensione. Le foto: dist/preview-agentmap-*.png.
 {
@@ -1961,12 +1971,18 @@ for (const surface of ['view', 'panel']) {
     await post({ k: 'ask', id: 'ask-a4', kind: 'tool', tool: 'Bash', title: 'Claude wants to run a command', detail: 'rm -rf dist out/', canAlways: false, agentId: 'a4' });
     t((await page.textContent('.am-pill')).includes('1 aspetta te'), 'il bottone non dice chi aspetta: ' + (await page.textContent('.am-pill')));
     t(await page.isVisible('.perm[data-kind="tool"]'), 'la scheda del permesso in chat non c’e’ piu’');
-    // Uno finisce a mappa chiusa: l'avviso sopra il composer.
+    // Il bottone sta in testata, non nel composer: la riga per scrivere e' tutta tua.
+    const where = await page.evaluate(() => {
+      const p = document.querySelector('.am-pill').getBoundingClientRect();
+      const top = document.querySelector('.top').getBoundingClientRect();
+      return { inTop: !!document.querySelector('.top > .am-pill'), inComposer: !!document.querySelector('#composer .am-pill'), fits: p.right <= top.right + 0.5 && p.left >= top.left && p.width > 20, over: document.querySelector('.top').scrollWidth - document.querySelector('.top').clientWidth };
+    });
+    t(where.inTop && !where.inComposer, 'il bottone degli agenti non sta in testata: ' + JSON.stringify(where));
+    t(where.fits && where.over <= 0, 'il bottone degli agenti non ci sta in testata a ' + w + 'px: ' + JSON.stringify(where));
+    // Uno finisce a mappa chiusa: lo dice il bottone e basta, nessun rapporto spinto davanti.
     await post(board(AGENTS.map((a) => (a.id === 'a1' ? { ...a, status: 'completed', ms: 260000, report: 'Il numero viene da result.modelUsage, sommato due volte in meter.ts:88.' } : a))));
-    t(await page.isVisible('.am-toast'), 'chi finisce a mappa chiusa non lo dice nessuno');
-    t(/Ha finito: Trova dove nasce/.test(await page.textContent('.am-toast')), 'l’avviso non dice chi ha finito: ' + (await page.textContent('.am-toast')));
-    const toastAbove = await page.evaluate(() => document.querySelector('.am-toast').getBoundingClientRect().bottom <= document.getElementById('composer').getBoundingClientRect().top + 1);
-    t(toastAbove, 'l’avviso non sta sopra il composer');
+    t(!(await page.locator('.am-toast').count()), 'l’avviso «Ha finito · Leggi il rapporto» c’e’ ancora');
+    t(!/Leggi il rapporto|Ha finito/.test(await page.textContent('body')), 'il rapporto viene ancora annunciato fuori dalla mappa');
     await page.screenshot({ path: path.join(outDir, `preview-agentmap-${w}-closed.png`) });
 
     // La riga "Agent · …" in chat apre la mappa su quell'agente.
@@ -1975,7 +1991,6 @@ for (const surface of ['view', 'panel']) {
     t(await page.isVisible('.am-sheet'), 'la riga Agent in chat non apre la mappa');
     t(/Sistema il crash/.test(await page.textContent('.am-cardview .am-title')), 'la riga Agent non apre la scheda di quell’agente');
     t(/ultimi 3 di 40/.test(await page.textContent('.am-cardview')), 'la scheda non dice quanti passi sono tenuti su quanti');
-    t(await page.isHidden('.am-toast'), 'a mappa aperta l’avviso resta li’');
     await page.click('.am-cardview .am-fold[data-k="fold:steps:a2"]');
     await page.screenshot({ path: path.join(outDir, `preview-agentmap-${w}-card.png`) });
     // Ferma e Trascrizione chiedono all'estensione.
@@ -2025,11 +2040,130 @@ for (const surface of ['view', 'panel']) {
     await page.keyboard.press('Escape');
     await post(board(AGENTS.map((a) => (a.id === 'a2' ? { ...a, status: 'failed', error: 'Chromium non è installato.' } : a))));
     t((await page.getAttribute('.am-pill', 'data-state')) === 'failed' || (await page.textContent('.am-pill')).includes('fallito'), 'un agente fallito non accende il bottone: ' + (await page.textContent('.am-pill')));
-    t(/Si è fermato/.test(await page.textContent('.am-toast')), 'l’avviso non dice che si e’ fermato: ' + (await page.textContent('.am-toast')));
+    // Nell'ufficio il bottone va accanto al 2D/3D, e tornando alla chat torna in testata.
+    if (w > 600) {
+      await post({ k: 'view', value: 'office' });
+      await page.waitForTimeout(120);
+      const office = await page.evaluate(() => {
+        const v = document.querySelector('.of-vista');
+        const p = document.querySelector('.am-pill');
+        return { next: !!v && v.nextElementSibling === p, shown: !!p && p.getBoundingClientRect().width > 20 };
+      });
+      t(office.next && office.shown, 'nell’ufficio il bottone degli agenti non sta accanto al 2D/3D: ' + JSON.stringify(office));
+      await page.screenshot({ path: path.join(outDir, `preview-agentmap-office.png`) });
+      await post({ k: 'view', value: 'chat' });
+      t(await page.evaluate(() => !!document.querySelector('.top > .am-pill')), 'uscendo dall’ufficio il bottone non torna in testata');
+    }
     t(!errors.length, 'errori JS: ' + errors.join(' | '));
     await page.close();
   }
   if (fails.length === fails0) console.log('ui-check: la mappa degli agenti risponde, foto in dist/preview-agentmap-*.png');
+}
+
+// ---- il tuo ultimo messaggio, fissato in cima ----
+//
+// Due righe, si apre con la freccia, gli allegati in piccolo, un clic porta al messaggio.
+// Viene dal discorso: dopo un reload (una pagina di storia che il messaggio non lo
+// contiene, solo `pin`) torna uguale. E gli allegati della casella non ancora mandati
+// restano dopo un reload.
+{
+  const fails0 = fails.length;
+  const t = (cond, msg) => !cond && fails.push('[pin] ' + msg);
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const long = 'Sistema il crash all’avvio quando git manca dal PATH, e aggiungi un test che lo dimostri. '.repeat(5).trim();
+  const mine = { k: 'user', text: long, images: [{ mime: 'image/png', data: PNG }], files: [{ path: 'C:/x/listino.pdf', name: 'listino.pdf', size: 2048 }] };
+  for (const w of [340, 1180]) {
+    const stateful = (st) => {
+      window.__state = st;
+      window.acquireVsCodeApi = () => ({ postMessage: (m) => (window.__sent ||= []).push(m), getState: () => window.__state, setState: (x) => (window.__state = x) });
+    };
+    const open = async (st) => {
+      const page = await browser.newPage({ viewport: { width: w, height: 760 }, colorScheme: 'dark' });
+      page.on('pageerror', (e) => fails.push('[pin] JS: ' + e));
+      await page.addInitScript(stateful, st);
+      await page.goto(url);
+      return page;
+    };
+    const surface = w > 600 ? 'panel' : 'view';
+    let page = await open({});
+    const post = async (m) => {
+      await page.evaluate((x) => window.postMessage(x, '*'), m);
+      await page.waitForTimeout(40);
+    };
+    const pin = () =>
+      page.evaluate(() => {
+        const p = document.getElementById('pinned');
+        const tx = p.querySelector('.pin-text');
+        const more = p.querySelector('.pin-more');
+        const log = document.getElementById('log').getBoundingClientRect();
+        const r = p.getBoundingClientRect();
+        return {
+          shown: !p.hidden && r.height > 0,
+          text: tx ? tx.textContent : '',
+          clamped: tx ? tx.scrollHeight > tx.clientHeight + 1 : false,
+          lines: tx ? Math.round(tx.clientHeight / parseFloat(getComputedStyle(tx).lineHeight)) : 0,
+          imgs: p.querySelectorAll('.uimg').length,
+          files: [...p.querySelectorAll('.att-name')].map((n) => n.textContent),
+          expanded: more ? more.getAttribute('aria-expanded') : null,
+          moreShown: !!more && !more.hidden,
+          above: r.bottom <= log.top + 0.5,
+          fits: r.left >= 0 && r.right <= window.innerWidth,
+        };
+      });
+
+    // Dopo un reload: la coda della storia non arriva fino al tuo messaggio, che viene con `pin`.
+    await post({ k: 'hello', cwd: '/x', project: 'x', cliVersion: '1', surface, key: 'c1', sid: 'S1', past: true });
+    await post({ k: 'prefs', value: { lang: 'it' } });
+
+    if (await page.evaluate(() => document.body.classList.contains('rail-on'))) await page.click('#btnCtx');
+    await post({ k: 'replay', key: 'c1', epoch: 1, first: 50, more: true, events: [{ k: 'block_final', id: 'b0', kind: 'text', text: 'Fatto.', parent: null }], pin: mine });
+    let p = await pin();
+    t(p.shown, w + 'px: dopo un reload il tuo ultimo messaggio non e’ fissato in cima');
+    t(p.text === long, w + 'px: il messaggio fissato non e’ il tuo: ' + JSON.stringify(p.text.slice(0, 40)));
+    t(p.clamped && p.lines === 2, w + 'px: il messaggio fissato non e’ tagliato a due righe: ' + JSON.stringify(p));
+    t(p.imgs === 1 && p.files.join() === 'listino.pdf', w + 'px: gli allegati del messaggio fissato non ci sono: ' + JSON.stringify(p));
+    t(p.above && p.fits, w + 'px: il messaggio fissato copre il discorso o esce dalla colonna: ' + JSON.stringify(p));
+    t(p.moreShown && p.expanded === 'false', w + 'px: la freccia per aprirlo non c’e’ o non dice aria-expanded: ' + JSON.stringify(p));
+    await page.screenshot({ path: path.join(outDir, `preview-pin-${w}-reload.png`) });
+    await page.click('#pinned .pin-more');
+    p = await pin();
+    t(p.expanded === 'true' && !p.clamped, w + 'px: la freccia non apre il messaggio intero: ' + JSON.stringify(p));
+    await page.click('#pinned .pin-more');
+
+    // Dal vivo: il messaggio nuovo prende il posto, e un clic sulla fascia ci porta.
+    await post({ k: 'replay', key: 'c1', epoch: 2, first: 1, more: false, events: [mine, { k: 'block_final', id: 'b1', kind: 'text', text: 'Fatto.', parent: null }] });
+    t((await pin()).text === long, w + 'px: ridisegnando la storia col messaggio dentro, la fascia non lo riprende');
+    await post({ k: 'user', text: 'E adesso il test.' });
+    for (let i = 0; i < 25; i++) await page.evaluate((x) => window.postMessage(x, '*'), { k: 'block_final', id: 'r' + i, kind: 'text', text: 'Riga di risposta ' + i + '. '.repeat(30), parent: null });
+    await page.waitForTimeout(100);
+    p = await pin();
+    t(p.text === 'E adesso il test.' && !p.imgs && !p.files.length, w + 'px: il messaggio nuovo non prende il posto di quello vecchio: ' + JSON.stringify(p));
+    t(!p.moreShown, w + 'px: una riga sola ha la freccia per aprirsi');
+    await page.screenshot({ path: path.join(outDir, `preview-pin-${w}.png`) });
+    await page.click('#pinned .pin-go');
+    await page.waitForTimeout(700);
+    const seen = await page.evaluate(() => {
+      const u = [...document.querySelectorAll('.msg.user')].at(-1).getBoundingClientRect();
+      const l = document.getElementById('log').getBoundingClientRect();
+      return u.top >= l.top - 1 && u.top < l.bottom;
+    });
+    t(seen, w + 'px: il clic sulla fascia non porta al messaggio');
+
+    // La casella: un file e una foto non ancora mandati restano dopo un reload.
+    await post({ k: 'sid', id: 'S1' });
+    await post({ k: 'attached', items: [{ path: 'C:/x/dati.csv', name: 'dati.csv', size: 10 }, { kind: 'image', mime: 'image/png', data: PNG, name: 'x.png' }] });
+    await page.waitForTimeout(400);
+    const st = await page.evaluate(() => window.__state);
+    await page.close();
+    page = await open(st);
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'hello', cwd: '/x', project: 'x', cliVersion: '1', surface, key: 'c9', sid: 'S1' });
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'sid', id: 'S1' });
+    await page.waitForTimeout(80);
+    const chips = await page.evaluate(() => document.querySelectorAll('#attach .att').length);
+    t(chips === 2, w + 'px: dopo un reload gli allegati della casella non ci sono piu’: ' + chips);
+    await page.close();
+  }
+  if (fails.length === fails0) console.log('ui-check: il tuo ultimo messaggio resta in cima, foto in dist/preview-pin-*.png');
 }
 
 await browser.close();

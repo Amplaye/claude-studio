@@ -476,7 +476,61 @@
     seen.disconnect();
     log.replaceChildren();
     emptyBox = null;
+    setPin(null);
   }
+
+  // ---------- il tuo ultimo messaggio, fissato in cima ----------
+  // Viene dal discorso (dal vivo o ridisegnato dalla storia), non da una memoria a
+  // parte: per questo torna uguale dopo un reload o un riavvio, allegati compresi.
+  const pinBox = $('pinned');
+  /** { m: l'evento `user`, node: il suo messaggio nel discorso, se e' gia' disegnato } */
+  let pinned = null;
+
+  function setPin(m, node) {
+    pinned = m ? { m, node: node || null } : null;
+    paintPin();
+  }
+
+  function paintPin() {
+    pinBox.hidden = !pinned;
+    pinBox.classList.remove('open');
+    pinBox.replaceChildren();
+    if (!pinned) return;
+    const m = pinned.m;
+    const go = el('button', 'pin-go');
+    go.type = 'button';
+    go.title = t('pin.go');
+    go.append(icon('arrow-up'), el('span', 'pin-text', m.text || ''));
+    go.addEventListener('click', () => {
+      const n = pinned && pinned.node;
+      // Non ancora disegnato (sta in una pagina vecchia): si sale in cima, e le pagine arrivano.
+      if (!n || !n.isConnected) return void (log.scrollTop = 0);
+      n.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+    const more = el('button', 'pin-more');
+    more.type = 'button';
+    more.append(icon('chevron-down'));
+    const label = () => {
+      const open = pinBox.classList.contains('open');
+      more.setAttribute('aria-expanded', String(open));
+      more.title = t(open ? 'pin.less' : 'pin.more');
+      more.setAttribute('aria-label', more.title);
+    };
+    more.addEventListener('click', () => {
+      pinBox.classList.toggle('open');
+      label();
+    });
+    label();
+    const head = el('div', 'pin-head');
+    head.append(go, more);
+    pinBox.append(head, ...attachRows(m.images, m.files));
+    // La freccia serve solo se il testo e' davvero tagliato.
+    requestAnimationFrame(() => {
+      const tx = pinBox.querySelector('.pin-text');
+      more.hidden = !tx || tx.scrollHeight <= tx.clientHeight + 1;
+    });
+  }
+  window.I18N.onChange(paintPin);
 
   /** If the piece comes from a sub-agent it goes inside the card of the Task that
       launched it; otherwise at the bottom of the conversation.
@@ -649,6 +703,9 @@
       paint();
       return;
     }
+    // La fascia del messaggio fissato e' della conversazione che se ne va: via prima di
+    // misurare, se no il discorso nuovo sale e quello vecchio esce piu' in basso.
+    setPin(null);
     const col = document.querySelector('.chatcol');
     const box = log.getBoundingClientRect();
     const host = col.getBoundingClientRect();
@@ -2211,12 +2268,14 @@
         if (m.key && convKey && m.key !== convKey) {
           takeDraft(m.key, m.sid || '');
         } else if (!convKey) {
-          const draft = (vscode.getState() || {}).draft;
+          const { draft, att } = vscode.getState() || {};
           if (draft && !input.value) {
             input.value = draft;
             grow();
             input.setSelectionRange(draft.length, draft.length);
           }
+          // E gli allegati che c'erano: dopo un reload o un riavvio sono ancora li'.
+          if (att && !images.length && !files.length) putAtt(att);
         }
         if (m.key) convKey = m.key;
         // A conversation is coming right behind this greeting: the empty screen would
@@ -2421,10 +2480,13 @@
         // aveva una bozza messa da parte, e tu non hai ancora scritto niente, torna.
         if (draftAtSid && mySid) {
           draftAtSid = false;
-          const old = ((vscode.getState() || {}).drafts || {})[mySid];
-          if (old && !input.value && !images.length && !files.length) {
-            input.value = old;
+          const st = vscode.getState() || {};
+          const old = (st.drafts || {})[mySid];
+          const oldAtt = (st.atts || {})[mySid];
+          if ((old || oldAtt) && !input.value && !images.length && !files.length) {
+            input.value = old || '';
             grow();
+            if (oldAtt) putAtt(oldAtt);
             writeDraft();
           }
         }
@@ -2452,6 +2514,8 @@
         }
         const n = el('div', 'msg user');
         lastUser = n;
+        // Una pagina vecchia che arriva sopra non e' il tuo ultimo messaggio.
+        if (!sink) setPin(m, n);
         n.append(...attachRows(m.images, m.files));
         if (m.text) n.append(el('div', 'utext', m.text));
         // Torna a prima di questo messaggio.
@@ -2625,6 +2689,7 @@
       return;
     }
     drawEvents(m);
+    if (m.pin && !pinned) setPin(m.pin);
     setOlder(!!m.more);
     stick = true;
     log.scrollTop = log.scrollHeight;
@@ -2672,6 +2737,8 @@
       for (const [p, n] of keep.files) filesTouched.set(p, n);
       blocks.clear();
       for (const [k, v] of keep.blocks) blocks.set(k, v);
+      // Il messaggio fissato era in questa pagina: adesso c'e' dove portarti.
+      if (pinned && !pinned.node && lastUser && !keep.lastUser) pinned.node = lastUser;
       lastUser = keep.lastUser;
       checks.push(...keep.checks);
       lastEditAt = keep.lastEditAt;
@@ -3370,6 +3437,7 @@
       x.addEventListener('click', () => {
         images.splice(n, 1);
         paintAttach();
+        saveDraft();
       });
       chip.append(thumb, x);
       stagger(chip);
@@ -3390,6 +3458,7 @@
         e.stopPropagation();
         files.splice(n, 1);
         paintAttach();
+        saveDraft();
       });
       // An image gets a thumbnail you can click; everything else used to be a name
       // and nothing more, so the one thing you actually want — "is this the right
@@ -3406,6 +3475,7 @@
     if (!a) return;
     if (a.kind === 'image' && a.data) images.push({ mime: a.mime, data: a.data });
     else if (a.path) files.push({ path: a.path, name: a.name, size: a.size });
+    saveDraft();
   }
 
   // The paperclip. The picker is VS Code's own, and it filters nothing.
@@ -3551,14 +3621,42 @@
     // nella casella, e quella di prima non lo tiene piu'. Il cambio di conversazione
     // dell'ufficio no: li' la bozza resta a chi l'ha scritta (vedi `keepDraft`).
     if (savedSid && savedSid !== mySid) delete drafts[savedSid];
+    // Gli allegati allo stesso modo, a parte: `drafts` resta testo, com'era.
+    const atts = Object.assign({}, st.atts || {});
+    if (savedSid && savedSid !== mySid) delete atts[savedSid];
+    const att = draftAtt();
     if (mySid) {
       delete drafts[mySid]; // in fondo all'elenco: e' la piu' recente
       if (input.value) drafts[mySid] = input.value;
+      delete atts[mySid];
+      if (att) atts[mySid] = att;
     }
     savedSid = mySid;
-    const ids = Object.keys(drafts);
-    for (const k of ids.slice(0, Math.max(0, ids.length - MAX_DRAFTS))) delete drafts[k];
-    vscode.setState(Object.assign(st, { draft: input.value, drafts }));
+    for (const pile of [drafts, atts]) {
+      const ids = Object.keys(pile);
+      for (const k of ids.slice(0, Math.max(0, ids.length - MAX_DRAFTS))) delete pile[k];
+    }
+    vscode.setState(Object.assign(st, { draft: input.value, att, drafts, atts }));
+  }
+
+  /** Base64 delle immagini che una bozza si porta dietro, in tutto: lo stato si riscrive a ogni tasto. */
+  const MAX_DRAFT_IMAGES = 1500000;
+  /**
+   * Gli allegati della casella da mettere da parte: i file sono percorsi e vanno tutti.
+   * shortcut: le immagini oltre MAX_DRAFT_IMAGES restano solo in memoria; se servisse,
+   * metterle su disco come gli allegati incollati (chat/attach.ts).
+   */
+  function draftAtt() {
+    let room = MAX_DRAFT_IMAGES;
+    const imgs = images.filter((im) => (room -= im.data.length) >= 0);
+    return imgs.length || files.length ? { images: imgs, files } : null;
+  }
+
+  /** Gli allegati messi da parte tornano nella casella. */
+  function putAtt(a) {
+    images = a ? [...(a.images || [])] : [];
+    files = a ? [...(a.files || [])] : [];
+    paintAttach();
   }
 
   /** La faccia sta per lasciare questa conversazione: la sua bozza resta a lei. */
@@ -3574,13 +3672,11 @@
   function takeDraft(key, sid) {
     const mine = bozze.get(key);
     bozze.delete(key);
-    const stash = (vscode.getState() || {}).drafts || {};
-    const text = mine ? mine.text : (sid && stash[sid]) || '';
-    images = mine ? mine.images : [];
-    files = mine ? mine.files : [];
+    const st = vscode.getState() || {};
+    const text = mine ? mine.text : (sid && (st.drafts || {})[sid]) || '';
+    putAtt(mine || (sid && (st.atts || {})[sid]) || null);
     input.value = text;
     grow();
-    paintAttach();
     // Senza id ancora — una conversazione appena rimessa in piedi dopo un reload — la
     // bozza messa da parte si cerca quando l'id arriva.
     draftAtSid = !mine && !sid;
@@ -3749,6 +3845,7 @@
     }
     document.body.classList.toggle('inoffice', !!on);
     $('btnOffice').classList.toggle('on', !!on);
+    placeAgentPill();
     // Che questa scheda sia l'ufficio se lo ricorda la pagina: dopo un reload della
     // finestra e' l'unico appunto rimasto, ed e' quello che la fa tornare la stanza
     // invece di una scheda qualunque (vedi ChatPanel.register).
@@ -4575,8 +4672,18 @@
     },
     onTranscript: (id) => vscode.postMessage({ cmd: 'agentLog', id }),
   });
-  composer.insertBefore(agentMap.pill, $('btnAttach'));
-  composer.before(agentMap.toast);
+  // Il bottone sta accanto al 2D/3D quando c'e' l'ufficio, se no in testata davanti
+  // all'attivita': fuori dal composer, che si tiene tutta la riga per scrivere.
+  function placeAgentPill() {
+    const vista = document.body.classList.contains('inoffice') && document.querySelector('#office .of-vista');
+    if (vista) vista.after(agentMap.pill);
+    else $('activity').before(agentMap.pill);
+  }
+  placeAgentPill();
+  // Nell'ufficio stretto la chat (e la mappa sopra di lei) non c'e': il bottone ci riporta.
+  agentMap.pill.addEventListener('click', () => {
+    if (document.body.classList.contains('inoffice') && getComputedStyle(document.querySelector('.shell')).display === 'none') showOffice(false);
+  });
 
   function paintAgents() {
     const d = agentBoard;

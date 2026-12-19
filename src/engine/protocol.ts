@@ -243,7 +243,8 @@ export type Wire =
    * `carry` sono i passi e i file del turno cominciati prima del taglio, perche' la
    * riga di fine turno conti tutto il turno e non solo il pezzo che si vede.
    */
-  | { k: 'replay'; key: string; epoch: number; first: number; more: boolean; events: Wire[]; carry?: PageCarry }
+  /** `pin`: il tuo ultimo messaggio, quando sta in una pagina che la coda non porta (fissato in cima). */
+  | { k: 'replay'; key: string; epoch: number; first: number; more: boolean; events: Wire[]; carry?: PageCarry; pin?: Wire }
   /** La pagina prima, chiesta scorrendo in su: va in cima, sopra quello che c'e'. */
   | { k: 'older'; key: string; epoch: number; first: number; more: boolean; events: Wire[]; carry?: PageCarry }
   | { k: 'session'; id: string; model: string; cwd: string }
