@@ -2161,6 +2161,22 @@ for (const surface of ['view', 'panel']) {
     await page.waitForTimeout(80);
     const chips = await page.evaluate(() => document.querySelectorAll('#attach .att').length);
     t(chips === 2, w + 'px: dopo un reload gli allegati della casella non ci sono piu’: ' + chips);
+
+    // Una foto salvata su disco (incollata o trascinata passa da stashFile): nello stato
+    // va solo il percorso, e tornando la pagina chiede di rileggerla. Nessun tetto di MB.
+    const big = 'A'.repeat(2_000_000);
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'attached', items: [{ kind: 'image', mime: 'image/png', data: big, path: 'C:/s/incollata.png', name: 'incollata.png' }] });
+    await page.waitForTimeout(400);
+    const st2 = await page.evaluate(() => window.__state);
+    const saved = (st2.atts?.S1?.images || []).find((im) => im.path === 'C:/s/incollata.png');
+    t(saved && !saved.data, w + 'px: la foto con percorso finisce in base64 nello stato: ' + JSON.stringify(saved && Object.keys(saved)));
+    await page.close();
+    page = await open(st2);
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'hello', cwd: '/x', project: 'x', cliVersion: '1', surface, key: 'c10', sid: 'S1' });
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'sid', id: 'S1' });
+    await page.waitForTimeout(80);
+    const asked = await page.evaluate(() => (window.__sent || []).filter((m) => m?.cmd === 'reattach').flatMap((m) => m.paths));
+    t(asked.includes('C:/s/incollata.png'), w + 'px: tornando, la foto salvata non viene riletta: ' + JSON.stringify(asked));
     await page.close();
   }
   if (fails.length === fails0) console.log('ui-check: il tuo ultimo messaggio resta in cima, foto in dist/preview-pin-*.png');

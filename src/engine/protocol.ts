@@ -637,6 +637,7 @@ export type Cmd =
   // reach (dragged out of a browser, out of an email). The bytes are put into a file
   // in the extension's own storage and it's that path that gets attached.
   | { cmd: 'stashFile'; name: string; data: string }
+  | { cmd: 'reattach'; paths: string[] }
   | { cmd: 'interrupt' }
   | { cmd: 'newSession' }
   | { cmd: 'openTab' }

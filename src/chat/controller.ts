@@ -20,7 +20,7 @@ import type {
   Wire,
 } from '../engine/protocol';
 import { SKINS, needsThinking } from '../engine/protocol';
-import { pickFiles, previewFile, stashFile } from './attach';
+import { pickFiles, previewFile, readAttachment, stashFile } from './attach';
 import { type CommandHost, runLocalCommand } from './commands';
 import { inPlans, planDecision } from './planGuard';
 import { planName, planSavedMessage } from './planReady';
@@ -668,6 +668,20 @@ export class ChatController {
   async stashAttachment(s: Surface, name: string, data: string) {
     const one = await stashFile(this.ctx, name, data);
     if (one) s.post({ k: 'attached', items: [one] });
+  }
+
+  /** Le immagini di una bozza rimessa in piedi: nello stato c'e' solo il percorso, i byte si rileggono. */
+  async reattach(s: Surface, paths: string[]) {
+    const items = [];
+    for (const p of paths.slice(0, 20)) {
+      try {
+        await vscode.workspace.fs.stat(vscode.Uri.file(p));
+        items.push(await readAttachment(vscode.Uri.file(p)));
+      } catch {
+        /* sparita (la pulizia settimanale di attach.ts): si perde, come prima */
+      }
+    }
+    if (items.length) s.post({ k: 'attached', items });
   }
 
   /**

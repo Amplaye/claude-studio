@@ -140,6 +140,9 @@ export function bindWebview(
       case 'stashFile':
         void chat.stashAttachment(surface, m.name, m.data);
         return;
+      case 'reattach':
+        void chat.reattach(surface, m.paths);
+        return;
       case 'preview':
         void chat.preview(surface, m.path);
         return;

@@ -3473,7 +3473,9 @@
   /** One attachment as the extension found it, into the right pile. */
   function addAttachment(a) {
     if (!a) return;
-    if (a.kind === 'image' && a.data) images.push({ mime: a.mime, data: a.data });
+    if (a.kind === 'image' && a.data) {
+      if (!images.some((im) => a.path && im.path === a.path)) images.push({ mime: a.mime, data: a.data, path: a.path, name: a.name });
+    }
     else if (a.path) files.push({ path: a.path, name: a.name, size: a.size });
     saveDraft();
   }
@@ -3492,9 +3494,10 @@
       const file = it.getAsFile();
       if (!file) continue;
       const r = new FileReader();
+      // Su disco subito, come i file trascinati: la bozza poi si tiene solo il percorso.
       r.onload = () => {
-        images.push({ mime: file.type, data: String(r.result).split(',')[1] || '' });
-        paintAttach();
+        const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        vscode.postMessage({ cmd: 'stashFile', name: 'incollata.' + ext, data: String(r.result).split(',')[1] || '' });
       };
       r.readAsDataURL(file);
     }
@@ -3554,13 +3557,8 @@
       const r = new FileReader();
       r.onload = () => {
         const data = String(r.result).split(',')[1] || '';
-        if (f.type.startsWith('image/')) {
-          images.push({ mime: f.type, data });
-          paintAttach();
-        } else {
-          // No path here: the extension makes one.
-          vscode.postMessage({ cmd: 'stashFile', name: f.name, data });
-        }
+        // No path here: the extension makes one (images too, so a draft keeps only the path).
+        vscode.postMessage({ cmd: 'stashFile', name: f.name, data });
       };
       r.readAsDataURL(f);
     }
@@ -3639,23 +3637,29 @@
     vscode.setState(Object.assign(st, { draft: input.value, att, drafts, atts }));
   }
 
-  /** Base64 delle immagini che una bozza si porta dietro, in tutto: lo stato si riscrive a ogni tasto. */
+  /** Base64 delle immagini senza percorso che una bozza si porta dietro: lo stato si riscrive a ogni tasto. */
   const MAX_DRAFT_IMAGES = 1500000;
   /**
-   * Gli allegati della casella da mettere da parte: i file sono percorsi e vanno tutti.
-   * shortcut: le immagini oltre MAX_DRAFT_IMAGES restano solo in memoria; se servisse,
-   * metterle su disco come gli allegati incollati (chat/attach.ts).
+   * Gli allegati della casella da mettere da parte. Le immagini stanno su disco
+   * (incollate e trascinate passano da stashFile): nello stato va solo il percorso, e i
+   * byte si rileggono quando la bozza torna. Solo una senza percorso viaggia in base64.
    */
   function draftAtt() {
     let room = MAX_DRAFT_IMAGES;
-    const imgs = images.filter((im) => (room -= im.data.length) >= 0);
+    const imgs = images
+      .map((im) => (im.path ? { mime: im.mime, path: im.path, name: im.name } : im))
+      .filter((im) => im.path || (room -= im.data.length) >= 0);
     return imgs.length || files.length ? { images: imgs, files } : null;
   }
 
-  /** Gli allegati messi da parte tornano nella casella. */
+  /** Gli allegati messi da parte tornano nella casella; le immagini salvate per percorso si rileggono. */
   function putAtt(a) {
-    images = a ? [...(a.images || [])] : [];
+    const kept = a ? a.images || [] : [];
+    images = kept.filter((im) => im.data);
     files = a ? [...(a.files || [])] : [];
+    const paths = kept.filter((im) => !im.data && im.path).map((im) => im.path);
+    // shortcut: tornano poco dopo come `attached`; se nel frattempo cambi conversazione finiscono in quella nuova.
+    if (paths.length) vscode.postMessage({ cmd: 'reattach', paths });
     paintAttach();
   }
 
