@@ -1055,6 +1055,7 @@ export class ChatController {
       this.replaying = false;
     }
     this.broadcast(this.pageWire('replay', this.history.length));
+    if (this.cache) this.broadcast(this.cache); // l'orologio di una conversazione riaperta
     this.titleChanged();
   }
 

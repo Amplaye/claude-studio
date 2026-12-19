@@ -3,6 +3,8 @@
 // here — the list for the dropdown, and the redraw of an entire conversation as the
 // same events the webview would receive live.
 import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { projectsDirFor } from '../context/paths';
 import { getSessionMessages, getSubagentMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentLogItem, HistoryItem, Wire } from '../engine/protocol';
 import { planName, savedPlanPath } from './planReady';
@@ -29,10 +31,32 @@ export async function recentSessions(cwd: string, limit = 24): Promise<HistoryIt
  */
 export async function replaySession(id: string, cwd: string): Promise<Wire[]> {
   try {
-    return toWire(await getSessionMessages(id, { dir: cwd }));
+    const msgs = await getSessionMessages(id, { dir: cwd });
+    return [...toWire(msgs), ...cacheOf(msgs, path.join(projectsDirFor(cwd), id + '.jsonl'))];
   } catch {
     return [];
   }
+}
+
+/**
+ * L'orologio della cache per una conversazione riaperta: senza, resta vuoto fino al
+ * primo turno. Quanto si riscrive viene dall'ultima risposta del filo principale.
+ * shortcut: l'ora e' l'mtime del file, che sposta anche un /keepwarm; se serve
+ * precisione, leggere il timestamp dell'ultima riga assistant dal jsonl.
+ */
+export function cacheOf(msgs: SessionMessage[], file: string): Wire[] {
+  const last = [...msgs].reverse().find((m) => m.type === 'assistant' && !m.parent_tool_use_id);
+  const u = (last?.message as any)?.usage;
+  if (!u) return [];
+  let at = 0;
+  try {
+    at = fs.statSync(file).mtimeMs;
+  } catch {
+    return [];
+  }
+  const tokens =
+    (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
+  return [{ k: 'cache', at, tokens }];
 }
 
 /** Le righe della trascrizione di un agente che si mandano: le ultime. */

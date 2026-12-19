@@ -184,6 +184,18 @@ console.log('rules ok');
     row('assistant', [{ type: 'text', text: 'risposta' }], 'claude-opus-5'),
   ]);
   assert.deepEqual(past.map((e) => e.text), ['ciao', 'risposta'], 'the history shows keepwarm rows: ' + JSON.stringify(past));
+
+  // una conversazione riaperta: l'orologio parte dall'ultima risposta del filo principale
+  const { cacheOf } = await load('src/chat/history.ts');
+  const tmp = path.join(os.tmpdir(), 'cs-cacheof-' + process.pid + '.jsonl');
+  fs.writeFileSync(tmp, '');
+  const said = (u, parent = null) => ({ ...row('assistant', [{ type: 'text', text: 'x' }]), parent_tool_use_id: parent, message: { role: 'assistant', content: [], usage: u } });
+  const [c] = cacheOf([said({ input_tokens: 1, cache_read_input_tokens: 100, cache_creation_input_tokens: 10, output_tokens: 5 }), said({ input_tokens: 9 }, 'sub')], tmp);
+  assert.equal(c.k, 'cache');
+  assert.equal(c.tokens, 116, 'the recache size ignores sub-agents and sums the main reply: ' + c.tokens);
+  assert.ok(Math.abs(c.at - fs.statSync(tmp).mtimeMs) < 1, 'the clock starts from the transcript');
+  assert.deepEqual(cacheOf([], tmp), [], 'no reply, no clock');
+  fs.rmSync(tmp);
 }
 console.log('keepwarm ok');
 
