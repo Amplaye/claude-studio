@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.1
+
+- Gli uffici nuovi si possono scegliere davvero: prima il menu tornava al classico.
+
 ## 0.42.0
 
 - **Cinque uffici nuovi**: Rifugio d'inverno, Primavera a Kyoto, Dirigibile,
