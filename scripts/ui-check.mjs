@@ -2177,6 +2177,29 @@ for (const surface of ['view', 'panel']) {
     await page.waitForTimeout(80);
     const asked = await page.evaluate(() => (window.__sent || []).filter((m) => m?.cmd === 'reattach').flatMap((m) => m.paths));
     t(asked.includes('C:/s/incollata.png'), w + 'px: tornando, la foto salvata non viene riletta: ' + JSON.stringify(asked));
+    const reg = await page.evaluate(() => (window.__sent || []).filter((m) => m?.cmd === 'draftFiles').at(-1));
+    t(reg && reg.face && reg.paths.includes('C:/s/incollata.png'), w + 'px: la pulizia non sa che la foto serve a una bozza: ' + JSON.stringify(reg));
+    // Mentre si rilegge, il segnaposto resta: un salvataggio adesso non la perde.
+    await page.waitForTimeout(400);
+    const mid = await page.evaluate(() => window.__state);
+    t((mid.atts?.S1?.images || []).some((im) => im.path === 'C:/s/incollata.png'), w + 'px: la foto in rilettura sparisce dalla bozza salvata');
+    // Cambi conversazione prima che i byte tornino: non finiscono nella bozza nuova.
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'reset' }); // come la striscia dell'ufficio
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'hello', cwd: '/x', project: 'x', cliVersion: '1', surface, key: 'c11', sid: 'S2' });
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'sid', id: 'S2' });
+    await page.waitForTimeout(80);
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'attached', reread: true, items: [{ kind: 'image', mime: 'image/png', data: PNG, path: 'C:/s/incollata.png', name: 'incollata.png' }] });
+    await page.waitForTimeout(80);
+    t((await page.evaluate(() => document.querySelectorAll('#attach .att .thumb').length)) === 0, w + 'px: la foto riletta per S1 e’ finita nella bozza di S2');
+    // Tornando su S1 la foto c'e' ancora, e coi byte quando arrivano.
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'reset' }); // come la striscia dell'ufficio
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'hello', cwd: '/x', project: 'x', cliVersion: '1', surface, key: 'c12', sid: 'S1' });
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'sid', id: 'S1' });
+    await page.waitForTimeout(80);
+    await page.evaluate((x) => window.postMessage(x, '*'), { k: 'attached', reread: true, items: [{ kind: 'image', mime: 'image/png', data: PNG, path: 'C:/s/incollata.png', name: 'incollata.png' }] });
+    await page.waitForTimeout(80);
+    const filled = await page.evaluate(() => [...document.querySelectorAll('#attach .att .thumb')].filter((i) => i.src.startsWith('data:')).length);
+    t(filled >= 1, w + 'px: tornando su S1 la foto non si riempie coi suoi byte: ' + filled);
     await page.close();
   }
   if (fails.length === fails0) console.log('ui-check: il tuo ultimo messaggio resta in cima, foto in dist/preview-pin-*.png');

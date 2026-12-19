@@ -364,7 +364,7 @@ export type Wire =
   // The files you picked with the paperclip (or dropped on the composer), as the
   // extension found them on disk: images come back with their bytes so the chip can
   // show a thumbnail, everything else with a path Claude opens itself.
-  | { k: 'attached'; items: Attachment[] }
+  | { k: 'attached'; items: Attachment[]; reread?: boolean }
   // Il contenuto di un allegato, per guardarlo senza uscire dalla chat. Solo quello
   // che una pagina sa davvero disegnare: un'immagine, o del testo. Tutto il resto —
   // un PDF, un foglio di calcolo, un video — non arriva qui affatto: lo apre il
@@ -638,6 +638,7 @@ export type Cmd =
   // in the extension's own storage and it's that path that gets attached.
   | { cmd: 'stashFile'; name: string; data: string }
   | { cmd: 'reattach'; paths: string[] }
+  | { cmd: 'draftFiles'; face: string; paths: string[] }
   | { cmd: 'interrupt' }
   | { cmd: 'newSession' }
   | { cmd: 'openTab' }

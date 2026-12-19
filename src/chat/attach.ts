@@ -100,6 +100,27 @@ export async function stashFile(
   }
 }
 
+const DRAFT_FILES = 'claudeStudio.draftFiles';
+/** Una faccia che non si fa sentire da tanto e' stata chiusa: le sue bozze non ci sono piu'. */
+const FACE_GONE_MS = 180 * 24 * 60 * 60 * 1000;
+const norm = (p: string) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+
+type DraftFiles = Record<string, { paths: string[]; at: number }>;
+function draftFiles(ctx: vscode.ExtensionContext): DraftFiles {
+  return ctx.globalState.get<DraftFiles>(DRAFT_FILES) ?? {};
+}
+
+/** Ogni faccia dice quali foto su disco usano le sue bozze: la pulizia le salta. */
+export async function keepDraftFiles(ctx: vscode.ExtensionContext, face: string, paths: string[]) {
+  if (!face) return;
+  const all = draftFiles(ctx);
+  const now = Date.now();
+  for (const k of Object.keys(all)) if (now - all[k].at > FACE_GONE_MS) delete all[k];
+  if (paths.length) all[face] = { paths: paths.slice(0, 200), at: now };
+  else delete all[face];
+  await ctx.globalState.update(DRAFT_FILES, all);
+}
+
 /** Quanto resta un file lasciato cadere: il messaggio che lo citava e' passato da un pezzo. */
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -110,10 +131,13 @@ const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 export async function sweepAttachments(ctx: vscode.ExtensionContext) {
   if (!ctx.globalStorageUri) return;
   const dir = path.join(ctx.globalStorageUri.fsPath, 'attachments');
+  // Le foto di una bozza non ancora mandata restano, vecchie quanto vuoi.
+  const used = new Set(Object.values(draftFiles(ctx)).flatMap((f) => f.paths.map(norm)));
   try {
     const old = Date.now() - KEEP_MS;
     for (const name of await readdir(dir)) {
       const file = path.join(dir, name);
+      if (used.has(norm(file))) continue;
       const st = await stat(file).catch(() => null);
       if (st?.isFile() && st.mtimeMs < old) await rm(file, { force: true }).catch(() => {});
     }

@@ -2424,7 +2424,7 @@
         showFiles(m.items || []);
         break;
       case 'attached':
-        for (const a of m.items || []) addAttachment(a);
+        for (const a of m.items || []) addAttachment(a, !!m.reread);
         paintAttach();
         break;
       // The contents of an attachment, come back to be looked at. Only what a page can
@@ -3424,7 +3424,8 @@
       const chip = el('span', 'att');
       const thumb = document.createElement('img');
       thumb.className = 'thumb';
-      thumb.src = `data:${im.mime};base64,${im.data}`;
+      // Ancora senza byte (si stanno rileggendo dal disco): niente src rotto, solo il posto.
+      if (im.data) thumb.src = `data:${im.mime};base64,${im.data}`;
       // Click on the thumbnail: opens the image full screen
       thumb.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3471,10 +3472,13 @@
   }
 
   /** One attachment as the extension found it, into the right pile. */
-  function addAttachment(a) {
+  function addAttachment(a, reread) {
     if (!a) return;
     if (a.kind === 'image' && a.data) {
-      if (!images.some((im) => a.path && im.path === a.path)) images.push({ mime: a.mime, data: a.data, path: a.path, name: a.name });
+      const same = a.path ? images.find((im) => im.path === a.path) : null;
+      if (same) same.data = same.data || a.data; // il segnaposto di una bozza riletta
+      // Riletta per una bozza che non e' piu' in casella: quella la tiene gia' per percorso.
+      else if (!reread) images.push({ mime: a.mime, data: a.data, path: a.path, name: a.name });
     }
     else if (a.path) files.push({ path: a.path, name: a.name, size: a.size });
     saveDraft();
@@ -3610,6 +3614,25 @@
     draftTimer = setTimeout(writeDraft, 300);
   }
 
+  let usedSig = null;
+  /** Le foto delle bozze stanno su disco: chi pulisce gli allegati vecchi deve saperlo. */
+  function reportUsed() {
+    const st = vscode.getState() || {};
+    const used = [st.att, ...Object.values(st.atts || {})].flatMap((x) => (x && x.images) || []).map((im) => im.path).filter(Boolean);
+    const sig = used.join('|');
+    if (sig === usedSig) return;
+    usedSig = sig;
+    vscode.postMessage({ cmd: 'draftFiles', face: faceId(), paths: [...new Set(used)] });
+  }
+  /** Chi e' questa faccia, stabile fra i reload: il registro dei file delle bozze e' per faccia. */
+  function faceId() {
+    const st = vscode.getState() || {};
+    if (st.face) return st.face;
+    const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    vscode.setState(Object.assign({}, st, { face: id }));
+    return id;
+  }
+
   function writeDraft() {
     clearTimeout(draftTimer);
     const st = Object.assign({}, vscode.getState() || {});
@@ -3635,6 +3658,7 @@
       for (const k of ids.slice(0, Math.max(0, ids.length - MAX_DRAFTS))) delete pile[k];
     }
     vscode.setState(Object.assign(st, { draft: input.value, att, drafts, atts }));
+    reportUsed();
   }
 
   /** Base64 delle immagini senza percorso che una bozza si porta dietro: lo stato si riscrive a ogni tasto. */
@@ -3654,12 +3678,14 @@
 
   /** Gli allegati messi da parte tornano nella casella; le immagini salvate per percorso si rileggono. */
   function putAtt(a) {
-    const kept = a ? a.images || [] : [];
-    images = kept.filter((im) => im.data);
+    // Le immagini salvate per percorso restano come segnaposto finche' i byte non
+    // tornano: cosi' un salvataggio nel frattempo non le perde, e se nel frattempo cambi
+    // conversazione i byte non finiscono nella bozza sbagliata (vedi addAttachment).
+    images = (a ? a.images || [] : []).map((im) => ({ ...im }));
     files = a ? [...(a.files || [])] : [];
-    const paths = kept.filter((im) => !im.data && im.path).map((im) => im.path);
-    // shortcut: tornano poco dopo come `attached`; se nel frattempo cambi conversazione finiscono in quella nuova.
+    const paths = images.filter((im) => !im.data && im.path).map((im) => im.path);
     if (paths.length) vscode.postMessage({ cmd: 'reattach', paths });
+    reportUsed(); // anche una bozza solo riaperta conta: la pulizia gira all'avvio
     paintAttach();
   }
 
@@ -3746,14 +3772,18 @@
     e.preventDefault();
     const text = input.value.trim();
     if (!text && !images.length && !files.length) return;
+    const sentFiles = [
+      ...files.map((f) => ({ path: f.path, name: f.name, size: f.size })),
+      ...images.filter((im) => !im.data && im.path).map((im) => ({ path: im.path, name: im.name || im.path, size: 0 })),
+    ];
     lastText = text;
     vscode.postMessage({
       cmd: 'send',
       text,
-      images: images.length ? images : undefined,
+      images: images.some((im) => im.data) ? images.filter((im) => im.data) : undefined,
       // `size` comes back too: the chip in the sent message shows it, same as the one
-      // in the composer did a moment earlier.
-      files: files.length ? files.map((f) => ({ path: f.path, name: f.name, size: f.size })) : undefined,
+      // in the composer did a moment earlier. Un'immagine non ancora riletta parte come file.
+      files: sentFiles.length ? sentFiles : undefined,
       withSelection: !!(selection && useSelection),
     });
     input.value = '';

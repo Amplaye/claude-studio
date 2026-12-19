@@ -7,6 +7,7 @@ import type { CtxCmd, CtxToChat } from '../context/protocol';
 import { renderPage } from '../shared/html';
 import { openFile } from './editor';
 import { sound } from './sound';
+import { keepDraftFiles } from './attach';
 import { tasks } from '../tasks/store';
 import { chats } from './controller';
 import { owned } from '../context/owned';
@@ -142,6 +143,9 @@ export function bindWebview(
         return;
       case 'reattach':
         void chat.reattach(surface, m.paths);
+        return;
+      case 'draftFiles':
+        void keepDraftFiles(ctx, m.face, m.paths);
         return;
       case 'preview':
         void chat.preview(surface, m.path);

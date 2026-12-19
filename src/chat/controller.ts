@@ -681,7 +681,7 @@ export class ChatController {
         /* sparita (la pulizia settimanale di attach.ts): si perde, come prima */
       }
     }
-    if (items.length) s.post({ k: 'attached', items });
+    if (items.length) s.post({ k: 'attached', items, reread: true });
   }
 
   /**

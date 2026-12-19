@@ -228,6 +228,40 @@ console.log('rules ok');
 }
 console.log('keepwarm ok');
 
+// ---- gli allegati su disco: la pulizia settimanale salta le foto delle bozze ----
+{
+  const Module = createRequire(import.meta.url)('node:module');
+  const orig = Module._load;
+  Module._load = function (req, ...rest) {
+    return req === 'vscode' ? {} : orig.call(this, req, ...rest);
+  };
+  const { sweepAttachments, keepDraftFiles } = await load('src/chat/attach.ts');
+  Module._load = orig;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-att-'));
+  const dir = path.join(home, 'attachments');
+  fs.mkdirSync(dir);
+  const old = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  const mk = (n) => {
+    const f = path.join(dir, n);
+    fs.writeFileSync(f, 'x');
+    fs.utimesSync(f, old, old);
+    return f;
+  };
+  const kept = mk('bozza.png');
+  const gone = mk('vecchia.png');
+  const store = {};
+  const ctx = { globalStorageUri: { fsPath: home }, globalState: { get: (k) => store[k], update: async (k, v) => void (store[k] = v) } };
+  await keepDraftFiles(ctx, 'faccia1', [kept.toUpperCase()]); // stesso file, scritto diverso (Windows)
+  await sweepAttachments(ctx);
+  assert.ok(fs.existsSync(kept), 'the sweep deleted a photo a draft still uses');
+  assert.ok(!fs.existsSync(gone), 'the sweep kept an old photo nobody uses');
+  await keepDraftFiles(ctx, 'faccia1', []); // bozza mandata o svuotata: la foto torna pulibile
+  await sweepAttachments(ctx);
+  assert.ok(!fs.existsSync(kept), 'a photo no draft uses any more is never swept');
+  fs.rmSync(home, { recursive: true, force: true });
+}
+console.log('draft files ok');
+
 // ---- la mappa degli agenti: chi chiede, il rapporto intero, perche' e' fallito, Ferma ----
 {
   const { Session } = await load('src/engine/session.ts');
