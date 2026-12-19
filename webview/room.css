@@ -870,6 +870,44 @@
     transform: translate(24px, 12px);
   }
 }
+/* La pallina del ping-pong: da una testa del tavolo all'altra, con un rimbalzo a
+   meta'. `--corsa` la scrive room.js (`pallina`), la distanza fra chi gioca. */
+.of-pallina {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: #fffdf4;
+  box-shadow: 0 0 0 1px rgba(46, 42, 38, 0.25);
+  pointer-events: none;
+  animation: of-palleggio 0.9s linear infinite alternate;
+}
+@keyframes of-palleggio {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(calc(var(--corsa, 48px) / 2), 2px);
+  }
+  100% {
+    transform: translate(var(--corsa, 48px), 0);
+  }
+}
+/* Chi si stiracchia in piedi accanto alla scrivania: si allunga e torna. */
+.of-guy[data-gesto='stira'] .of-body {
+  transform-origin: 50% 100%;
+  animation:
+    of-passo var(--nd, 1700ms) steps(var(--nf, 1)) infinite,
+    of-stira 1.6s ease-in-out infinite;
+}
+@keyframes of-stira {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.08);
+  }
+}
 /* E la palla di carta che vola nel cestino: un arco, e poi ricomincia. */
 .of-fx.cestino {
   width: 2px;

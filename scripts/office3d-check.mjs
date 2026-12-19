@@ -42,6 +42,8 @@
 import { chromium } from 'playwright';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+/** Il cane manda a cambiare piano una volta sola, non a ogni pelle (vedi «il gatto e il cane»). */
+let caneSalito = false;
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const url = pathToFileURL(path.join(root, 'dist', 'preview.html')).href + '?office';
@@ -415,6 +417,18 @@ for (const pelle of PELLI) {
       const dentro = Number.isFinite(b.x) && Number.isFinite(b.y) && b.x > 16 && b.y > 16 && b.x < A.W - 16 && b.y < A.H - 16;
       t(b.visibile && dentro, qui(`il ${tipo} non e’ nella stanza: ` + JSON.stringify(b)));
     }
+    // E girano tutto l'ufficio, tutti e due i piani: mandato a cambiare piano, il cane fa la scala.
+    const bordo = await page.evaluate(() => window.ROOM.SOPPALCO.y1);
+    const su0 = A.cane.y < bordo;
+    // Una volta sola, non a ogni pelle: la scala e' la stessa.
+    const partito = !caneSalito && (caneSalito = await page.evaluate(() => window.OFFICE3D.animali.ordina('cane', 'piano')));
+    let cambiato = false;
+    // Al passo il cane fa quindici unita' al secondo: dal salone al soppalco, per la scala, ci vuole quasi un minuto.
+    for (let i = 0; i < 450 && partito && !cambiato; i++) {
+      await page.waitForTimeout(200);
+      cambiato = (await page.evaluate(() => window.OFFICE3D.animali.stato().cane.y)) < bordo !== su0;
+    }
+    if (partito || !caneSalito) t(partito && cambiato, qui('il cane non cambia piano: ' + (partito ? 'non arriva di la’' : 'non trova dove andare')));
   }
 
   // --- quanto costa un fotogramma
@@ -568,8 +582,12 @@ await page.emulateMedia({ reducedMotion: 'no-preference' });
 //     Prima chi seguiva il gemello tagliava lo stipite in diagonale, passava fra le ante
 //     ancora chiuse, e chi era rimasto indietro spariva in mezzo alla stanza.
 const varco = await page.evaluate(() => {
-  const el = [...document.querySelectorAll('.of-guy:not(.of-staff):not(.via)')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Seduta 2 '));
+  // Una seduta di sotto: dal soppalco si scende per la scala, che sta accanto alla porta e non e' il vano.
+  const el = [...document.querySelectorAll('.of-guy:not(.of-staff):not(.via)')].find(
+    (x) => /^Seduta \d+ /.test(x.getAttribute('aria-label') || '') && parseFloat(x.style.top) + 24 > ROOM.MEZZO
+  );
   if (!el) return false;
+  window.__varcoNome = (el.getAttribute('aria-label') || '').match(/^Seduta \d+ /)[0];
   const [x0, y0] = [parseFloat(el.style.left) + 8, parseFloat(el.style.top) + 24];
   window.__varco = 'esce';
   (async () => {
@@ -587,12 +605,13 @@ const varco = await page.evaluate(() => {
   })();
   return true;
 });
-t(varco, 'non trovo «Seduta 2» da far uscire e rientrare');
+t(varco, 'non trovo una seduta di sotto da far uscire e rientrare');
+const varcoNome = varco ? await page.evaluate(() => window.__varcoNome) : '';
 const passaggi = { dentro: 0, chiusa: [], muro: [], cabina: false };
 for (let i = 0; varco && i < 600; i++) {
   const s = await stato();
   const [cx, cy] = s.porta.cabina;
-  const io = s.gente.find((g) => g.nome.startsWith('Seduta 2 '));
+  const io = s.gente.find((g) => g.nome.startsWith(varcoNome));
   if (io && io.visibile) {
     const [x, y] = io.pianta;
     // Nello spessore del muro (da cy - 8 a cy + 8) e appena davanti, si sta nel vano, e la porta e' aperta.

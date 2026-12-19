@@ -32,7 +32,7 @@ import { quota } from './quota.js';
 import { nuovo, ingressi, sposta, atteggia, siediSubito, SBRACCIO, AL_BANCONE, ACCANTO, DI_FIANCO, LIBRO_DOPO, PRESA_DOPO, CAFFE } from './gesti.js';
 
 /** I nodi del palco che hanno un gemello a volumi, o che sono solo contenitori. */
-const SALTA = /(^|\s)(of-floor|of-soppalco|of-wall|of-luce|of-tappeto|of-porta|of-mon|of-mail|of-nobody|of-crowd|of-bacheche|of-portatili|of-tazze|of-tazza|in3d)(\s|$)/;
+const SALTA = /(^|\s)(of-floor|of-soppalco|of-wall|of-luce|of-tappeto|of-porta|of-mon|of-mail|of-nobody|of-crowd|of-bacheche|of-portatili|of-tazze|of-tazza|of-pallina|in3d)(\s|$)/;
 /** Le buste, per classe: gli stessi colori di room.css. */
 const BUSTE = [
   ['ko', '#f2b3a6'],
@@ -192,6 +192,10 @@ export function specchio(M) {
       if (!b) return null;
       return { nome, tipo, x: d[0], y: Math.min(d[1], b.y - 4), a: 0, alto: false, p: [d[0], b.y + b.d / 2, (PIANO_M + 0.06) * U], p2: null };
     }
+    // I posti dove si sta in piedi davanti a una cosa (il tavolo tondo, la vetrata, il
+    // ping-pong, la lavagna): fermi li', girati verso di lei. Dove guardare lo dice la stanza.
+    const g = R.GUARDA && R.GUARDA[tipo];
+    if (g) return { nome, tipo, x: d[0], y: d[1], a: Math.atan2(g[0] - d[0], g[1] - d[1]), alto: false, p: null, p2: null };
     if (!['rastrelliera', 'macchina', 'lavandino', 'archivio', 'bacheca', 'dispensa'].includes(tipo)) return null;
     // Il mobile contro il muro che ha davanti: quello che gli sta sopra, il piu' vicino di traverso.
     let m = null;

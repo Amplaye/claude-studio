@@ -34,8 +34,13 @@ import { animali } from './pets.js';
 import classico from './skins/classico.js';
 import notte from './skins/notte.js';
 import bali from './skins/bali.js';
+import inverno from './skins/inverno.js';
+import sakura from './skins/sakura.js';
+import nuvole from './skins/nuvole.js';
+import fondale from './skins/fondale.js';
+import orbita from './skins/orbita.js';
 
-const PELLI = { classico, notte, bali };
+const PELLI = { classico, notte, bali, inverno, sakura, nuvole, fondale, orbita };
 
 /**
  * Quanto guarda in giu' la camera, e quanto e' lunga la lente (gradi in verticale).

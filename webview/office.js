@@ -870,6 +870,10 @@ window.OFFICE = (() => {
     // stanza blu, ma nessun rettangolo vuoto.
     if (root.dataset.roomNotte) stage.style.setProperty('--sheet-notte', 'url("' + abs(root.dataset.roomNotte) + '")');
     if (root.dataset.roomBali) stage.style.setProperty('--sheet-bali', 'url("' + abs(root.dataset.roomBali) + '")');
+    for (const p of PELLI.slice(3)) {
+      const u = root.dataset['room' + p[0].toUpperCase() + p.slice(1)];
+      if (u) stage.style.setProperty('--sheet-' + p, 'url("' + abs(u) + '")');
+    }
 
     crowd = el('div', 'of-crowd');
     // I foglietti stanno appesi ai muri, quindi sotto la gente: uno che passa
@@ -945,7 +949,7 @@ window.OFFICE = (() => {
     // La stanza vive per conto suo: la lista gliela si passa come funzione
     // perche' la gente va e viene, e chi e' in corridoio quando si chiude la sua
     // conversazione deve semplicemente sparire.
-    window.ROOM.accendi(vaganti, sgabelliPresi);
+    window.ROOM.accendi(vaganti, sgabelliPresi, recita);
     // E chi lavora per qualcuno tiene d'occhio il suo capo.
     setInterval(aura, GIRO_AURA);
     // E fra un'occasione e l'altra, chi si trova vicino fa due chiacchiere.
@@ -1071,7 +1075,7 @@ window.OFFICE = (() => {
   // ---------- la pelle ----------
 
   /** Le stanze che l'ufficio sa indossare: il legno di sempre e le due di skins.css. */
-  const PELLI = ['classico', 'notte', 'bali'];
+  const PELLI = ['classico', 'notte', 'bali', 'inverno', 'sakura', 'nuvole', 'fondale', 'orbita'];
   /** Quella scelta. Arriva con le preferenze, anche prima che l'ufficio sia montato. */
   let pelle = 'classico';
   let pelleBtn;
@@ -1350,6 +1354,8 @@ window.OFFICE = (() => {
   /** E se ne va dalla stessa porta, che e' l'unica che c'e'. */
   async function uscita(chi) {
     chi.fuori = true;
+    // Se era in giro per la stanza (una capatina, una riunione), quel giro si ferma qui.
+    chi.esce = true;
     // Nessuno guarda: e' gia' uscito.
     if (nascosto()) return chi.el.remove();
     chi.el.classList.add('fuori', 'via');
@@ -1470,15 +1476,31 @@ window.OFFICE = (() => {
   const postoBanco = (i) =>
     sgabello(i) ? window.ROOM.SGABELLI[i - scrivanie.length] : window.ROOM.posto(i);
   /* Quanto costa un posto che non e' una scrivania, in pixel di strada in piu': le
-     scrivanie prima a qualunque distanza (e quelle di sotto prima del soppalco), poi
-     gli sgabelli, e il divano per ultimo. Fra gli sgabelli decide la distanza: un
-     aiutante si siede vicino a chi l'ha lanciato, e il gruppetto resta insieme. */
+     scrivanie prima a qualunque distanza, poi gli sgabelli, e il divano per ultimo.
+     Fra gli sgabelli decide la distanza: un aiutante si siede vicino a chi l'ha
+     lanciato, e il gruppetto resta insieme. */
   const scomodo = (i) => {
-    if (!sgabello(i)) return i >= window.ROOM.DI_SOTTO ? 5e3 : 0;
+    if (!sgabello(i)) return 0;
     return window.ROOM.SGABELLI[i - scrivanie.length].divano ? 3e4 : 1e4;
   };
   /** Per un capo, che non ha nessuno vicino a cui sedersi: a parita', il bancone prima del tavolino. */
   const scomodoCapo = (i) => scomodo(i) + (sgabello(i) && !window.ROOM.SGABELLI[i - scrivanie.length].bar ? 1 : 0);
+  /* E i due piani si riempiono insieme. Prima il soppalco era "i posti in piu'", e con
+     due o tre conversazioni lassu' non saliva mai nessuno: sei scrivanie arredate per
+     niente. Adesso ogni scrivania costa tanti pixel di strada quanti sono quelli gia'
+     seduti al suo piano: il secondo capo sale, e la squadra di un capo si divide fra
+     la scrivania accanto e quella di sopra quando quella accanto e' gia' affollata. */
+  const PIANO_PIENO = 120;
+  const sopra = (i) => i >= window.ROOM.DI_SOTTO;
+  /** Quanti siedono gia' a una scrivania di ogni piano: [di sotto, sul soppalco]. `presi` sono i posti degli aiutanti. */
+  function perPiano(presi) {
+    const n = [0, 0];
+    const conta = (i) => !sgabello(i) && n[sopra(i) ? 1 : 0]++;
+    seats.forEach((id, i) => id && conta(i));
+    for (const i of presi) conta(i);
+    return n;
+  }
+  const affollato = (i, n) => (sgabello(i) ? 0 : PIANO_PIENO * n[sopra(i) ? 1 : 0]);
   /** Gli sgabelli (e i posti del divano) dove lavora qualcuno, contati come li conta la stanza: indici in SGABELLI. */
   function sgabelliPresi() {
     const out = new Set();
@@ -1492,25 +1514,38 @@ window.OFFICE = (() => {
     for (const [chiave, i] of banchi) {
       if (!voluti.has(chiave) || seats[i]) banchi.delete(chiave);
     }
+    for (const chiave of revisori.keys()) if (!voluti.has(chiave)) revisori.delete(chiave);
     const presi = new Set(banchi.values());
     // In ordine d'albero, quindi chi ha lanciato qualcuno si e' gia' seduto quando
     // tocca a chi ha lanciato.
-    for (const [chiave, { capo, it }] of voluti) {
+    for (const [chiave, { capo, it, passo }] of voluti) {
+      // Chi rivede il lavoro lo fa in sala riunioni, in piedi al tavolo tondo, coi fogli in mano.
+      if (!passo && revisore(it) && !banchi.has(chiave)) {
+        if (!revisori.has(chiave)) {
+          const presiR = new Set(revisori.values());
+          const k = POSTI_REVISIONE.find((x) => !presiR.has(x));
+          if (k != null) revisori.set(chiave, k);
+        }
+        if (revisori.has(chiave)) continue;
+      }
       if (banchi.has(chiave) || !capo.casa) continue;
       // L'ancora e' chi l'ha lanciato: un aiutante di un aiutante si siede vicino a
       // lui, non al capo — e' il gruppetto che fa leggere da lontano chi lavora per chi.
       const padre = it.parentId ? capo.id + '/' + it.parentId : null;
-      const ancora = padre != null && banchi.has(padre) ? postoBanco(banchi.get(padre)) : capo.casa;
+      const suo = padre != null && banchi.has(padre);
+      const ancora = suo ? postoBanco(banchi.get(padre)) : capo.casa;
       let scelto = -1;
       let quanto = Infinity;
+      // Chi ha un aiutante seduto che l'ha lanciato gli si siede accanto, qualunque piano sia.
+      const n = suo ? [0, 0] : perPiano(presi);
       for (let i = 0; i < posti(); i++) {
         if (seats[i] || presi.has(i)) continue;
         const p = postoBanco(i);
         // Le scrivanie vengono prima degli sgabelli a qualunque distanza: un
         // posto col computer e' un posto migliore di uno col portatile, e la
         // sala riunioni si riempie solo quando il salone e' pieno davvero.
-        // E di sotto prima che sul soppalco: le sei di sopra sono i posti in piu'.
-        const d = Math.hypot(p.x - ancora.x, p.y - ancora.y) + scomodo(i);
+        // E il piano meno affollato prima dell'altro (`affollato`).
+        const d = Math.hypot(p.x - ancora.x, p.y - ancora.y) + scomodo(i) + affollato(i, n);
         if (d < quanto) {
           quanto = d;
           scelto = i;
@@ -1523,11 +1558,24 @@ window.OFFICE = (() => {
     }
   }
 
+  /* ---- la revisione ----
+   *
+   * Un aiutante che rivede il lavoro (un «code-reviewer», un «review» nel titolo) non
+   * si siede a una scrivania: la revisione si tiene in sala riunioni, al tavolo tondo,
+   * e appena arriva il capo sale a sentire cosa dice. `revisori` e' chiave -> indice
+   * in ROOM.RIUNIONE: il primo e' il posto del capo, e non si da'. */
+  const revisori = new Map();
+  /** I posti dal lato della lavagna prima, che guardano verso chi guarda la stanza. */
+  const POSTI_REVISIONE = [1, 2, 5, 4, 3];
+  const revisore = (it) => /review|revision|revisi/i.test((it.type || '') + ' ' + (it.title || ''));
+
   /** Quale posto e' (non dove sta): l'indice del banco, o in piedi accanto al capo. */
-  const postoKey = (chiave, i, capo) => (banchi.has(chiave) ? banchi.get(chiave) : 'piedi' + i + '@' + seats.indexOf(capo.id));
+  const postoKey = (chiave, i, capo) =>
+    revisori.has(chiave) ? 'r' + revisori.get(chiave) : banchi.has(chiave) ? banchi.get(chiave) : 'piedi' + i + '@' + seats.indexOf(capo.id);
 
   /** Il posto di questo impiegato: il suo, o la corsia accanto al capo. */
   function postoStaff(chiave, capo, i) {
+    if (revisori.has(chiave)) return window.ROOM.RIUNIONE[revisori.get(chiave)];
     const banco = banchi.get(chiave);
     if (banco != null) {
       const p = postoBanco(banco);
@@ -1604,6 +1652,124 @@ window.OFFICE = (() => {
     return out;
   }
 
+  /* ---- la sala riunioni ----
+   *
+   * L'abbiamo arredata, e si usa per le cose vere:
+   *   - il kickoff: due o piu' aiutanti lanciati insieme dallo stesso capo sono una
+   *     squadra. Staccato il foglietto salgono al tavolo tondo, il capo li raggiunge,
+   *     due parole, e poi ognuno alla sua scrivania;
+   *   - il piano: quando una conversazione scrive il suo piano (plan mode, o la lista
+   *     dei passi appena scritta) il capo va alla lavagna e i suoi aiutanti al tavolo;
+   *   - la revisione: chi rivede il lavoro lavora li' (vedi `revisori`), e il capo
+   *     sale a sentirlo;
+   *   - e chi non ha niente da fare ci va a fare due chiacchiere (room.js, COPPIE).
+   * I posti sono quelli di ROOM.RIUNIONE: il primo e' del capo. */
+
+  /** capo -> la squadra che si sta formando: chi nasce entro SQUADRA_DA dal primo ci entra. */
+  const squadre = new Map();
+  const SQUADRA_DA = 6000;
+  /** Quanto si aspetta chi manca, e quanto dura la riunione quando ci sono tutti. */
+  const RIUNIONE_ATTESA = 30000;
+  const RIUNIONE_DURA = 7000;
+
+  function squadra(chi, capo) {
+    let s = squadre.get(capo.id);
+    if (!s || s.si != null || Date.now() - s.nata > SQUADRA_DA) {
+      s = { nata: Date.now(), membri: [], capo, si: null, fatto: null, arrivati: 0 };
+      squadre.set(capo.id, s);
+    }
+    s.membri.push(chi);
+    chi.squadra = s;
+  }
+
+  /** Torna una promessa che si scioglie quando la riunione e' finita, e la funzione per scioglierla. */
+  function fine() {
+    let sciogli;
+    const p = new Promise((r) => (sciogli = r));
+    return [p, sciogli];
+  }
+
+  /** Il kickoff, visto da uno della squadra: al suo posto attorno al tavolo, e si aspetta che finisca. */
+  async function kickoff(chi, s) {
+    // Si decide una volta, al primo che ha staccato il foglietto: a quel punto chi
+    // e' stato lanciato insieme e' gia' nato.
+    if (s.si == null) s.si = s.membri.length >= 2;
+    if (!s.si) return;
+    const k = s.membri.indexOf(chi) + 1;
+    // Piu' di cinque al tavolo non ci stanno: chi avanza va dritto al suo posto.
+    if (k >= window.ROOM.RIUNIONE.length) return;
+    if (!s.fatto) s.fatto = tieniKickoff(s);
+    window.ROOM.vesti(chi.fig, chi.seme, 'cammina');
+    if ((await window.ROOM.viaggio(chi.el, ...window.ROOM.RIUNIONE[k])) && !chi.esce) {
+      window.ROOM.vesti(chi.fig, chi.seme, 'fermo');
+      s.arrivati++;
+      // Fino alla fine della riunione, o finche' il suo lavoro non e' finito: allora se ne va subito.
+      let finita = false;
+      s.fatto.then(() => (finita = true));
+      while (!finita && !chi.esce && chi.el.isConnected) await attesa(300);
+    }
+  }
+
+  /** La regia del kickoff: chiama il capo, aspetta tutti, due parole, e scioglie. */
+  async function tieniKickoff(s) {
+    const capo = s.capo;
+    const [finita, sciogli] = fine();
+    const R = window.ROOM;
+    if (capo.el.isConnected && capo.casa && !capo.fuori) capo.inGiro = R.giretto(capo, R.RIUNIONE[0], finita, { meta: 'riunione' });
+    const qui = () => {
+      const [x, y] = piedi(capo.el);
+      return !capo.fuori || Math.hypot(x - R.RIUNIONE[0][0], y - R.RIUNIONE[0][1]) < 3;
+    };
+    const vivi = () => s.membri.filter((m, i) => i + 1 < R.RIUNIONE.length && m.el.isConnected && !m.esce).length;
+    const limite = Date.now() + RIUNIONE_ATTESA;
+    while (Date.now() < limite && !nascosto() && vivi() > 0 && (s.arrivati < vivi() || !qui())) await attesa(400);
+    const primo = s.membri.find((m) => m.el.isConnected && !m.esce);
+    if (!nascosto() && primo && capo.el.isConnected) recitaAppena('riunione', capo, primo);
+    // (Se se ne sono gia' andati tutti, non c'e' niente da dire.)
+    await attesa(nascosto() || !primo ? 0 : RIUNIONE_DURA);
+    sciogli();
+  }
+
+  /** Una riunione col capo alla lavagna e fino a tre dei suoi al tavolo: il piano, o la revisione. */
+  function riunioneDi(capo, suoi, lavagna, dura) {
+    const [finita, sciogli] = fine();
+    const gente = [capo, ...suoi].filter((c) => c.el.isConnected && c.casa && !c.fuori && !c.inDialogo);
+    if (!gente.includes(capo)) return false;
+    capo.riunito = Date.now();
+    window.ROOM.riunione(gente, finita, { lavagna });
+    (async () => {
+      // Quando sono arrivati tutti (o dopo un po'), due parole; poi si torna.
+      const arrivato = (c) => !c.fuori || c.fig.dataset.posa !== 'cammina';
+      const limite = Date.now() + RIUNIONE_ATTESA;
+      while (Date.now() < limite && !nascosto() && !gente.every(arrivato)) await attesa(400);
+      if (!nascosto() && gente[1]) recitaAppena('riunione', capo, gente[1]);
+      await attesa(nascosto() ? 0 : dura);
+      sciogli();
+    })();
+    return true;
+  }
+
+  /** Il piano si scrive alla lavagna: plan mode, o una lista di passi appena scritta. Una volta ogni cinque minuti al piu'. */
+  function riunionePiano(id, capo) {
+    const b = board[id];
+    if (!b || !capo.busy || nascosto() || Date.now() - (capo.riunito || 0) < 5 * 60000) return;
+    const piano = /PlanMode$/.test(b.lastTool || '') || (b.lastTool === 'TodoWrite' && b.total >= 3 && !b.done);
+    if (!piano) return;
+    const suoi = [...staff.values()].filter((c) => c.capoId === id && c.casa && !c.va && !c.esce && !c.archivio).slice(0, 3);
+    riunioneDi(capo, suoi, true, 9000);
+  }
+
+  /** Il revisore e' arrivato al tavolo: il capo sale a sentirlo. */
+  function revisione(chi) {
+    const capo = people.get(chi.capoId);
+    if (!capo || !capo.casa || capo.fuori || capo.inDialogo) return;
+    capo.riunito = Date.now();
+    capo.inGiro = window.ROOM.giretto(capo, window.ROOM.RIUNIONE[0], 9000, {
+      meta: 'riunione',
+      intanto: () => void recita('riunione', capo, chi),
+    });
+  }
+
   /** Il tempo che ci vuole a staccare un foglietto da una bacheca. */
   const GESTO = 900;
   const attesa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1640,6 +1806,12 @@ window.OFFICE = (() => {
         chi.el.append(chi.foglio);
         paintBacheche();
       }
+      // Lanciati insieme per lo stesso lavoro: prima due parole in sala riunioni, poi al posto.
+      const s = chi.squadra;
+      chi.squadra = null;
+      if (s && !nascosto() && !chi.esce) await kickoff(chi, s);
+      // Finito mentre era in riunione: non si siede piu', se ne va da li' (`esce`).
+      if (!chi.el.isConnected || chi.esce) return;
       window.ROOM.vesti(chi.fig, chi.seme, 'cammina');
       // `viaggio` a scheda nascosta salta dritto al posto (vedi `muovi` in room.js).
       if (await window.ROOM.viaggio(chi.el, ...postoStaff(chi.chiave, capo, i))) {
@@ -2414,6 +2586,8 @@ window.OFFICE = (() => {
       const passo = capo.busy && board[id] && board[id].busy && board[id].activeSince;
       if (capo.busy && capo.da != null) capo.el.dataset.da = String(passo ? Math.min(capo.da, passo) : capo.da);
       else delete capo.el.dataset.da;
+      // Sta scrivendo il piano: alla lavagna, con i suoi.
+      riunionePiano(id, capo);
     }
 
     // Chi ha finito se ne va — ma per la porta, non svanendo: e' l'unica cosa che
@@ -2442,14 +2616,16 @@ window.OFFICE = (() => {
       if (!chi) {
         chi = buildStaff(chiave, capo, it, passo);
         staff.set(chiave, chi);
-        chi.andata = entra(chi, capo, i);
-        // Arrivato al suo posto, si presenta a chi gli ha dato il lavoro.
-        chi.andata.then(() => presentati(chi));
         // Il compito parte adesso dalla scrivania di chi lo da', e lo aspetta sulla
         // bacheca: e' li' che chi e' appena entrato va a staccarlo. Solo per chi e'
         // nato adesso — gli altri l'avevano gia' preso prima che guardassi. Un passo
         // nasce quando si accende: e' l'orologio del passo in corso.
         const nato = passo ? board[capo.id] && board[capo.id].activeSince : it.since;
+        // Nato adesso e lanciato dal capo: puo' essere di una squadra (il kickoff in sala riunioni).
+        if (nato && Date.now() - nato < NATO_DA && !passo && !it.parentId) squadra(chi, capo);
+        chi.andata = entra(chi, capo, i);
+        // Arrivato al suo posto, si presenta a chi gli ha dato il lavoro; chi fa la revisione chiama il capo al tavolo.
+        chi.andata.then(() => (revisori.has(chiave) ? revisione(chi) : presentati(chi)));
         if (nato && Date.now() - nato < NATO_DA) compito(capo, it);
       } else if (!chi.va && !chi.esce && !chi.archivio && !chi.fuori) {
         // (Chi e' in giro per la stanza lo riporta la stanza: al ritorno si sistema qui.)
@@ -3111,7 +3287,7 @@ window.OFFICE = (() => {
     const alBancone = (a, b) => a.fuori && b.fuori && a.meta === 'barista' && b.meta === 'ospite';
     const inRiunione = (c) => c.fuori && (c.meta === 'riunione' || c.meta === 'tavolino');
     // La sala giochi del soppalco: il divano e il ping-pong.
-    const inSvago = (c) => c.fuori && (c.meta === 'svago' || c.meta === 'pingpong');
+    const inSvago = (c) => c.fuori && (c.meta === 'svago' || c.meta === 'pingpong' || c.meta === 'calcetto');
     const seduto = (c) => !c.fuori;
     for (let i = 0; i < tutti.length; i++) {
       for (let j = i + 1; j < tutti.length; j++) {
@@ -3394,10 +3570,13 @@ window.OFFICE = (() => {
         // La prima scrivania libera; finite quelle, uno sgabello col portatile e poi
         // il divano (`scomodo`). Se sullo sgabello c'e' un ospite del bancone, si alza
         // lui: chi lavora ha la precedenza su chi beve (vedi `ospite` in room.js).
+        // E sul piano dove siedono meno persone: il secondo capo sale al soppalco.
         seat = -1;
+        const n = perPiano(banchi.values());
+        const costo = (i) => scomodoCapo(i) + affollato(i, n);
         for (let i = 0; i < seats.length; i++) {
           if (seats[i]) continue;
-          if (seat < 0 || scomodoCapo(i) < scomodoCapo(seat)) seat = i;
+          if (seat < 0 || costo(i) < costo(seat)) seat = i;
         }
         if (seat >= 0) seats[seat] = s.id;
       }

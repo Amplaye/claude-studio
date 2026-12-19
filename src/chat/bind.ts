@@ -66,6 +66,7 @@ export function bindWebview(
     roomCss: 'room.css',
     officeCss: 'office.css',
     skinsCss: 'skins.css',
+    skinsNuoveCss: 'skins-nuove.css',
     i18nJs: 'i18n.js',
     ctxpanelJs: 'ctxpanel.js',
     taskspanelJs: 'taskspanel.js',
@@ -88,6 +89,11 @@ export function bindWebview(
     // Gli stessi mobili ricolorati per le pelli dell'ufficio (scripts/skin-fogli.mjs).
     roomNottePng: 'sv-room-notte.png',
     roomBaliPng: 'sv-room-bali.png',
+    roomInvernoPng: 'sv-room-inverno.png',
+    roomSakuraPng: 'sv-room-sakura.png',
+    roomNuvolePng: 'sv-room-nuvole.png',
+    roomFondalePng: 'sv-room-fondale.png',
+    roomOrbitaPng: 'sv-room-orbita.png',
   });
 
   /**

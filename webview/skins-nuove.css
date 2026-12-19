@@ -1,0 +1,526 @@
+/* Claude Studio — le cinque pelli nuove dell'ufficio piatto: «Rifugio d'inverno»,
+ * «Primavera a Kyoto», «Dirigibile», «Barriera corallina», «Stazione orbitale».
+ *
+ * Funziona come skins.css: la stanza e' sempre quella, cambia solo `data-skin` sul
+ * palco, e ogni regola parte di li'. Le tinte sono quelle delle gemelle in 3D
+ * (webview3d/skins/<pelle>.js). I mobili ricolorati arrivano in `--sheet-<pelle>`
+ * (office.js, dai data-attributi della pagina); se mancano, restano quelli di legno.
+ * La vetrata e' in due strati scritti da scripts/skin-fogli-nuove.mjs: il paesaggio
+ * (`--vista`), che scorre piano a scatti di un pixel, e i montanti, fermi.
+ */
+
+/* ---------- quello che hanno tutte e cinque ---------- */
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-wall.nord {
+  background-color: var(--wall);
+  background-image: var(--montanti), var(--vista);
+  background-size: 64px 16px;
+  animation: of-vista 48s steps(64) infinite;
+  box-shadow:
+    inset 0 -2px 0 var(--wall-lo),
+    inset 0 2px 0 var(--wall),
+    2px 2px 0 var(--shade);
+}
+@keyframes of-vista {
+  from {
+    background-position: 0 0, 0 0;
+  }
+  to {
+    background-position: 0 0, -64px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .of-stage[data-skin] .of-wall.nord {
+    animation: none;
+  }
+}
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-wall:not(.nord, .bordo, .vetro) {
+  background-color: var(--wall);
+  background-image: repeating-linear-gradient(90deg, transparent 0 15px, var(--wall-jo) 15px 16px);
+  box-shadow:
+    inset 1px 1px 0 var(--wall-hi),
+    inset -1px -1px 0 var(--wall-lo),
+    2px 2px 0 var(--shade);
+}
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-plate,
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-say {
+  background: var(--paper);
+  color: var(--of-contorno);
+  box-shadow:
+    inset 0 0 0 1px var(--filo),
+    2px 2px 0 var(--shade);
+  --say-filo: var(--filo);
+}
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-mon.on .of-screen {
+  background: linear-gradient(180deg, var(--schermo-hi) 0 3px, var(--olive) 3px 6px, var(--olive-lo) 6px);
+}
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-mon.working .of-screen {
+  background: linear-gradient(180deg, var(--lavoro-hi) 0 3px, var(--lavoro) 3px 6px, var(--lavoro-lo) 6px);
+}
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-guy.busy:not(.focused) .of-ring {
+  background: radial-gradient(closest-side, var(--alone), transparent 78%);
+}
+.of-stage:is([data-skin='inverno'], [data-skin='sakura'], [data-skin='nuvole'], [data-skin='fondale'], [data-skin='orbita']) .of-tappeto {
+  display: block;
+}
+
+/* =====================================================================
+   RIFUGIO D'INVERNO — calce color latte, larice, lana rossa, ardesia.
+   ===================================================================== */
+.of-stage[data-skin='inverno'] {
+  --wood-hi: #f7deb1;
+  --wood: #d9ad72;
+  --wood-lo: #a97a45;
+  --of-contorno: #2a2320;
+  --floor: #575f6a;
+  --sand: #c79560;
+  --sand-hi: #d8a874;
+  --sand-jo: #7a5432;
+  --wall: #f1e8d8;
+  --wall-hi: #fffaf1;
+  --wall-lo: #cdbfa8;
+  --wall-jo: #e2d6c2;
+  --up-floor: #d4a46e;
+  --up-floor-hi: #e2b884;
+  --up-floor-lo: #a97a45;
+  --rail: #4a3224;
+  --rail-lo: #2a1d16;
+  --divano: #4f6b4a;
+  --divano-hi: #6a8a62;
+  --divano-lo: #33462f;
+  --cartello: #b8343a;
+  --vetro: rgba(227, 241, 248, 0.4);
+  --piano: #fbf8f2;
+  --paper: #fbf8f2;
+  --olive: #7cc4ef;
+  --olive-lo: #3f86c0;
+  --schermo-hi: #e3f4ff;
+  --lavoro: #e8553f;
+  --lavoro-hi: #ffd9cf;
+  --lavoro-lo: #b23424;
+  --filo: #c8363a;
+  --alone: rgba(124, 196, 239, 0.5);
+  --shade: rgba(40, 50, 70, 0.3);
+}
+.of-stage[data-skin='inverno'] .of-prop {
+  background-image: var(--sheet-inverno, var(--sheet-room));
+}
+/* Il salone: lastre d'ardesia a giunti sfalsati, col filo di luce fredda. */
+.of-stage[data-skin='inverno'] .of-floor {
+  background-color: var(--floor);
+  background-image:
+    linear-gradient(180deg, rgba(225, 238, 250, 0.16) 0 1px, transparent 1px 15px, #3a4048 15px),
+    linear-gradient(90deg, #3a4048 0 1px, transparent 1px),
+    linear-gradient(90deg, #3a4048 0 1px, transparent 1px);
+  background-size:
+    32px 16px,
+    32px 32px,
+    32px 32px;
+  background-position:
+    0 0,
+    0 0,
+    16px 16px;
+}
+.of-stage[data-skin='inverno'] .of-floor::after {
+  background-color: var(--sand);
+  background-image: repeating-linear-gradient(180deg, var(--sand-jo) 0 1px, var(--sand-hi) 1px 2px, transparent 2px 10px), repeating-linear-gradient(90deg, transparent 0 47px, rgba(90, 50, 20, 0.3) 47px 48px);
+  box-shadow: inset 0 -1px 0 var(--sand-jo);
+}
+/* Il plaid scozzese rosso e crema sotto le scrivanie. */
+.of-stage[data-skin='inverno'] .of-tappeto {
+  background-color: #efe4d0;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(200, 54, 58, 0.3) 0 6px, transparent 6px 16px),
+    repeating-linear-gradient(180deg, rgba(200, 54, 58, 0.3) 0 6px, transparent 6px 16px),
+    repeating-linear-gradient(90deg, transparent 0 11px, rgba(79, 107, 74, 0.45) 11px 12px, transparent 12px 16px);
+  box-shadow:
+    inset 0 0 0 2px #7e1f25,
+    2px 2px 0 var(--shade);
+}
+.of-stage[data-skin='inverno'] .of-porta .anta {
+  background: repeating-linear-gradient(90deg, #4a3224 0 1px, #8a6038 1px 3px);
+}
+
+/* =====================================================================
+   PRIMAVERA A KYOTO — muri indaco, cipresso, tatami, cedro bruciato.
+   ===================================================================== */
+.of-stage[data-skin='sakura'] {
+  --wood-hi: #fae6c4;
+  --wood: #e0bf8a;
+  --wood-lo: #b48f58;
+  --of-contorno: #2a2224;
+  --floor: #46392f;
+  --sand: #cfc98c;
+  --sand-hi: #d8d39c;
+  --sand-jo: #55623f;
+  --wall: #4d6390;
+  --wall-hi: #7389b6;
+  --wall-lo: #364a70;
+  --wall-jo: #43577f;
+  --up-floor: #cfc98c;
+  --up-floor-hi: #d8d39c;
+  --up-floor-lo: #55623f;
+  --rail: #2a2224;
+  --rail-lo: #151012;
+  --divano: #e8909f;
+  --divano-hi: #f2b0bc;
+  --divano-lo: #b2606f;
+  --cartello: #c8402a;
+  --vetro: rgba(243, 230, 236, 0.35);
+  --piano: #fbf7ee;
+  --paper: #fbf7ee;
+  --olive: #8fbf8a;
+  --olive-lo: #4f7f4a;
+  --schermo-hi: #e6f4dc;
+  --lavoro: #f2a6b8;
+  --lavoro-hi: #fde6ec;
+  --lavoro-lo: #c8607a;
+  --filo: #d9452b;
+  --alone: rgba(242, 166, 184, 0.55);
+  --shade: rgba(30, 20, 40, 0.35);
+}
+.of-stage[data-skin='sakura'] .of-prop {
+  background-image: var(--sheet-sakura, var(--sheet-room));
+}
+/* Il salone: assi di cedro bruciato, scure e lucide. */
+.of-stage[data-skin='sakura'] .of-floor {
+  background-color: var(--floor);
+  background-image:
+    repeating-linear-gradient(180deg, #241c1a 0 1px, rgba(255, 220, 200, 0.08) 1px 2px, transparent 2px 9px),
+    repeating-linear-gradient(90deg, transparent 0 55px, rgba(20, 10, 8, 0.5) 55px 56px);
+}
+/* Le stanze di sotto e il soppalco: tatami da 32x16 coi bordi di stoffa, a righe di paglia. */
+.of-stage[data-skin='sakura'] .of-floor::after,
+.of-stage[data-skin='sakura'] .of-soppalco {
+  background-color: var(--sand);
+  background-image:
+    linear-gradient(180deg, var(--sand-jo) 0 1px, transparent 1px 15px, var(--sand-jo) 15px),
+    linear-gradient(90deg, var(--sand-jo) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, rgba(120, 110, 50, 0.14) 0 1px, transparent 1px 3px);
+  background-size:
+    32px 16px,
+    32px 16px,
+    auto;
+}
+.of-stage[data-skin='sakura'] .of-tappeto {
+  background-color: #f4ece0;
+  background-image: radial-gradient(circle at 50% 100%, transparent 0 3px, rgba(77, 99, 144, 0.5) 3px 4px, transparent 4px 6px, rgba(77, 99, 144, 0.5) 6px 7px, transparent 7px);
+  background-size: 16px 8px;
+  box-shadow:
+    inset 0 0 0 2px #2a2224,
+    inset 0 0 0 4px #d9452b,
+    2px 2px 0 var(--shade);
+}
+.of-stage[data-skin='sakura'] .of-porta .anta {
+  background: linear-gradient(90deg, #2a2224 0 1px, transparent 1px) 0 0 / 4px 4px, linear-gradient(180deg, #2a2224 0 1px, #f4ece0 1px) 0 0 / 4px 4px;
+}
+
+/* =====================================================================
+   DIRIGIBILE — cuoio sangue di bue, mogano, ottone chiodato, marmo a scacchi.
+   ===================================================================== */
+.of-stage[data-skin='nuvole'] {
+  --wood-hi: #e8a46a;
+  --wood: #b8683a;
+  --wood-lo: #844626;
+  --of-contorno: #2a1812;
+  --floor: #e6d8bc;
+  --sand: #524e56;
+  --sand-hi: #6a666e;
+  --sand-jo: #2e2a2a;
+  --wall: #7e2f2a;
+  --wall-hi: #a04a3e;
+  --wall-lo: #5a1f1c;
+  --wall-jo: #6a2622;
+  --up-floor: #a8784a;
+  --up-floor-hi: #b8885a;
+  --up-floor-lo: #2a1812;
+  --rail: #d8a640;
+  --rail-lo: #9a7230;
+  --divano: #2f5a44;
+  --divano-hi: #4a7a5e;
+  --divano-lo: #1e3c2e;
+  --cartello: #2f5a44;
+  --vetro: rgba(251, 230, 196, 0.35);
+  --piano: #fbf3e2;
+  --paper: #fbf3e2;
+  --olive: #e8b860;
+  --olive-lo: #a8782a;
+  --schermo-hi: #fff0c8;
+  --lavoro: #7ac0a0;
+  --lavoro-hi: #e0f6e8;
+  --lavoro-lo: #3a8a6a;
+  --filo: #9a7230;
+  --alone: rgba(232, 184, 96, 0.5);
+  --shade: rgba(50, 20, 20, 0.35);
+}
+.of-stage[data-skin='nuvole'] .of-prop {
+  background-image: var(--sheet-nuvole, var(--sheet-room));
+}
+/* Il salone: marmo a scacchiera crema e tortora, coi filetti d'ottone. */
+.of-stage[data-skin='nuvole'] .of-floor {
+  background-color: var(--floor);
+  background-image:
+    conic-gradient(#bcab8c 0 25%, transparent 0 50%, #bcab8c 0 75%, transparent 0),
+    linear-gradient(90deg, rgba(216, 166, 64, 0.55) 0 1px, transparent 1px),
+    linear-gradient(180deg, rgba(216, 166, 64, 0.55) 0 1px, transparent 1px);
+  background-size:
+    32px 32px,
+    16px 16px,
+    16px 16px;
+}
+/* Le stanze di sotto: piastre di ferro brunito, coi chiodi in fila. */
+.of-stage[data-skin='nuvole'] .of-floor::after {
+  background-color: var(--sand);
+  background-image:
+    radial-gradient(circle, #8a8288 0 1px, transparent 1.5px),
+    linear-gradient(90deg, var(--sand-jo) 0 1px, transparent 1px),
+    linear-gradient(180deg, var(--sand-jo) 0 1px, var(--sand-hi) 1px 2px, transparent 2px);
+  background-size:
+    6px 24px,
+    24px 24px,
+    24px 24px;
+  background-position:
+    3px 3px,
+    0 0,
+    0 0;
+  box-shadow: inset 0 -1px 0 var(--rail);
+}
+/* Il soppalco: il ponte a tavole strette, calafatate di nero. */
+.of-stage[data-skin='nuvole'] .of-soppalco {
+  background-image:
+    repeating-linear-gradient(180deg, var(--up-floor-lo) 0 1px, var(--up-floor-hi) 1px 2px, transparent 2px 7px),
+    repeating-linear-gradient(90deg, transparent 0 63px, rgba(42, 24, 18, 0.4) 63px 64px);
+}
+/* Il tappeto persiano: rosso, il bordo blu notte e ottone, i fiori crema. */
+.of-stage[data-skin='nuvole'] .of-tappeto {
+  background-color: #8a2a2a;
+  background-image: radial-gradient(circle, rgba(244, 232, 208, 0.6) 0 1.5px, transparent 2px), radial-gradient(circle, rgba(42, 32, 64, 0.6) 0 1.5px, transparent 2px);
+  background-size: 12px 12px;
+  background-position:
+    0 0,
+    6px 6px;
+  box-shadow:
+    inset 0 0 0 2px #2a2040,
+    inset 0 0 0 4px #d8a640,
+    2px 2px 0 var(--shade);
+}
+.of-stage[data-skin='nuvole'] .of-porta .anta {
+  background: radial-gradient(circle at 50% 40%, #fbe6c4 0 2px, #d8a640 2px 3px, #6a3a22 3px);
+}
+
+/* =====================================================================
+   BARRIERA CORALLINA — vetro di mare, ottone, risacca, lastre blu notte.
+   ===================================================================== */
+.of-stage[data-skin='fondale'] {
+  --wood-hi: #fbf1dc;
+  --wood: #e2cfa8;
+  --wood-lo: #b59e76;
+  --of-contorno: #1a2e36;
+  --floor: #21506a;
+  --sand: #e8dcbe;
+  --sand-hi: #f4ead2;
+  --sand-jo: #cdbf9e;
+  --wall: #86c6bd;
+  --wall-hi: #b2e2da;
+  --wall-lo: #5e9e98;
+  --wall-jo: #74b4ac;
+  --up-floor: #e6d8b8;
+  --up-floor-hi: #efe4ca;
+  --up-floor-lo: #a8946c;
+  --rail: #c99a3a;
+  --rail-lo: #8a6424;
+  --divano: #f2c14e;
+  --divano-hi: #f8d67a;
+  --divano-lo: #c0912a;
+  --cartello: #1d6f86;
+  --vetro: rgba(214, 246, 244, 0.35);
+  --piano: #fbf8f0;
+  --paper: #fbf8f0;
+  --olive: #5ad0e0;
+  --olive-lo: #1d86b0;
+  --schermo-hi: #d6f8fa;
+  --lavoro: #ff9a6a;
+  --lavoro-hi: #ffe4d4;
+  --lavoro-lo: #d8604a;
+  --filo: #1d6f86;
+  --alone: rgba(90, 208, 224, 0.5);
+  --shade: rgba(10, 40, 60, 0.32);
+}
+.of-stage[data-skin='fondale'] .of-prop {
+  background-image: var(--sheet-fondale, var(--sheet-room));
+}
+/* Il salone: lastre blu notte, e sopra la rete di luce che l'acqua ci disegna. */
+.of-stage[data-skin='fondale'] .of-floor {
+  background-color: var(--floor);
+  background-image:
+    radial-gradient(ellipse 7px 5px at 50% 50%, transparent 0 5px, rgba(160, 235, 245, 0.28) 5px 6px, transparent 6.5px),
+    radial-gradient(ellipse 7px 5px at 50% 50%, transparent 0 5px, rgba(160, 235, 245, 0.2) 5px 6px, transparent 6.5px),
+    linear-gradient(90deg, #173c52 0 1px, transparent 1px),
+    linear-gradient(180deg, #173c52 0 1px, transparent 1px);
+  background-size:
+    14px 11px,
+    14px 11px,
+    16px 16px,
+    16px 16px;
+  background-position:
+    0 0,
+    7px 5px,
+    0 0,
+    0 0;
+}
+/* Le stanze di sotto: seminato color sabbia, coi frammenti di conchiglia. */
+.of-stage[data-skin='fondale'] .of-floor::after {
+  background-color: var(--sand);
+  background-image:
+    radial-gradient(circle at 3px 4px, #f2b8a8 0 1px, transparent 1.5px),
+    radial-gradient(circle at 11px 9px, #a8d8d0 0 1px, transparent 1.5px),
+    radial-gradient(circle at 7px 13px, #f8efe0 0 1px, transparent 1.5px),
+    linear-gradient(90deg, var(--sand-jo) 0 1px, transparent 1px),
+    linear-gradient(180deg, var(--sand-jo) 0 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+/* Il tappeto a squame di pesce, corallo. */
+.of-stage[data-skin='fondale'] .of-tappeto {
+  background-color: #ff9a84;
+  background-image: radial-gradient(circle at 50% 0, transparent 0 3px, rgba(255, 240, 230, 0.75) 3px 4px, transparent 4px);
+  background-size: 8px 4px;
+  box-shadow:
+    inset 0 0 0 2px #1d6f86,
+    inset 0 0 0 3px #f4f0e6,
+    2px 2px 0 var(--shade);
+}
+.of-stage[data-skin='fondale'] .of-porta .anta {
+  background: radial-gradient(circle at 50% 40%, #d6f6f4 0 2px, #c99a3a 2px 3px, #8a6424 3px);
+}
+
+/* =====================================================================
+   STAZIONE ORBITALE — pannelli bianchi, arancio, grafite, la Terra sotto.
+   ===================================================================== */
+.of-stage[data-skin='orbita'] {
+  --wood-hi: #ffffff;
+  --wood: #e6e9ee;
+  --wood-lo: #b2bac6;
+  --of-contorno: #22252e;
+  --floor: #343944;
+  --sand: #d4d9e0;
+  --sand-hi: #e6eaf0;
+  --sand-jo: #a8b0bc;
+  --wall: #e9ecf1;
+  --wall-hi: #ffffff;
+  --wall-lo: #bcc4d0;
+  --wall-jo: #d6dbe3;
+  --up-floor: #d2d7df;
+  --up-floor-hi: #e2e6ec;
+  --up-floor-lo: #aab2be;
+  --rail: #f07a2a;
+  --rail-lo: #a84a12;
+  --divano: #f0b232;
+  --divano-hi: #f6c862;
+  --divano-lo: #b07a14;
+  --cartello: #f07a2a;
+  --vetro: rgba(223, 232, 245, 0.4);
+  --piano: #ffffff;
+  --paper: #ffffff;
+  --olive: #2aa7a0;
+  --olive-lo: #16706a;
+  --schermo-hi: #c8f4ee;
+  --lavoro: #f07a2a;
+  --lavoro-hi: #ffe0c8;
+  --lavoro-lo: #b8501a;
+  --filo: #f07a2a;
+  --alone: rgba(240, 122, 42, 0.45);
+  --shade: rgba(20, 24, 40, 0.3);
+}
+.of-stage[data-skin='orbita'] .of-prop {
+  background-image: var(--sheet-orbita, var(--sheet-room));
+}
+/* Il salone: lastre di grafite, e una linea guida arancio con le luci ogni quattro file. */
+.of-stage[data-skin='orbita'] .of-floor {
+  background-color: var(--floor);
+  background-image:
+    linear-gradient(180deg, transparent 0 31px, rgba(240, 122, 42, 0.85) 31px 33px, transparent 33px),
+    linear-gradient(90deg, #1e2128 0 1px, transparent 1px),
+    linear-gradient(180deg, #1e2128 0 1px, rgba(255, 255, 255, 0.06) 1px 2px, transparent 2px);
+  background-size:
+    100% 64px,
+    16px 16px,
+    16px 16px;
+}
+/* Le stanze di sotto: gomma grigio chiaro a bolli. */
+.of-stage[data-skin='orbita'] .of-floor::after {
+  background-color: var(--sand);
+  background-image:
+    radial-gradient(circle, #c4cad3 0 1.5px, transparent 2px),
+    linear-gradient(90deg, var(--sand-jo) 0 1px, transparent 1px),
+    linear-gradient(180deg, var(--sand-jo) 0 1px, transparent 1px);
+  background-size:
+    6px 6px,
+    24px 24px,
+    24px 24px;
+}
+/* Il soppalco: lamiera forata. */
+.of-stage[data-skin='orbita'] .of-soppalco {
+  background-image:
+    radial-gradient(circle, var(--up-floor-lo) 0 0.6px, transparent 1px),
+    linear-gradient(90deg, var(--up-floor-lo) 0 1px, transparent 1px),
+    linear-gradient(180deg, var(--up-floor-lo) 0 1px, transparent 1px);
+  background-size:
+    3px 3px,
+    30px 30px,
+    30px 30px;
+}
+/* Il tappeto a cerchi concentrici, anni Settanta. */
+.of-stage[data-skin='orbita'] .of-tappeto {
+  background-color: #f4a04a;
+  background-image: repeating-radial-gradient(ellipse at 50% 50%, transparent 0 14px, rgba(255, 236, 200, 0.55) 14px 16px);
+  box-shadow:
+    inset 0 0 0 2px #f07a2a,
+    2px 2px 0 var(--shade);
+}
+.of-stage[data-skin='orbita'] .of-porta .anta {
+  background: linear-gradient(180deg, #9aa3b0 0 2px, #e6e9ee 2px 8px, #bcc4d0 8px);
+}
+
+/* ---------- i campioni del menu delle pelli (muro, soppalco, salone, tessuto) ---------- */
+.of-campione.inverno,
+.of-pelle[data-pelle='inverno'] {
+  --campione: linear-gradient(180deg, #f1e8d8 0 25%, #d4a46e 25% 50%, #575f6a 50% 75%, #c8363a 75%);
+}
+.of-campione.sakura,
+.of-pelle[data-pelle='sakura'] {
+  --campione: linear-gradient(180deg, #4d6390 0 25%, #cfc98c 25% 50%, #46392f 50% 75%, #e8909f 75%);
+}
+.of-campione.nuvole,
+.of-pelle[data-pelle='nuvole'] {
+  --campione: linear-gradient(180deg, #7e2f2a 0 25%, #a8784a 25% 50%, #e6d8bc 50% 75%, #2f5a44 75%);
+}
+.of-campione.fondale,
+.of-pelle[data-pelle='fondale'] {
+  --campione: linear-gradient(180deg, #86c6bd 0 25%, #e6d8b8 25% 50%, #21506a 50% 75%, #ff7a64 75%);
+}
+.of-campione.orbita,
+.of-pelle[data-pelle='orbita'] {
+  --campione: linear-gradient(180deg, #e9ecf1 0 25%, #d2d7df 25% 50%, #343944 50% 75%, #f07a2a 75%);
+}
+
+/* @tessere — le scrive scripts/skin-fogli-nuove.mjs, non si toccano a mano */
+.of-stage[data-skin='inverno'] {
+  --vista: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'3'%20fill%3D'%236fa6dc'%2F%3E%3Crect%20x%3D'0'%20y%3D'3'%20width%3D'64'%20height%3D'3'%20fill%3D'%238fc0ea'%2F%3E%3Crect%20x%3D'0'%20y%3D'6'%20width%3D'64'%20height%3D'4'%20fill%3D'%23bfdcf3'%2F%3E%3Crect%20x%3D'0'%20y%3D'10'%20width%3D'64'%20height%3D'6'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'8'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'7'%20y%3D'4'%20width%3D'3'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'9'%20y%3D'4'%20width%3D'1'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'6'%20y%3D'5'%20width%3D'5'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'9'%20y%3D'5'%20width%3D'2'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'5'%20y%3D'6'%20width%3D'7'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'9'%20y%3D'6'%20width%3D'3'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'4'%20y%3D'7'%20width%3D'9'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'9'%20y%3D'7'%20width%3D'4'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'3'%20y%3D'8'%20width%3D'11'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'9'%20y%3D'8'%20width%3D'5'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'24'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'23'%20y%3D'3'%20width%3D'3'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'25'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'22'%20y%3D'4'%20width%3D'5'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'25'%20y%3D'4'%20width%3D'2'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'21'%20y%3D'5'%20width%3D'7'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'25'%20y%3D'5'%20width%3D'3'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'20'%20y%3D'6'%20width%3D'9'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'25'%20y%3D'6'%20width%3D'4'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'19'%20y%3D'7'%20width%3D'11'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'25'%20y%3D'7'%20width%3D'5'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'18'%20y%3D'8'%20width%3D'13'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'25'%20y%3D'8'%20width%3D'6'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'41'%20y%3D'4'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'40'%20y%3D'5'%20width%3D'3'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'42'%20y%3D'5'%20width%3D'1'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'39'%20y%3D'6'%20width%3D'5'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'42'%20y%3D'6'%20width%3D'2'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'38'%20y%3D'7'%20width%3D'7'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'42'%20y%3D'7'%20width%3D'3'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'37'%20y%3D'8'%20width%3D'9'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'42'%20y%3D'8'%20width%3D'4'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'55'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'54'%20y%3D'4'%20width%3D'3'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'56'%20y%3D'4'%20width%3D'1'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'53'%20y%3D'5'%20width%3D'5'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'56'%20y%3D'5'%20width%3D'2'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'52'%20y%3D'6'%20width%3D'7'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'56'%20y%3D'6'%20width%3D'3'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'51'%20y%3D'7'%20width%3D'9'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'56'%20y%3D'7'%20width%3D'4'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'50'%20y%3D'8'%20width%3D'11'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'56'%20y%3D'8'%20width%3D'5'%20height%3D'1'%20fill%3D'%23b9cfe6'%2F%3E%3Crect%20x%3D'1'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'0'%20y%3D'11'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'-1'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'1'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'5'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'4'%20y%3D'12'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'3'%20y%3D'13'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'5'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'9'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'8'%20y%3D'10'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'7'%20y%3D'11'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'9'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'13'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'12'%20y%3D'11'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'11'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'13'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'17'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'16'%20y%3D'12'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'15'%20y%3D'13'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'17'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'21'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'20'%20y%3D'10'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'19'%20y%3D'11'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'21'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'25'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'24'%20y%3D'11'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'23'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'25'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'29'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'28'%20y%3D'12'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'27'%20y%3D'13'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'29'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'33'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'32'%20y%3D'10'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'31'%20y%3D'11'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'33'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'37'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'36'%20y%3D'11'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'35'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'37'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'41'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'40'%20y%3D'12'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'39'%20y%3D'13'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'41'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'45'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'44'%20y%3D'10'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'43'%20y%3D'11'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'45'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'49'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'48'%20y%3D'11'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'47'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'49'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'53'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'52'%20y%3D'12'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'51'%20y%3D'13'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'53'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'57'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'56'%20y%3D'10'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'55'%20y%3D'11'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'57'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'61'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'60'%20y%3D'11'%20width%3D'3'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'59'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%2324503f'%2F%3E%3Crect%20x%3D'61'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'0'%20y%3D'13'%20width%3D'64'%20height%3D'3'%20fill%3D'%23fbfdff'%2F%3E%3Crect%20x%3D'18'%20y%3D'12'%20width%3D'3'%20height%3D'2'%20fill%3D'%238a5a36'%2F%3E%3Crect%20x%3D'18'%20y%3D'11'%20width%3D'3'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'19'%20y%3D'13'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffd98a'%2F%3E%3Crect%20x%3D'4'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'14'%20y%3D'4'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'30'%20y%3D'6'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'37'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'47'%20y%3D'7'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'60'%20y%3D'5'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'21'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'52'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3C%2Fsvg%3E");
+  --montanti: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%234a3224'%2F%3E%3Crect%20x%3D'2'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%232a1d16'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%234a3224'%2F%3E%3Crect%20x%3D'34'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%232a1d16'%2F%3E%3C%2Fsvg%3E");
+}
+.of-stage[data-skin='sakura'] {
+  --vista: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'4'%20fill%3D'%23b6cde6'%2F%3E%3Crect%20x%3D'0'%20y%3D'4'%20width%3D'64'%20height%3D'3'%20fill%3D'%23d6e3f0'%2F%3E%3Crect%20x%3D'0'%20y%3D'7'%20width%3D'64'%20height%3D'2'%20fill%3D'%23f8e4e6'%2F%3E%3Crect%20x%3D'0'%20y%3D'9'%20width%3D'64'%20height%3D'7'%20fill%3D'%238fae6a'%2F%3E%3Crect%20x%3D'0'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'2'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'4'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'6'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'8'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'10'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'12'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'14'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'16'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'18'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'20'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'22'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'24'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'26'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'28'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'30'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'32'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'34'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'36'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'38'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'40'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'42'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'44'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'46'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'48'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'50'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'52'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'54'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'56'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'58'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'60'%20y%3D'6'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'62'%20y%3D'7'%20width%3D'2'%20height%3D'3'%20fill%3D'%23a9b0cf'%2F%3E%3Crect%20x%3D'0'%20y%3D'12'%20width%3D'64'%20height%3D'3'%20fill%3D'%237fa9c4'%2F%3E%3Crect%20x%3D'5'%20y%3D'13'%20width%3D'3'%20height%3D'1'%20fill%3D'%23d6ecf6'%2F%3E%3Crect%20x%3D'29'%20y%3D'12'%20width%3D'4'%20height%3D'1'%20fill%3D'%23d6ecf6'%2F%3E%3Crect%20x%3D'50'%20y%3D'14'%20width%3D'3'%20height%3D'1'%20fill%3D'%23d6ecf6'%2F%3E%3Crect%20x%3D'2'%20y%3D'8'%20width%3D'5'%20height%3D'3'%20fill%3D'%23f2a6b8'%2F%3E%3Crect%20x%3D'3'%20y%3D'7'%20width%3D'3'%20height%3D'1'%20fill%3D'%23f7c4cf'%2F%3E%3Crect%20x%3D'3'%20y%3D'10'%20width%3D'1'%20height%3D'2'%20fill%3D'%234a3436'%2F%3E%3Crect%20x%3D'12'%20y%3D'8'%20width%3D'4'%20height%3D'3'%20fill%3D'%23f2a6b8'%2F%3E%3Crect%20x%3D'13'%20y%3D'7'%20width%3D'2'%20height%3D'1'%20fill%3D'%23f7c4cf'%2F%3E%3Crect%20x%3D'13'%20y%3D'10'%20width%3D'1'%20height%3D'2'%20fill%3D'%234a3436'%2F%3E%3Crect%20x%3D'22'%20y%3D'8'%20width%3D'6'%20height%3D'3'%20fill%3D'%23f2a6b8'%2F%3E%3Crect%20x%3D'23'%20y%3D'7'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f7c4cf'%2F%3E%3Crect%20x%3D'23'%20y%3D'10'%20width%3D'1'%20height%3D'2'%20fill%3D'%234a3436'%2F%3E%3Crect%20x%3D'38'%20y%3D'8'%20width%3D'5'%20height%3D'3'%20fill%3D'%23f2a6b8'%2F%3E%3Crect%20x%3D'39'%20y%3D'7'%20width%3D'3'%20height%3D'1'%20fill%3D'%23f7c4cf'%2F%3E%3Crect%20x%3D'39'%20y%3D'10'%20width%3D'1'%20height%3D'2'%20fill%3D'%234a3436'%2F%3E%3Crect%20x%3D'47'%20y%3D'8'%20width%3D'4'%20height%3D'3'%20fill%3D'%23f2a6b8'%2F%3E%3Crect%20x%3D'48'%20y%3D'7'%20width%3D'2'%20height%3D'1'%20fill%3D'%23f7c4cf'%2F%3E%3Crect%20x%3D'48'%20y%3D'10'%20width%3D'1'%20height%3D'2'%20fill%3D'%234a3436'%2F%3E%3Crect%20x%3D'57'%20y%3D'8'%20width%3D'5'%20height%3D'3'%20fill%3D'%23f2a6b8'%2F%3E%3Crect%20x%3D'58'%20y%3D'7'%20width%3D'3'%20height%3D'1'%20fill%3D'%23f7c4cf'%2F%3E%3Crect%20x%3D'58'%20y%3D'10'%20width%3D'1'%20height%3D'2'%20fill%3D'%234a3436'%2F%3E%3Crect%20x%3D'33'%20y%3D'4'%20width%3D'1'%20height%3D'8'%20fill%3D'%232a2224'%2F%3E%3Crect%20x%3D'31'%20y%3D'5'%20width%3D'5'%20height%3D'1'%20fill%3D'%232a2224'%2F%3E%3Crect%20x%3D'31'%20y%3D'7'%20width%3D'5'%20height%3D'1'%20fill%3D'%232a2224'%2F%3E%3Crect%20x%3D'31'%20y%3D'9'%20width%3D'5'%20height%3D'1'%20fill%3D'%232a2224'%2F%3E%3Crect%20x%3D'14'%20y%3D'11'%20width%3D'7'%20height%3D'1'%20fill%3D'%23d9452b'%2F%3E%3Crect%20x%3D'15'%20y%3D'12'%20width%3D'1'%20height%3D'2'%20fill%3D'%23b8341f'%2F%3E%3Crect%20x%3D'19'%20y%3D'12'%20width%3D'1'%20height%3D'2'%20fill%3D'%23b8341f'%2F%3E%3C%2Fsvg%3E");
+  --montanti: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%232a2224'%2F%3E%3Crect%20x%3D'2'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%23151012'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%232a2224'%2F%3E%3Crect%20x%3D'34'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%23151012'%2F%3E%3C%2Fsvg%3E");
+}
+.of-stage[data-skin='nuvole'] {
+  --vista: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'2'%20fill%3D'%233a4482'%2F%3E%3Crect%20x%3D'0'%20y%3D'2'%20width%3D'64'%20height%3D'2'%20fill%3D'%237a5a9a'%2F%3E%3Crect%20x%3D'0'%20y%3D'4'%20width%3D'64'%20height%3D'2'%20fill%3D'%23e88a6a'%2F%3E%3Crect%20x%3D'0'%20y%3D'6'%20width%3D'64'%20height%3D'3'%20fill%3D'%23ffd08a'%2F%3E%3Crect%20x%3D'0'%20y%3D'9'%20width%3D'64'%20height%3D'7'%20fill%3D'%23f6c0a0'%2F%3E%3Crect%20x%3D'40'%20y%3D'6'%20width%3D'5'%20height%3D'3'%20fill%3D'%23fff4d0'%2F%3E%3Crect%20x%3D'41'%20y%3D'5'%20width%3D'3'%20height%3D'1'%20fill%3D'%23fff4d0'%2F%3E%3Crect%20x%3D'0'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'3'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'6'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'9'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'12'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'15'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'18'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'21'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'24'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'27'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'30'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'33'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'36'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'39'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'42'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'45'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'48'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'51'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'54'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'57'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'60'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'63'%20y%3D'8'%20width%3D'3'%20height%3D'2'%20fill%3D'%23fff0e4'%2F%3E%3Crect%20x%3D'1'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'1'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'5'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'5'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'9'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'9'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'13'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'13'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'17'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'17'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'21'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'21'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'25'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'25'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'29'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'29'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'33'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'33'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'37'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'37'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'41'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'41'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'45'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'45'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'49'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'49'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'53'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'53'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'57'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'57'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'61'%20y%3D'13'%20width%3D'4'%20height%3D'4'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'61'%20y%3D'15'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f0b8a8'%2F%3E%3Crect%20x%3D'14'%20y%3D'3'%20width%3D'9'%20height%3D'2'%20fill%3D'%23c8a07a'%2F%3E%3Crect%20x%3D'15'%20y%3D'2'%20width%3D'7'%20height%3D'1'%20fill%3D'%23e0bc94'%2F%3E%3Crect%20x%3D'12'%20y%3D'3'%20width%3D'2'%20height%3D'2'%20fill%3D'%237e2f2a'%2F%3E%3Crect%20x%3D'17'%20y%3D'5'%20width%3D'3'%20height%3D'1'%20fill%3D'%236a3a22'%2F%3E%3Crect%20x%3D'30'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%234a2a3a'%2F%3E%3Crect%20x%3D'32'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%234a2a3a'%2F%3E%3Crect%20x%3D'34'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%234a2a3a'%2F%3E%3Crect%20x%3D'52'%20y%3D'4'%20width%3D'1'%20height%3D'1'%20fill%3D'%234a2a3a'%2F%3E%3Crect%20x%3D'54'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%234a2a3a'%2F%3E%3C%2Fsvg%3E");
+  --montanti: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%23d8a640'%2F%3E%3Crect%20x%3D'2'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%239a7230'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%23d8a640'%2F%3E%3Crect%20x%3D'34'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%239a7230'%2F%3E%3C%2Fsvg%3E");
+}
+.of-stage[data-skin='fondale'] {
+  --vista: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'3'%20fill%3D'%238fe6e6'%2F%3E%3Crect%20x%3D'0'%20y%3D'3'%20width%3D'64'%20height%3D'4'%20fill%3D'%233fb4cc'%2F%3E%3Crect%20x%3D'0'%20y%3D'7'%20width%3D'64'%20height%3D'5'%20fill%3D'%231f7fa8'%2F%3E%3Crect%20x%3D'0'%20y%3D'12'%20width%3D'64'%20height%3D'2'%20fill%3D'%2316608a'%2F%3E%3Crect%20x%3D'0'%20y%3D'14'%20width%3D'64'%20height%3D'2'%20fill%3D'%23e8d8aa'%2F%3E%3Crect%20x%3D'3'%20y%3D'11'%20width%3D'3'%20height%3D'3'%20fill%3D'%23ff6a88'%2F%3E%3Crect%20x%3D'10'%20y%3D'10'%20width%3D'2'%20height%3D'4'%20fill%3D'%237a5ac8'%2F%3E%3Crect%20x%3D'17'%20y%3D'12'%20width%3D'4'%20height%3D'2'%20fill%3D'%23e8a05a'%2F%3E%3Crect%20x%3D'27'%20y%3D'11'%20width%3D'3'%20height%3D'3'%20fill%3D'%23ff8a4c'%2F%3E%3Crect%20x%3D'38'%20y%3D'11'%20width%3D'2'%20height%3D'3'%20fill%3D'%23b06ad8'%2F%3E%3Crect%20x%3D'45'%20y%3D'12'%20width%3D'4'%20height%3D'2'%20fill%3D'%23ff6a88'%2F%3E%3Crect%20x%3D'55'%20y%3D'10'%20width%3D'3'%20height%3D'4'%20fill%3D'%232a8a5a'%2F%3E%3Crect%20x%3D'61'%20y%3D'12'%20width%3D'2'%20height%3D'2'%20fill%3D'%23e8a05a'%2F%3E%3Crect%20x%3D'22'%20y%3D'6'%20width%3D'2'%20height%3D'1'%20fill%3D'%23ffd84a'%2F%3E%3Crect%20x%3D'24'%20y%3D'7'%20width%3D'2'%20height%3D'1'%20fill%3D'%23ffd84a'%2F%3E%3Crect%20x%3D'26'%20y%3D'6'%20width%3D'2'%20height%3D'1'%20fill%3D'%23ffd84a'%2F%3E%3Crect%20x%3D'23'%20y%3D'8'%20width%3D'2'%20height%3D'1'%20fill%3D'%23ffd84a'%2F%3E%3Crect%20x%3D'25'%20y%3D'5'%20width%3D'2'%20height%3D'1'%20fill%3D'%23ffd84a'%2F%3E%3Crect%20x%3D'48'%20y%3D'9'%20width%3D'2'%20height%3D'1'%20fill%3D'%23ffd84a'%2F%3E%3Crect%20x%3D'50'%20y%3D'8'%20width%3D'2'%20height%3D'1'%20fill%3D'%23ffd84a'%2F%3E%3Crect%20x%3D'8'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23e8ffff'%2F%3E%3Crect%20x%3D'34'%20y%3D'4'%20width%3D'1'%20height%3D'1'%20fill%3D'%23e8ffff'%2F%3E%3Crect%20x%3D'52'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23e8ffff'%2F%3E%3Crect%20x%3D'60'%20y%3D'6'%20width%3D'1'%20height%3D'1'%20fill%3D'%23e8ffff'%2F%3E%3C%2Fsvg%3E");
+  --montanti: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%23c99a3a'%2F%3E%3Crect%20x%3D'2'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%238a6424'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%23c99a3a'%2F%3E%3Crect%20x%3D'34'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%238a6424'%2F%3E%3C%2Fsvg%3E");
+}
+.of-stage[data-skin='orbita'] {
+  --vista: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'64'%20height%3D'16'%20fill%3D'%230a0d24'%2F%3E%3Crect%20x%3D'3'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'11'%20y%3D'5'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'19'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'27'%20y%3D'4'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'36'%20y%3D'2'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'45'%20y%3D'6'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'51'%20y%3D'1'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'58'%20y%3D'3'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'8'%20y%3D'8'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'40'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%23ffffff'%2F%3E%3Crect%20x%3D'48'%20y%3D'2'%20width%3D'3'%20height%3D'3'%20fill%3D'%23e8e6e0'%2F%3E%3Crect%20x%3D'50'%20y%3D'2'%20width%3D'1'%20height%3D'3'%20fill%3D'%239a98a0'%2F%3E%3Crect%20x%3D'0'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'0'%20y%3D'13'%20width%3D'1'%20height%3D'3'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'1'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'1'%20y%3D'13'%20width%3D'1'%20height%3D'3'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'2'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'2'%20y%3D'13'%20width%3D'1'%20height%3D'3'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'3'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'3'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'4'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'4'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'5'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'5'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'6'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'6'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'7'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'7'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'8'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'8'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'9'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'9'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'10'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'10'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'11'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'11'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'12'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'12'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'13'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'13'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'14'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'14'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'15'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'15'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'16'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'16'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'17'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'17'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'18'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'18'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'19'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'19'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'20'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'20'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'21'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'21'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'22'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'22'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'23'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'23'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'24'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'24'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'25'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'25'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'26'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'26'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'27'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'27'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'28'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'28'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'29'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'29'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'30'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'30'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'31'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'31'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'32'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'32'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'33'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'33'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'34'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'34'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'35'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'35'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'36'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'36'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'37'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'37'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'38'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'38'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'39'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'39'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'40'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'40'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'41'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'41'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'42'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'42'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'43'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'43'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'44'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'44'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'45'%20y%3D'9'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'45'%20y%3D'10'%20width%3D'1'%20height%3D'6'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'46'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'46'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'47'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'47'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'48'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'48'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'49'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'49'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'50'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'50'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'51'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'51'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'52'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'52'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'53'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'53'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'54'%20y%3D'10'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'54'%20y%3D'11'%20width%3D'1'%20height%3D'5'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'55'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'55'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'56'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'56'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'57'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'57'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'58'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'58'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'59'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'59'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'60'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'60'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'61'%20y%3D'11'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'61'%20y%3D'12'%20width%3D'1'%20height%3D'4'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'62'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'62'%20y%3D'13'%20width%3D'1'%20height%3D'3'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'63'%20y%3D'12'%20width%3D'1'%20height%3D'1'%20fill%3D'%237ac8ff'%2F%3E%3Crect%20x%3D'63'%20y%3D'13'%20width%3D'1'%20height%3D'3'%20fill%3D'%231f5fb0'%2F%3E%3Crect%20x%3D'14'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%234f8a4a'%2F%3E%3Crect%20x%3D'15'%20y%3D'13'%20width%3D'3'%20height%3D'1'%20fill%3D'%23b89a5a'%2F%3E%3Crect%20x%3D'30'%20y%3D'11'%20width%3D'7'%20height%3D'1'%20fill%3D'%234f8a4a'%2F%3E%3Crect%20x%3D'31'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%23b89a5a'%2F%3E%3Crect%20x%3D'33'%20y%3D'13'%20width%3D'4'%20height%3D'1'%20fill%3D'%234f8a4a'%2F%3E%3Crect%20x%3D'34'%20y%3D'14'%20width%3D'2'%20height%3D'1'%20fill%3D'%23b89a5a'%2F%3E%3Crect%20x%3D'50'%20y%3D'13'%20width%3D'4'%20height%3D'1'%20fill%3D'%234f8a4a'%2F%3E%3Crect%20x%3D'51'%20y%3D'14'%20width%3D'2'%20height%3D'1'%20fill%3D'%23b89a5a'%2F%3E%3Crect%20x%3D'22'%20y%3D'12'%20width%3D'4'%20height%3D'1'%20fill%3D'%23f4f8ff'%2F%3E%3Crect%20x%3D'42'%20y%3D'12'%20width%3D'5'%20height%3D'1'%20fill%3D'%23f4f8ff'%2F%3E%3C%2Fsvg%3E");
+  --montanti: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'16'%20shape-rendering%3D'crispEdges'%3E%3Crect%20x%3D'0'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%233a3f4a'%2F%3E%3Crect%20x%3D'2'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%2322252e'%2F%3E%3Crect%20x%3D'32'%20y%3D'0'%20width%3D'2'%20height%3D'16'%20fill%3D'%233a3f4a'%2F%3E%3Crect%20x%3D'34'%20y%3D'0'%20width%3D'1'%20height%3D'16'%20fill%3D'%2322252e'%2F%3E%3C%2Fsvg%3E");
+}
+/* @tessere-fine */

@@ -94,6 +94,7 @@ window.ROOM = (() => {
      accorge di niente quando la stanza cresce. */
   let WALLS, PROPS, DISEGNATI, DESKS, SGABELLI, BACHECHE, BAR, SCAFFALI, SPORCHE;
   let METE, COMMISSIONI, DESTINAZIONI, INGRESSO, VANO, PORTA, ARCHIVIO, SCALA;
+  let COPPIE, RIUNIONE, LAVAGNA, GUARDA;
 
   const SV = window.SV;
 
@@ -255,7 +256,8 @@ window.ROOM = (() => {
     { s: 'divano', x: 20, b: 62, w: 44, h: 30 },
     { s: 'cucinino', x: 70, b: 44, w: 32, h: 24 },
     { s: 'frigo', x: 104, b: 48, w: 18, h: 32 },
-    { s: 'pingpong', x: 36, b: 136, w: 64, h: 34 },
+    // Otto pixel lontano dal muro: alla testa di sinistra ci deve stare chi gioca.
+    { s: 'pingpong', x: 44, b: 136, w: 64, h: 34 },
     { s: 'calcetto', x: 44, b: 204, w: 48, h: 24 },
 
     // --- la sala riunioni: il tavolo tondo con le sue sedie, e la lavagna bianca
@@ -269,10 +271,9 @@ window.ROOM = (() => {
   ];
 
   /* Le scrivanie. Le prime otto sono quelle di sempre, due file da quattro nel
-     salone di sotto: sono le scrivanie delle conversazioni, e si riempiono prima.
-     Le altre sei sono l'open space sul soppalco, tre colonne per due file: sono i
-     posti in piu', per quando la gente e' di piu' (i sub-agent, le conversazioni
-     oltre l'ottava).
+     salone di sotto. Le altre sei sono l'open space sul soppalco, tre colonne per
+     due file. I due piani si riempiono insieme: chi arriva si siede dove c'e' meno
+     gente (`affollato` in office.js), cosi' anche di sopra si lavora.
 
      Di sotto quattro scrivanie da quarantotto con corsie da trentadue: trentadue
      e' esattamente due persone di larghezza, il minimo perche' una corsia sia una
@@ -486,12 +487,31 @@ window.ROOM = (() => {
     riunione: [448, 176],
     tavolino: [52, 326],
     svago: [80, 80],
-    pingpong: [112, 120],
+    pingpong: [124, 120],
+    // Il soppalco ha altre due cose da fare da soli: la vetrata e il frigo.
+    finestra: [232, 28],
+    frigo: [112, 58],
   };
   /* Il bar pesa piu' del resto, ed e' giusto cosi': in un ufficio vero si va piu'
      spesso a prendere un caffe' che in sala riunioni. Pesare ripetendo il nome e'
-     tutto quello che serve. */
-  const NOMI_METE = ['caffe', 'spuntino', 'svago', 'caffe', 'riunione', 'spuntino', 'tavolino', 'pingpong'];
+     tutto quello che serve. Il ping-pong e il calcetto si giocano in due (COPPIE):
+     se non c'e' nessun altro libero si salta il turno. */
+  const NOMI_METE = ['caffe', 'spuntino', 'svago', 'pingpong', 'caffe', 'riunione', 'finestra', 'spuntino', 'calcetto', 'tavolino', 'frigo'];
+
+  /* Le cose da fare in due, un posto per parte: le due teste del ping-pong, i due
+     lati lunghi del calcetto, e i due lati del tavolo tondo per due chiacchiere in
+     sala riunioni. */
+  const COPPIE0 = {
+    pingpong: [[30, 120], [124, 120]],
+    calcetto: [[68, 170], [68, 214]],
+    riunione: [[412, 124], [484, 124]],
+  };
+  /* In piedi attorno al tavolo tondo, per le riunioni vere (office.js): il primo
+     posto e' del capo, sul lato della lavagna. E la lavagna stessa, da davanti. */
+  const RIUNIONE0 = [[436, 94], [460, 94], [484, 124], [460, 150], [436, 150], [412, 124]];
+  const LAVAGNA0 = [428, 62];
+  /* Dove guarda chi sta fermo in questi posti: il 3D lo gira da quella parte (mirror.js). */
+  const TAVOLO0 = [448, 125];
 
   /* ---- le commissioni ----
    *
@@ -699,6 +719,13 @@ window.ROOM = (() => {
       'Sto aspettando la risposta',
       'Ho tutto in testa, giuro',
     ],
+    // I giri di chi lavora (`capatina`) e di chi sale al soppalco.
+    finestra: ['Due minuti d’aria', 'Che giornata, fuori', 'Qui si pensa meglio', 'Guarda che luce', 'Cinque minuti e torno'],
+    frigo: ['Un sorso d’acqua', 'Acqua, e si riparte', 'Chi ha preso il mio yogurt?', 'Qualcosa di fresco', 'Il frigo dei sogni'],
+    lavagna: ['Lo schema e’ questo', 'Me lo segno qui', 'Cosi’ torna', 'Freccia di qua, di la’', 'Ecco dov’era il buco'],
+    stira: ['Ahi, la schiena', 'Sgranchirsi un attimo', 'Troppe ore seduto', 'Su le braccia, e via'],
+    collega: ['Hai un minuto?', 'Guarda qui un attimo', 'Ti rubo due secondi', 'Come l’hai risolta?', 'Mi serve un parere'],
+    risposta: ['Dimmi tutto', 'Certo, guarda qui', 'L’ho fatta cosi’', 'Un attimo e ci sono', 'Si’, torna'],
   };
   const FRASI_EN = {
     bar: [
@@ -818,9 +845,29 @@ window.ROOM = (() => {
       'Waiting for the answer',
       'It’s all in my head, promise',
     ],
+    finestra: ['Two minutes of air', 'What a day out there', 'I think better here', 'Look at that light', 'Five minutes, then back'],
+    frigo: ['A sip of water', 'Water, then back at it', 'Who took my yogurt?', 'Something cold', 'The dream fridge'],
+    lavagna: ['This is the plan', 'Writing it down here', 'Now it adds up', 'Arrow here, arrow there', 'That’s where the gap was'],
+    stira: ['Ouch, my back', 'Quick stretch', 'Too long in that chair', 'Arms up, and go'],
+    collega: ['Got a minute?', 'Look at this a sec', 'Steal you for two secs', 'How did you solve it?', 'Need a second opinion'],
+    risposta: ['Tell me', 'Sure, look here', 'I did it like this', 'One sec, I’m there', 'Yes, that works'],
   };
   /** Di cosa si parla dove: la meta dove si e' andati lo dice gia'. */
-  const DOVE = { caffe: 'bar', spuntino: 'bar', barista: 'barista', ospite: 'ospite', riunione: 'riunione', tavolino: 'riunione', svago: 'svago', pingpong: 'svago' };
+  const DOVE = {
+    caffe: 'bar',
+    spuntino: 'bar',
+    barista: 'barista',
+    ospite: 'ospite',
+    riunione: 'riunione',
+    tavolino: 'riunione',
+    svago: 'svago',
+    pingpong: 'svago',
+    calcetto: 'svago',
+    finestra: 'finestra',
+    frigo: 'frigo',
+  };
+  /** Una frase del mucchio `k`, nella lingua di adesso. */
+  const frase = (k) => caso((italiano() ? FRASI_IT : FRASI_EN)[k]);
 
   // ---------- dove si puo' mettere i piedi ----------
   //
@@ -904,6 +951,19 @@ window.ROOM = (() => {
     SCAFFALI = SCAFFALI0.map(pt);
     SPORCHE = SPORCHE0.map(pt);
     METE = Object.fromEntries(Object.entries(METE0).map(([k, v]) => [k, pt(v)]));
+    COPPIE = Object.fromEntries(Object.entries(COPPIE0).map(([k, v]) => [k, v.map(pt)]));
+    RIUNIONE = RIUNIONE0.map(pt);
+    LAVAGNA = pt(LAVAGNA0);
+    // Per tipo di posto (il nome senza il numero, come lo legge mirror.js).
+    GUARDA = {
+      pingpong: pt([76, 119]),
+      calcetto: pt([68, 192]),
+      riunione: pt(TAVOLO0),
+      chiacchiera: pt(TAVOLO0),
+      lavagna: pt([428, 35]),
+      finestra: [METE.finestra[0], 0],
+      frigo: pt([113, 30]),
+    };
     COMMISSIONI = COMMISSIONI0.map((c) => ({
       ...c,
       posto: pt(c.posto),
@@ -935,6 +995,11 @@ window.ROOM = (() => {
       // Dietro il bancone, di fronte a ogni sgabello: dove il barista consegna la tazza.
       ...Object.fromEntries(SGABELLI.filter((g) => g.bar).map((g, i) => ['servizio' + i, dietro(g)])),
       ...Object.fromEntries(COMMISSIONI.map((c, i) => [c.k + i, c.posto])),
+      ...Object.fromEntries(COPPIE.pingpong.map((p, i) => ['pingpong' + i, p])),
+      ...Object.fromEntries(COPPIE.calcetto.map((p, i) => ['calcetto' + i, p])),
+      ...Object.fromEntries(COPPIE.riunione.map((p, i) => ['chiacchiera' + i, p])),
+      ...Object.fromEntries(RIUNIONE.map((p, i) => ['riunione' + i, p])),
+      lavagna: LAVAGNA,
     };
 
     GC = Math.ceil(W / CELLA);
@@ -1403,7 +1468,8 @@ window.ROOM = (() => {
    */
   async function vai(chi, fx, fy, ritorno) {
     for (const [x, y] of cammino(...piedi(chi), fx, fy)) {
-      if (!chi.el.isConnected) return false;
+      // Chi se ne va (office.js, `esce`/`uscita`) ha gia' un'altra strada: questa finisce qui.
+      if (!chi.el.isConnected || chi.esce) return false;
       if (!ritorno && chi.lavora) return false;
       await muovi(chi, x, y);
     }
@@ -2120,8 +2186,253 @@ window.ROOM = (() => {
       // Il giro resta addosso a chi lo fa (`inGiro`): chi lo manda via — un aiutante
       // che ha finito — aspetta che sia tornato, invece di litigarsi i passi con lui.
       const chi = liberi.reduce((a, b) => ((a.ultimo || 0) <= (b.ultimo || 0) ? a : b));
+      // Le cose da fare in due: ci vuole un altro libero, e nessuno gia' in giro (fanno due).
+      if (COPPIE[meta]) {
+        const altri = liberi.filter((c) => c !== chi);
+        if (altri.length && !fuori.length) {
+          const b = altri.reduce((x, y) => ((x.ultimo || 0) <= (y.ultimo || 0) ? x : y));
+          chi.inGiro = b.inGiro = partita(chi, b, meta, false);
+          continue;
+        }
+        if (!METE[meta]) continue;
+      }
       chi.inGiro = giro(chi, meta);
     }
+  }
+
+  // ---------- in due: il ping-pong, il calcetto, due chiacchiere al tavolo tondo ----------
+  //
+  // Ognuno al suo posto (COPPIE), e si comincia quando ci sono tutti e due: uno che
+  // palleggia da solo contro un tavolo vuoto e' uno che aspetta. `lavoro` e' per chi
+  // ci va in pausa dal lavoro (`capatina`): non si ferma se Claude e' al lavoro.
+
+  /** La pallina del ping-pong, che va e viene fra le due teste del tavolo (room.css). Il 3D non la copia (mirror.js). */
+  function pallina(pa, pb) {
+    const n = el('i', 'of-pallina');
+    n.style.left = pa[0] + 8 + 'px';
+    n.style.top = pa[1] - 10 + 'px';
+    n.style.setProperty('--corsa', pb[0] - pa[0] - 16 + 'px');
+    depth(n, pa[1] + 20);
+    palco.append(n);
+    return n;
+  }
+
+  /** Esce dal suo posto per un giro: lo dice addosso, come `giro`. */
+  function alzati(chi, meta) {
+    chi.fuori = true;
+    chi.meta = meta;
+    chi.el.classList.add('fuori');
+    vesti(chi.fig, chi.seme, 'cammina');
+  }
+
+  /** E torna: alla sua sedia se ce l'ha ancora, la tazza sulla scrivania, e di nuovo seduto. */
+  async function rientra(chi) {
+    delete chi.el.dataset.gesto;
+    // Chi se ne sta andando non torna a sedersi: la strada per la porta e' di office.js.
+    if (chi.esce) {
+      chi.meta = null;
+      return;
+    }
+    try {
+      // Chi lavora su uno sgabello la tazza la lascia nel lavandino (vedi `giro`).
+      if (chi.tazza && senzaTavolo(chi.casa) && elencoVivi().includes(chi)) await nelLavandino(chi);
+      vesti(chi.fig, chi.seme, 'cammina');
+      if (chi.el.isConnected && chi.casa) await vai(chi, chi.casa.x + 8, chi.casa.y + 24, true);
+    } finally {
+      posa(chi);
+      vesti(chi.fig, chi.seme, chi.posa);
+      chi.el.classList.remove('fuori');
+      chi.fuori = false;
+      chi.meta = null;
+      chi.ultimo = Date.now();
+    }
+  }
+
+  async function partita(a, b, gioco, lavoro) {
+    const [pa, pb] = COPPIE[gioco];
+    alzati(a, gioco);
+    alzati(b, gioco);
+    let palla = null;
+    try {
+      const ok = await Promise.all([vai(a, ...pa, lavoro), vai(b, ...pb, lavoro)]);
+      if (ok[0] && ok[1]) {
+        // Al calcetto le mani girano le manopole: la posa di chi batte a macchina, in piedi.
+        for (const c of [a, b]) {
+          vesti(c.fig, c.seme, gioco === 'calcetto' ? 'digita' : 'fermo');
+          if (gioco !== 'riunione') c.el.dataset.gesto = gioco;
+        }
+        if (gioco === 'pingpong' && palco && !document.hidden) palla = pallina(pa, pb);
+        // Le due chiacchiere al tavolo le fa office.js (vede due in riunione vicini); qui si gioca.
+        if (gioco !== 'riunione') parla(Math.random() < 0.5 ? a : b);
+        const ms = gioco === 'riunione' ? 9000 + Math.random() * 4000 : 9000 + Math.random() * 6000;
+        // Finisce prima se uno dei due se ne va, o (se erano liberi) se Claude li richiama al lavoro.
+        const fine = Date.now() + ms;
+        const smette = (c) => c.esce || !c.el.isConnected || (!lavoro && c.lavora);
+        while (Date.now() < fine && !document.hidden && !smette(a) && !smette(b)) await attesa(ORECCHIO);
+      }
+    } finally {
+      if (palla) palla.remove();
+    }
+    await Promise.all([rientra(a), rientra(b)]);
+  }
+
+  // ---------- chi lavora, ogni tanto, si alza lo stesso ----------
+  //
+  // Seduto otto ore a battere a macchina non ci sta nessuno, nemmeno chi ha un lavoro
+  // da finire: ogni tanto ci si alza — dal collega a chiedere una cosa, alla lavagna,
+  // un caffe', un bicchiere d'acqua al frigo di sopra, due minuti alla vetrata, una
+  // stiracchiata — e si torna. Il resto del tempo si sta al posto: un paio di minuti
+  // seduti e un quarto di minuto fuori, uno alla volta (due quando sono in tanti).
+  // La scrivania resta sua mentre e' via: lo schermo
+  // acceso, la targhetta, e l'anello di chi lavora gli cammina addosso.
+  //
+  // `RITMO` e' scritto fuori (ROOM.RITMO) solo per i controlli e il video, che non
+  // possono aspettare un minuto per vedere uno alzarsi.
+  const RITMO = { prima: [45000, 90000], ogni: [70000, 140000], sosta: [4000, 7000], prossima: '' };
+  const tra = ([a, b]) => a + Math.random() * (b - a);
+  /** Pesca da `[[peso, cosa], ...]`. */
+  const pesca = (voci) => {
+    let r = Math.random() * voci.reduce((n, v) => n + v[0], 0);
+    return (voci.find((v) => (r -= v[0]) < 0) || voci[0])[1];
+  };
+  /** La scena a due di office.js (dialoghi.js), se c'e': la da' `accendi`. */
+  let scena = null;
+
+  /** Un posto libero nella corsia accanto alla scrivania di `c`, a destra o a sinistra. */
+  function corsia(c, tutti) {
+    const lati = [
+      [c.casa.x + 8 + 40, c.casa.y + 24 - 10],
+      [c.casa.x + 8 - 40, c.casa.y + 24 - 10],
+    ];
+    if (Math.random() < 0.5) lati.reverse();
+    return lati.find(
+      ([x, y]) =>
+        x > 0 && x < W && !occupata[cella(x, y)] && !tutti.some((o) => o !== c && Math.hypot(piedi(o)[0] - x, piedi(o)[1] - y) < 12)
+    );
+  }
+
+  /**
+   * Una capatina: va a `dove`, ci resta `resta` (millisecondi, o una promessa: finche'
+   * non si scioglie) e torna. A differenza del giro dei liberi non la ferma Claude che
+   * lavora: ci va proprio mentre lavora. `opz.gesto` e' quello che fa li' (lo legge il
+   * 3D), `opz.dice` la frase, `opz.intanto` una scena da recitare appena arrivato,
+   * `opz.caffe` che la strada e' quella del caffe' (rastrelliera, macchina).
+   */
+  async function giretto(chi, dove, resta, opz = {}) {
+    if (!chi || chi.fuori || chi.inDialogo || !chi.casa || !chi.el.isConnected) return false;
+    alzati(chi, opz.meta || 'giretto');
+    let arrivato = false;
+    try {
+      if (opz.caffe) {
+        // Con la tazza che ha sulla scrivania, se ce l'ha: le tazze sono quattro.
+        if (chi.tazzaFerma) {
+          chi.tazzaFerma.remove();
+          chi.tazzaFerma = null;
+          prendi(chi);
+        }
+        await caffe(chi);
+        arrivato = true;
+      } else if (dove && (await vai(chi, dove[0], dove[1], true))) {
+        arrivato = true;
+        vesti(chi.fig, chi.seme, 'fermo');
+        if (opz.gesto) chi.el.dataset.gesto = opz.gesto;
+        if (opz.dice) parla(chi, opz.dice);
+        if (opz.intanto) await opz.intanto();
+        // Si resta finche' `resta` (o finche' non si deve andare via davvero).
+        let sciolto = false;
+        if (typeof resta !== 'number') Promise.resolve(resta).then(() => (sciolto = true));
+        const fine = typeof resta === 'number' ? Date.now() + resta : Infinity;
+        while (!sciolto && Date.now() < fine && !chi.esce && chi.el.isConnected && !document.hidden) await attesa(ORECCHIO);
+      }
+    } finally {
+      await rientra(chi);
+    }
+    return arrivato;
+  }
+
+  /** Dove va chi lavora, stavolta. Torna la promessa del giro (o null). */
+  function capatina(chi, tutti, al) {
+    const sosta = tra(RITMO.sosta);
+    const colleghi = tutti.filter((c) => c !== chi && c.casa && !c.fuori && !c.inDialogo && c.el.isConnected);
+    const compagni = al.filter((c) => c !== chi && !c.fuori && !c.inDialogo && !c.dice);
+    const voci = [[1.5, 'frigo'], [1.5, 'finestra'], [1.5, 'lavagna'], [1.2, 'stira']];
+    if (colleghi.length) voci.push([3, 'collega']);
+    if (!barista) voci.push([2, 'caffe']);
+    // Una partita al volo, solo se nessun altro e' in giro: si alzano in due.
+    if (compagni.length && !tutti.some((c) => c.fuori)) voci.push([1, 'pingpong'], [0.7, 'calcetto']);
+    // `RITMO.prossima` (solo controlli e video): la prossima capatina e' quella, se si puo'.
+    const voluta = RITMO.prossima && voci.find((v) => v[1] === RITMO.prossima);
+    if (voluta) RITMO.prossima = '';
+    const cosa = voluta ? voluta[1] : pesca(voci);
+    if (cosa === 'pingpong' || cosa === 'calcetto') {
+      const b = caso(compagni);
+      b.sgranchito = Date.now() + tra(RITMO.ogni);
+      return (b.inGiro = partita(chi, b, cosa, true));
+    }
+    if (cosa === 'collega') {
+      // Meglio uno che lavora per lo stesso capo: e' a lui che si chiede una cosa.
+      const suoi = colleghi.filter((c) => (c.capoId || c.id) === (chi.capoId || chi.id));
+      const da = caso(suoi.length && Math.random() < 0.7 ? suoi : colleghi);
+      const dove = corsia(da, tutti);
+      if (dove) {
+        return giretto(chi, dove, sosta * 0.5, {
+          intanto: () =>
+            (scena && scena('visita', chi, da)) ||
+            dialogo([
+              { chi, a: da, testo: frase('collega') },
+              { chi: da, a: chi, testo: frase('risposta') },
+            ]),
+        });
+      }
+    }
+    if (cosa === 'caffe') return giretto(chi, null, 0, { caffe: true, meta: 'caffe' });
+    if (cosa === 'stira') {
+      const dove = corsia(chi, tutti);
+      if (dove) return giretto(chi, dove, sosta * 0.6, { gesto: 'stira', dice: frase('stira') });
+    }
+    if (cosa === 'lavagna') return giretto(chi, LAVAGNA, sosta, { gesto: 'bacheca', dice: frase('lavagna'), meta: 'lavagna' });
+    if (cosa === 'frigo') return giretto(chi, METE.frigo, sosta * 0.7, { gesto: 'dispensa', dice: frase('frigo'), meta: 'frigo' });
+    return giretto(chi, METE.finestra, sosta, { dice: frase('finestra'), meta: 'finestra' });
+  }
+
+  async function sgranchisci(elenco) {
+    for (;;) {
+      await attesa(1500 + Math.random() * 2000);
+      if (dorme()) continue;
+      const ora = Date.now();
+      const tutti = elenco();
+      const al = [];
+      for (const c of tutti) {
+        // Il conto riparte ogni volta che si torna al lavoro: chi si e' appena seduto non si rialza.
+        if (!c.lavora || c.ferma || !c.casa) c.sgranchito = 0;
+        else {
+          if (!c.sgranchito) c.sgranchito = ora + tra(RITMO.prima);
+          al.push(c);
+        }
+      }
+      if (tutti.filter((c) => c.fuori && c.lavora).length >= (al.length >= 5 ? 2 : 1)) continue;
+      const pronti = al.filter((c) => !c.fuori && !c.inDialogo && !c.dice && ora >= c.sgranchito);
+      if (!pronti.length) continue;
+      const chi = pronti.reduce((a, b) => (a.sgranchito <= b.sgranchito ? a : b));
+      chi.sgranchito = ora + tra(RITMO.ogni);
+      chi.inGiro = capatina(chi, tutti, al);
+    }
+  }
+
+  /**
+   * La riunione: `gente` attorno al tavolo tondo, il primo al posto del capo (o alla
+   * lavagna, con `opz.lavagna`), finche' `finche` non si scioglie. Chi e' gia' in giro
+   * resta dov'e'. La regia — chi chiamare e quando finisce — e' di office.js.
+   */
+  function riunione(gente, finche, opz = {}) {
+    const posti = RIUNIONE.slice();
+    return Promise.all(
+      gente.map((c, i) => {
+        const dove = i === 0 && opz.lavagna ? LAVAGNA : posti[i % posti.length];
+        // Il giro resta addosso (`inGiro`): chi se ne va aspetta di essere tornato.
+        return (c.inGiro = giretto(c, dove, finche, { meta: 'riunione', gesto: i === 0 && opz.lavagna ? 'bacheca' : '' }));
+      })
+    );
   }
 
   // ---------- le commissioni ----------
@@ -2378,9 +2689,10 @@ window.ROOM = (() => {
     },
     cella,
     /** Si accende una volta: da li' in poi la stanza vive da sola. */
-    accendi(elenco, sgabelliPresi) {
+    accendi(elenco, sgabelliPresi, recita) {
       elencoVivi = elenco;
       if (sgabelliPresi) lavoranoSu = sgabelliPresi;
+      if (recita) scena = recita;
       // La scheda si nasconde: chi sta facendo un tratto ci arriva adesso, invece di
       // finirlo al ritorno (i tratti dopo li salta `muovi`).
       document.addEventListener('visibilitychange', () => {
@@ -2390,9 +2702,22 @@ window.ROOM = (() => {
       vita(elenco);
       chiacchiere(elenco);
       commissioni(elenco);
+      sgranchisci(elenco);
     },
     dialogo,
     visita,
+    giretto,
+    riunione,
+    RITMO,
+    get RIUNIONE() {
+      return RIUNIONE;
+    },
+    get COPPIE() {
+      return COPPIE;
+    },
+    get GUARDA() {
+      return GUARDA;
+    },
     /** Due chiacchiere in corso al massimo: chi ne vuole cominciare una guarda qui. */
     get dialoghi() {
       return dialoghi;

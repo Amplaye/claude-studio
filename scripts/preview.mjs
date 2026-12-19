@@ -76,6 +76,7 @@ function build(page, out) {
     // La mappa dei ritagli ha il trattino nel nome e va prima della regola
     // generica, che dal nome del segnaposto ricava il file e qui sbaglierebbe.
     .replace(/\{\{svRoomJs\}\}/g, 'webview/sv-room.js')
+    .replace(/\{\{skinsNuoveCss\}\}/g, 'webview/skins-nuove.css')
     .replace(/\{\{(\w+)Css\}\}/g, (_, k) => `webview/${k}.css`)
     .replace(/\{\{(\w+)Js\}\}/g, (_, k) => `webview/${k}.js`)
     // Il foglio dei mobili dell'ufficio. Nella webview vera e' un URI di VS Code;
@@ -83,7 +84,9 @@ function build(page, out) {
     .replace(/\{\{roomPng\}\}/g, 'webview/sv-room.png')
     // E gli stessi mobili ricolorati per le due pelli (scripts/skin-fogli.mjs).
     .replace(/\{\{roomNottePng\}\}/g, 'webview/sv-room-notte.png')
-    .replace(/\{\{roomBaliPng\}\}/g, 'webview/sv-room-bali.png');
+    .replace(/\{\{roomBaliPng\}\}/g, 'webview/sv-room-bali.png')
+    // Le cinque pelli nuove (scripts/skin-fogli-nuove.mjs).
+    .replace(/\{\{room(Inverno|Sakura|Nuvole|Fondale|Orbita)Png\}\}/g, (_, p) => `webview/sv-room-${p.toLowerCase()}.png`);
   fs.writeFileSync(path.join(dist, out), html, 'utf8');
   console.log('dist/' + out);
 }

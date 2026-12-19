@@ -108,6 +108,11 @@ page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 // piene di rettangoli invisibili, e da fuori sembra solo un ufficio vuoto.
 page.on('requestfailed', (r) => errors.push('non caricato: ' + r.url()));
 await page.goto(url);
+// Chi lavora ogni tanto si alza (ROOM.RITMO): qui sotto quasi tutti i controlli
+// leggono chi siede dove in un istante preciso, e una capatina capitata in quel
+// momento sarebbe un falso rosso. Le capatine si spengono, e le si guarda apposta
+// in «tutto l'ufficio si usa», piu' giu'.
+await page.evaluate(() => Object.assign(window.ROOM.RITMO, { prima: [1e9, 1e9] }));
 
 const t = (cond, msg) => !cond && fails.push(msg);
 const post = (m) => page.evaluate((x) => window.postMessage(x, '*'), m);
@@ -1138,10 +1143,11 @@ t(
 // non si scrive: aggiungere una scrivania non deve voler dire ricordarsi di
 // venire a cambiare un 2 qui sotto.
 const restano = Math.max(0, 10 - DESKS);
-// Con quattordici scrivanie i dieci stanno tutti alla scrivania: le otto di sotto si
-// riempiono prima, e chi avanza sale sul soppalco — e' li' che vanno i posti in piu'.
+// Con quattordici scrivanie i dieci stanno tutti alla scrivania, e i due piani si
+// riempiono insieme (`affollato` in office.js): ce ne sono sia di sotto sia di sopra.
 const sopra = dove.posti.filter((i) => i >= DI_SOTTO && i < dove.scrivanie).length;
-t(sopra === Math.max(0, Math.min(10, DESKS) - DI_SOTTO), 'gli impiegati saliti sul soppalco sono ' + sopra + ' invece di ' + (Math.min(10, DESKS) - DI_SOTTO));
+const sotto = dove.posti.filter((i) => i >= 0 && i < DI_SOTTO).length;
+t(sopra >= 2 && sotto >= 2, 'gli impiegati non si dividono fra i due piani: ' + sotto + ' di sotto e ' + sopra + ' di sopra');
 const suSgabello = dove.posti.filter((i) => i >= dove.scrivanie).length;
 t(
   suSgabello === restano,
@@ -1319,14 +1325,21 @@ const capoSgabello = await page.evaluate(() => {
   return { bar: !!(g && g.bar), lap: !!lap };
 });
 t(capoSgabello && capoSgabello.bar && capoSgabello.lap, 'il capo senza scrivania non e’ seduto a uno sgabello del bancone col portatile: ' + JSON.stringify(capoSgabello));
-// E l'aiutante dell'aiutante si siede vicino a chi l'ha lanciato, non al capo.
-const vicini = await page.evaluate(() => {
+// E l'aiutante dell'aiutante si siede vicino a chi l'ha lanciato, non al capo. (Uno e
+// due sono partiti insieme: prima fanno il kickoff in sala riunioni, poi si siedono.)
+const trovaVicini = () => page.evaluate(() => {
   const p = (s) => {
     const n = [...document.querySelectorAll('.of-staff')].find((x) => x.title.includes(s));
     return n ? [parseFloat(n.style.left), parseFloat(n.style.top)] : null;
   };
   return { padre: p('Aiutante uno'), figlio: p('Aiutante dell’aiutante'), fratello: p('Aiutante due') };
 });
+let vicini = await trovaVicini();
+const lontani = (v) => !v.padre || !v.figlio || Math.hypot(v.padre[0] - v.figlio[0], v.padre[1] - v.figlio[1]) > 120;
+for (let i = 0; i < 200 && lontani(vicini); i++) {
+  await page.waitForTimeout(400);
+  vicini = await trovaVicini();
+}
 t(
   vicini.padre && vicini.figlio && vicini.fratello,
   'non trovo i tre aiutanti nella stanza: ' + JSON.stringify(vicini)
@@ -2045,6 +2058,136 @@ if (muro && !muro.nessuna) {
   t(muro.sotto && muro.dentro, 'la nuvoletta di chi sta contro il muro di sopra esce dalla stanza: ' + JSON.stringify(muro));
 }
 
+// ---- tutto l'ufficio si usa ----
+//
+// I due piani si riempiono insieme; chi lavora ogni tanto si alza, va da qualche
+// parte e torna al SUO posto; una squadra lanciata insieme fa il kickoff in sala
+// riunioni prima di sedersi; il ping-pong si gioca in due; chi rivede il lavoro sta
+// al tavolo tondo; chi scrive il piano va alla lavagna. Il ritmo vero e' di minuti:
+// qui lo si accelera (ROOM.RITMO), e `prossima` sceglie la capatina.
+await tasks({});
+await ctx(data([]));
+await fermi();
+/** I piedi di ognuno, per nome: [x, y, fuori]. */
+const piediDi = () =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('.of-crowd .of-guy:not(.via)')].map((p) => [
+        p.getAttribute('aria-label') || p.title,
+        [parseFloat(p.style.left) + 8, parseFloat(p.style.top) + 24, p.classList.contains('fuori'), p.dataset.gesto || ''],
+      ])
+    )
+  );
+const presso = (p, q, r = 3) => !!p && !!q && Math.hypot(p[0] - q[0], p[1] - q[1]) <= r;
+const RIU = await page.evaluate(() => ({ riunione: ROOM.RIUNIONE, coppie: ROOM.COPPIE, sopra: ROOM.SOPPALCO.y0, W: ROOM.W, H: ROOM.H, D: ROOM.DESTINAZIONI }));
+
+await page.evaluate(() => Object.assign(ROOM.RITMO, { prima: [3000, 4000], ogni: [3e5, 3e5], prossima: 'finestra' }));
+await ctx(data([card({ id: 'u0', name: 'Capo di sotto', busy: true }), card({ id: 'u1', name: 'Capo di sopra', busy: true })]));
+await fermi();
+const accese = await page.evaluate(() => [...document.querySelectorAll('.of-mon')].map((m, i) => (m.classList.contains('on') ? i : -1)).filter((i) => i >= 0));
+t(accese.some((i) => i < DI_SOTTO) && accese.some((i) => i >= DI_SOTTO), 'con due conversazioni non si usano tutti e due i piani: ' + accese.join(', '));
+
+// Chi lavora si alza (stavolta alla vetrata, quindi su per la scala) e torna al suo posto.
+const casaDi = await page.evaluate((idx) => idx.map((i) => [ROOM.posto(i).x + 8, ROOM.posto(i).y + 24]), accese);
+const alzati = new Set();
+const sopraVisti = new Set();
+let tornato = false;
+let fuoriMuri = [];
+// Si aspetta che si siano alzati e tornati tutti e due: dopo, fino al kickoff, restano seduti (`ogni`).
+const tutti2 = () => alzati.size >= 2;
+for (let k = 0; k < 260 && !(tornato && tutti2()); k++) {
+  await page.waitForTimeout(400);
+  const p = await piediDi();
+  for (const [nome, q] of Object.entries(p)) {
+    if (q[0] < 16 || q[1] < 16 || q[0] > RIU.W - 16 || q[1] > RIU.H - 16) fuoriMuri.push(nome + '@' + q.slice(0, 2).join(','));
+    if (q[2]) alzati.add(nome);
+    if (q[2] && q[1] < RIU.sopra) sopraVisti.add(nome);
+  }
+  tornato = alzati.size > 0 && [...alzati].every((n) => p[n] && !p[n][2] && casaDi.some((c) => presso(c, p[n], 1)));
+}
+t(alzati.size >= 1, 'chi lavora non si alza mai dalla scrivania');
+t(tornato, 'chi lavora si e’ alzato e non e’ tornato al suo posto: ' + [...alzati].join(', '));
+t(sopraVisti.size >= 1, 'chi va alla vetrata non sale la scala');
+t(!fuoriMuri.length, 'qualcuno e’ uscito dai muri: ' + fuoriMuri.slice(0, 3).join(' '));
+
+// La squadra: tre aiutanti lanciati insieme, il kickoff al tavolo tondo col capo, poi alle scrivanie.
+await page.evaluate(() => Object.assign(ROOM.RITMO, { prima: [1500, 2500], prossima: 'pingpong' }));
+const oraSquadra = Date.now();
+await tasks({
+  u0: {
+    items: [],
+    agents: [1, 2, 3].map((n) => A('k' + n, 'Pezzo ' + n, 'in_progress', { since: oraSquadra })),
+    done: 0,
+    total: 0,
+    active: -1,
+    busy: true,
+  },
+});
+let maxAlTavolo = 0;
+let capoAlTavolo = false;
+for (let k = 0; k < 120 && maxAlTavolo < 4; k++) {
+  await page.waitForTimeout(400);
+  const p = await piediDi();
+  const qui = Object.values(p).filter((q) => RIU.riunione.some((r) => presso(r, q)));
+  maxAlTavolo = Math.max(maxAlTavolo, qui.length);
+  if (Object.values(p).some((q) => presso(q, RIU.riunione[0]))) capoAlTavolo = true;
+}
+t(maxAlTavolo >= 4, 'il kickoff della squadra non si fa in sala riunioni: al tavolo al massimo ' + maxAlTavolo + ' (servono i tre e il capo)');
+t(capoAlTavolo, 'al kickoff il capo non sale al suo posto al tavolo');
+// (Ognuno visto seduto almeno una volta: subito dopo puo' gia' essere in pausa, il ritmo e' accelerato.)
+const seduti3 = new Set();
+for (let i = 0; i < 100 && seduti3.size < 3; i++) {
+  await page.waitForTimeout(400);
+  const banchi3 = await staffAlBanco();
+  const nomi3 = await page.evaluate(() => [...document.querySelectorAll('.of-staff')].map((n) => n.title));
+  banchi3.forEach((b, i) => b >= 0 && seduti3.add(nomi3[i]));
+}
+t(seduti3.size === 3, 'dopo il kickoff la squadra non va alle scrivanie: ' + [...seduti3].join(', '));
+
+// Il ping-pong: due che lavorano si prendono una pausa insieme, ognuno a una testa del tavolo.
+let partita = false;
+for (let k = 0; k < 150 && !partita; k++) {
+  await page.waitForTimeout(400);
+  const p = Object.values(await piediDi()).filter((q) => q[3] === 'pingpong');
+  const palla = await page.locator('.of-pallina').count();
+  partita = p.length === 2 && palla === 1 && RIU.coppie.pingpong.every((c) => p.some((q) => presso(c, q)));
+}
+t(partita, 'nessuno gioca a ping-pong in due nella sala giochi');
+
+// La revisione: chi rivede il lavoro sta al tavolo tondo, non a una scrivania.
+await page.evaluate(() => Object.assign(ROOM.RITMO, { prima: [45000, 90000], ogni: [70000, 140000], prossima: '' }));
+await tasks({
+  u0: {
+    items: [],
+    agents: [...[1, 2, 3].map((n) => A('k' + n, 'Pezzo ' + n, 'in_progress', { since: oraSquadra })), A('r1', 'Review the diff', 'in_progress', { type: 'code-reviewer', since: Date.now() })],
+    done: 0,
+    total: 0,
+    active: -1,
+    busy: true,
+  },
+});
+let revisore = false;
+for (let k = 0; k < 120 && !revisore; k++) {
+  await page.waitForTimeout(400);
+  revisore = await page.evaluate((r) => {
+    const s = [...document.querySelectorAll('.of-staff:not(.via)')].find((n) => /Review/.test(n.title));
+    return !!s && !s.classList.contains('fuori') && Math.hypot(parseFloat(s.style.left) + 8 - r[0], parseFloat(s.style.top) + 24 - r[1]) <= 2;
+  }, RIU.riunione[1]);
+}
+t(revisore, 'chi rivede il lavoro non sta al tavolo della sala riunioni');
+
+// Il piano: chi lo scrive va alla lavagna.
+let lavagna = false;
+for (let k = 0; k < 120 && !lavagna; k++) {
+  if (k % 5 === 0) await tasks({ u1: { items: [], agents: [], done: 0, total: 0, active: -1, busy: true, lastTool: 'ExitPlanMode' } });
+  await page.waitForTimeout(400);
+  lavagna = Object.values(await piediDi()).some((q) => presso(q, RIU.D.lavagna) && q[3] === 'bacheca');
+}
+t(lavagna, 'chi scrive il piano non va alla lavagna');
+await tasks({});
+await ctx(data([]));
+await fermi();
+
 // ---- le pelli ----
 //
 // Tre stanze sulla stessa pianta: cambiare pelle e' un attributo sul palco, e i nodi
@@ -2076,8 +2219,8 @@ const menuPelli = await page.evaluate(() => {
   };
 });
 t(menuPelli.aperto, 'il bottone delle pelli non apre il menu');
-t(menuPelli.voci === 'classico:true notte:false bali:false', 'il menu delle pelli non dice quale e’ scelta: ' + menuPelli.voci);
-t(menuPelli.nomi === 'Classic / Miami nights / Bali', 'il menu delle pelli non ha i nomi giusti: ' + menuPelli.nomi);
+t(menuPelli.voci === 'classico:true notte:false bali:false inverno:false sakura:false nuvole:false fondale:false orbita:false', 'il menu delle pelli non dice quale e’ scelta: ' + menuPelli.voci);
+t(menuPelli.nomi === 'Classic / Miami nights / Bali / Winter lodge / Kyoto spring / Airship / Coral reef / Orbital station', 'il menu delle pelli non ha i nomi giusti: ' + menuPelli.nomi);
 t(menuPelli.dentro, 'il menu delle pelli esce dallo schermo');
 const giaMandati = await page.evaluate(() => (window.__sent || []).length);
 await page.keyboard.press('Escape');
@@ -2156,5 +2299,5 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(
-  'office-check ok — il bottone, la pianta, la gente, i posti a sedere, la posta, gli impiegati, chi porta il passo, gli sgabelli coi portatili, la fascia in cima, la bacheca, chi lavora per chi, l’aura del capo, le chiacchiere a due, le buste del lavoro, il rimpallo, l’archivio, le tazze, la scheda in fondo e le pelli'
+  'office-check ok — il bottone, la pianta, la gente, i posti a sedere, la posta, gli impiegati, chi porta il passo, gli sgabelli coi portatili, la fascia in cima, la bacheca, chi lavora per chi, l’aura del capo, le chiacchiere a due, le buste del lavoro, il rimpallo, l’archivio, le tazze, la scheda in fondo, tutto l’ufficio che si usa (i due piani, le capatine, il kickoff, il ping-pong, la revisione, la lavagna) e le pelli'
 );

@@ -158,6 +158,8 @@ export function leggi(ROOM, R, B, sedile) {
     liberi,
     banchi,
     sedie,
+    /** Il bordo del soppalco: sopra questa riga si e' al piano di sopra. */
+    bordo: ROOM.SOPPALCO ? ROOM.SOPPALCO.y1 : undefined,
     /** Il corridoio dalla porta al salone: ci si passa, non ci si ferma. */
     soglia: { x0: vx - 28, x1: vx + vw + 28, y1: R.MEZZO + 36 },
   };
@@ -391,6 +393,16 @@ export function cervelli(opz = {}) {
       // Dopo venti tentativi ci si accontenta della distanza: in un angolo stretto non c'e' di meglio.
       if (k < 20 && (d < d0 || d > d1)) continue;
       if (inSoglia(x, y) || genteVicina(x, y, 18) || altroVicino(A, x, y)) continue;
+      return [x, y];
+    }
+    return null;
+  }
+  /** Un punto dell'altro piano, per chi cambia piano: tutto l'ufficio e' anche loro. */
+  function altroPiano(A) {
+    const su = A.y < Mo.bordo;
+    for (let k = 0; k < 40; k++) {
+      const [x, y] = centro(Mo.liberi[(caso() * Mo.liberi.length) | 0]);
+      if (y < Mo.bordo === su || inSoglia(x, y) || genteVicina(x, y, 18) || altroVicino(A, x, y)) continue;
       return [x, y];
     }
     return null;
@@ -775,6 +787,12 @@ export function cervelli(opz = {}) {
           : una([[3, ['annusa', 2.5, 5]], [2.2, ['siede', 3, 7]], [1.5, ['fermo', 1, 2.5]], [0.5, ['stira', 2.6, 2.6]], [2, null]]);
       if (sosta) A.coda.push(sta(sosta[0], tra(sosta[1], sosta[2]), 'giro'));
     },
+    /** Su per la scala o giu', e una sosta di la': il giro largo, una volta ogni tanto. */
+    piano(A) {
+      const m = altroPiano(A);
+      if (!m) return;
+      A.coda.push(va(m, VEL[A.tipo].passo, 'giro'), sta(A === gatto ? 'siede' : 'annusa', tra(3, 7), 'giro'));
+    },
     /** Il sonno per terra: va a cercarsi il posto, ci gira sopra, si stende, dorme, e al risveglio si stira. */
     sonno(A) {
       const c = cuccia(A);
@@ -974,10 +992,10 @@ export function cervelli(opz = {}) {
       if (v.pose < 2) voci.push([0.45, 'siediSu']);
       if (v.dormito || v.pose) voci.push([v.dormito ? 2.5 : 0.3, 'scendi']);
     } else if (A === gatto) {
-      voci.push([1 * peso('giro'), 'giro'], [0.15 * peso('riposo'), 'sonno']);
+      voci.push([1 * peso('giro'), 'giro'], [0.15 * peso('riposo'), 'sonno'], [0.22 * peso('giro'), 'piano']);
       if (ora - A.ultimo.banco > PAUSA_BANCO && Mo.banchi.length) voci.push([0.7 * peso('riposo') + 0.5 * peso('gioco'), 'sali']);
     } else {
-      voci.push([1 * peso('giro'), 'giro'], [0.5 * peso('giro'), 'annusa'], [0.34 * peso('riposo'), 'sonno']);
+      voci.push([1 * peso('giro'), 'giro'], [0.5 * peso('giro'), 'annusa'], [0.34 * peso('riposo'), 'sonno'], [0.25 * peso('giro'), 'piano']);
       if (!gettone && B.forza === 0 && ora - A.ultimo.coccole > PAUSA_COCCOLE && ora - A.ultimo.prova > 15) voci.push([1.8 * peso('gioco'), 'coccole']);
       if (ora - A.ultimo.segue > 45) voci.push([1 * peso('gioco'), 'segue']);
       if (B.z === 0 && B.banco < 0 && B.stato !== 'dorme' && dist(A, B) < 170 && ora - A.ultimo.inchino > 170) voci.push([0.3 * peso('gioco'), 'inchino']);

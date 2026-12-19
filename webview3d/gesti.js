@@ -1771,6 +1771,35 @@ export function atteggia(P, I, t, dt) {
       if (!I.foglio) kFoglio = w * (1 - lascia);
       for (let k = 0; k < 2; k++) versoMano(k, (k ? 1 : -1) * (0.07 - (vivo ? 0.035 * Math.max(0, Math.sin(13 * u)) : 0)), ay + 0.27, 0.25, batte);
       cx = lerp(cx, 0.32, w * (1 - batte));
+    } else if (g === 'stira') {
+      // In piedi accanto alla scrivania: le braccia su, sopra la testa, e giu'. Ogni tre secondi.
+      const su = smooth(0, 0.6, u % 3) * (1 - smooth(1.8, 2.5, u % 3));
+      for (let k = 0; k < 2; k++) {
+        if (k ? occupata1 : occupata0) continue;
+        const l = k ? 1 : -1;
+        versoMano(k, l * 0.13, ay + 0.95, 0.03, su);
+        gomito(k, l * 0.9, 0.4, -0.1);
+      }
+      ay += 0.02 * su;
+      cy = -0.25 * su;
+    } else if (g === 'pingpong' || g === 'calcetto') {
+      // Al ping-pong la racchetta va avanti e indietro, l'altra mano tiene l'equilibrio;
+      // al calcetto tutte e due sulle manopole, chini sul campo, a girare.
+      const w = smooth(0, 0.4, u);
+      const c = vivo ? u : 0;
+      if (g === 'pingpong') {
+        if (!occupata1) versoMano(1, 0.24 + 0.08 * Math.sin(6.5 * c), ay + 0.15 + 0.06 * Math.sin(13 * c), 0.28 + 0.07 * Math.sin(6.5 * c + 1), w);
+        if (!occupata0) versoMano(0, -0.26, ay + 0.05, 0.12, w);
+        gomito(1, 0.8, -0.4, -0.2);
+      } else {
+        for (let k = 0; k < 2; k++) {
+          if (k ? occupata1 : occupata0) continue;
+          const l = k ? 1 : -1;
+          versoMano(k, l * 0.2, 0.9 + 0.025 * Math.sin(9 * c + 2 * k), 0.3, w);
+          gomito(k, l * 0.8, -0.6, -0.3);
+        }
+        tx += 0.12 * w;
+      }
     }
   } else if (inPiedi > 0.5 && fermo > 0.6 && !q) {
     // (Chi sta andando a sedersi non comincia niente: e' in piedi solo per un attimo.)

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.42.0
+
+- **Cinque uffici nuovi**: Rifugio d'inverno, Primavera a Kyoto, Dirigibile,
+  Barriera corallina e Stazione orbitale, in 2D e 3D, ognuno col suo panorama vivo.
+- **Tutto l'ufficio si usa**: chi arriva si siede anche al piano di sopra; chi lavora
+  ogni tanto si alza (un collega, la lavagna, il caffe', l'acqua, la vetrata,
+  ping-pong o calcetto) e torna al posto; piu' aiutanti lanciati insieme fanno il
+  punto in sala riunioni, i piani si scrivono alla lavagna con la squadra al tavolo,
+  le revisioni si fanno in piedi al tavolo tondo; cane e gatto cambiano piano.
+- **L'ultimo prompt resta fissato in alto** con i suoi allegati, anche dopo un riavvio.
+- **Le chat riaperte sono quelle originali**: niente piu' messaggi interni della CLI
+  mostrati come se li avessi scritti tu.
+- **Allegati della bozza senza tetto**: le immagini stanno su disco, restano dopo un
+  riavvio e la pulizia settimanale non tocca quelle di una bozza.
+- La pillola degli agenti sta accanto a 2D/3D, e niente piu' avvisi dei rapporti.
+- L'orologio della cache c'e' anche nelle conversazioni riaperte dalla cronologia.
+
 ## 0.41.0
 
 - **Mappa degli agenti**, al posto della lista di una riga per agente. Il bottone nel
