@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.41.0
+
+- **Mappa degli agenti**, al posto della lista di una riga per agente. Il bottone nel
+  box di scrittura dice cosa succede ("2 al lavoro", "1 aspetta te", rosso se uno
+  fallisce) e apre la mappa: chi ha lanciato chi, cosa sta facendo adesso, i passi
+  prima, i file toccati con +/−, il resoconto intero e copiabile, il motivo se
+  fallisce. Consenti e Nega direttamente sulla riga di chi aspetta, Ferma per il
+  singolo agente, la sua trascrizione. Le righe "Agent" in chat aprono la mappa su
+  quell'agente, e chi finisce mentre guardi altro lo dice sopra il box.
+- **Orologio della cache** nella testata: quanti minuti restano, fredda, e quanto
+  si rilegge da capo se lo e'.
+- **Tieni calda la cache oltre l'ora**, solo se lo accendi tu: 1, 2, 4, 8 ore o un
+  tempo tuo, dal menu dell'orologio o con `/keepwarm 2h`. Poco prima della scadenza
+  un ping rilegge la conversazione senza scriverci niente; costa una lettura dalla
+  cache (pochi centesimi su una conversazione grossa) e pesa sui limiti
+  dell'abbonamento. Si ferma da solo all'ora scelta e non riparte a cache fredda.
+- **Yolo non chiede piu' niente**: anche le richieste che Claude Code fa in bypass
+  (PowerShell, letture fuori cartella, login MCP, sub-agent) passano da sole.
+  Restano le domande vere di Claude e il blocco della CLI sui comandi catastrofici.
+- **Barra del contesto vera**: il 100% e' dove Claude Code compatta davvero, non
+  1M fisso.
+- La modalita' dei permessi mostrata e' quella che la CLI ha applicato, e un turno
+  finito in errore non passa piu' per riuscito.
+- Plan mode: chiusi `find` con le graffe, `sort --compress-program` e `date --set`,
+  che passavano per comandi di sola lettura.
+
 ## 0.40.3
 
 - **Impegno coi testi di Claude Code**: Low, Medium, High, Extra high, Max, con le

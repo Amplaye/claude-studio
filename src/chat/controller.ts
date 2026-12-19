@@ -44,7 +44,7 @@ import {
 } from './editor';
 import type { AskRequest } from '../engine/session';
 import { Session } from '../engine/session';
-import { recentSessions, replaySession, replayUntil } from './history';
+import { recentSessions, replaySession, replayUntil, subagentLog } from './history';
 import { type Past, page, seqIndex, slimToolEnd } from './pages';
 import { sound } from './sound';
 import { tips } from './tips';
@@ -52,6 +52,7 @@ import { forgetSession, inWorktreeOf, liveSessions, neighbourNotice, readSession
 import { announceLang, t } from '../shared/i18n';
 import { openWeb } from '../shared/browser';
 import { tasks } from '../tasks/store';
+import { agentStep, stepWhat } from '../tasks/steps';
 
 export interface Surface {
   readonly kind: 'view' | 'panel';
@@ -225,32 +226,6 @@ function stepLabel(name: string, input: unknown): string {
   return what ? `${name} ${what}` : name;
 }
 
-const STEP_KEYS = ['file_path', 'path', 'command', 'pattern', 'query', 'description', 'url'];
-
-/** La sola cosa che dice qualcosa di una chiamata: il file, il comando, il motivo di ricerca. */
-function stepWhat(input: unknown, keys = STEP_KEYS): string {
-  const i = (input ?? {}) as Record<string, unknown>;
-  for (const k of keys) {
-    const v = i[k];
-    if (typeof v !== 'string' || !v.trim()) continue;
-    const short =
-      k === 'file_path' || k === 'path' ? v.split(/[\\/]/).pop() || v : v.replace(/\s+/g, ' ');
-    // Tagliato coi puntini, sempre: un comando troncato a meta' di un percorso,
-    // senza puntini, sembra un comando sbagliato invece che uno accorciato.
-    return short.length > 58 ? short.slice(0, 57) + String.fromCharCode(8230) : short;
-  }
-  return '';
-}
-
-/**
- * Il passo di un aiutante, per la sua scheda nell'ufficio. Come `stepWhat`, ma per un
- * comando vince la descrizione: «Esegue un comando: Run the tests» si legge, un
- * `cd "/Users/…" && …` no.
- */
-function agentStep(name: string, input: unknown): string {
-  return stepWhat(input, name === 'Bash' || name === 'PowerShell' ? ['description', ...STEP_KEYS] : STEP_KEYS);
-}
-
 export const chats = new Map<string, ChatController>();
 
 export class ChatController {
@@ -267,6 +242,8 @@ export class ChatController {
   private readonly checkpoints = new Checkpoints();
   private surfaces = new Set<Surface>();
   private busy = false;
+  /** L'orologio della cache, fuso dai pezzi che manda il motore (vedi il wire 'cache'). */
+  private cache?: Extract<Wire, { k: 'cache' }>;
   /**
    * I file che questo turno ha scritto, e cosa ci ha scritto dentro.
    *
@@ -300,6 +277,12 @@ export class ChatController {
    * appena chiesto dalla testata — preso per buono, riporterebbe indietro il bottone.
    */
   private cliSaid = '';
+  /**
+   * La modalita' in cui la CLI e' davvero, confermata da lei (init, status, o la
+   * risposta a setPermissionMode). Il Yolo approva da solo solo quando e' questa:
+   * finche' il passaggio e' in volo le richieste si fanno, e le chiude `allowAllPending`.
+   */
+  private cliIn = '';
   /**
    * Il file del piano scritto in plan mode, appena lo si vede passare: e' quello che
    * la scheda «Piano pronto» mostrera' (vedi `planFile`). Si azzera a ogni messaggio.
@@ -510,6 +493,7 @@ export class ChatController {
     s.post({ k: 'sid', id: this.sid });
     // E se sta lavorando, da quando: l'orologio della testata riparte da li', non da zero.
     s.post(this.busy ? { k: 'busy', value: true, since: this.turnSince || undefined } : { k: 'busy', value: false });
+    if (this.cache) s.post(this.cache);
   }
 
   /** Una pagina della storia, quella che finisce prima dell'evento in posizione `end`. */
@@ -613,6 +597,12 @@ export class ChatController {
     // difetto di "/clear". Quelli che il motore sa fare passano oltre. Vedi
     // chat/commands.ts.
     if (runLocalCommand(text, this.commandHost())) return;
+    // /keepwarm risponde il mod da solo (mod/keepwarm): niente messaggio in chat, niente
+    // turno. Ci passa anche il menu dell'orologio della cache.
+    if (/^\/keepwarm(\s|$)/.test(text.trim()) && !images?.length && !files?.length) {
+      this.ensureSession().command(text.trim());
+      return;
+    }
     // Hai scritto qui dentro: quello che c'e' non e' piu' di ripiego, e nessuna
     // scheda che torna tardi da un reload puo' piu' portartelo via.
     this.provisional = false;
@@ -795,6 +785,17 @@ export class ChatController {
 
   interrupt() {
     void this.session?.interrupt();
+  }
+
+  /** Il Ferma di una riga della mappa: quel solo agente (stop_task), non il turno. */
+  stopAgent(id: string) {
+    void this.session?.stopTask(id);
+  }
+
+  /** La trascrizione di un agente, a chi l'ha chiesta: la mappa la carica quando la apri. */
+  async agentLog(id: string, s: Surface) {
+    const items = this.sid ? await subagentLog(this.sid, id, currentCwd()) : [];
+    s.post({ k: 'agent_log', id, items });
   }
 
   /**
@@ -1143,6 +1144,7 @@ export class ChatController {
     this.closeAllPending('Switching conversation.');
     this.endEngine();
     this.history = [];
+    this.cache = undefined;
     this.streaming.clear();
     // Un'altra versione della conversazione: le pagine chieste su quella di prima
     // non hanno piu' risposta.
@@ -1172,6 +1174,11 @@ export class ChatController {
     this.modeChosen = !set;
   }
 
+  /** La finestra di contesto vera del motore acceso, per la barra (vedi context/monitor.ts). */
+  get ctxWindow() {
+    return this.session?.window;
+  }
+
   /** `picked`: dalla testata. L'uscita dal plan mode dopo un piano approvato non lo e'. */
   setMode(value: Mode, picked = true) {
     // Scelta tua: vale per il resto di questa chat, e per la prossima se i settings tacciono.
@@ -1181,12 +1188,24 @@ export class ChatController {
       void this.ctx.globalState.update(MODE_KEY, value);
     }
     if (this.mode === value) return;
+    const was = this.mode;
     this.mode = value;
-    void this.session?.setPermissionMode(value);
     this.broadcast({ k: 'mode', value });
-    // Passando a yolo si approvano automaticamente i permessi in attesa:
-    // l'utente ha appena detto "fa' tutto da solo".
-    if (value === 'bypassPermissions') this.allowAllPending();
+    void this.session?.setPermissionMode(value).then((got) => {
+      // La CLI l'ha rifiutata, o ne ha messa un'altra: il bottone torna a quella vera.
+      if (got) this.cliIn = got;
+      if (got !== value) {
+        if (this.mode !== value) return; // nel frattempo ne hai scelta un'altra
+        // `auto` e `dontAsk` la testata non li sa mostrare: si vede "default".
+        this.mode = (got ? (MODES.has(got) ? got : 'default') : was) as Mode;
+        this.broadcast({ k: 'mode', value: this.mode });
+        if (this.mode === 'plan') this.planPending();
+        return;
+      }
+      // Passando a yolo si approvano automaticamente i permessi in attesa:
+      // l'utente ha appena detto "fa' tutto da solo". Solo se la CLI ci e' passata davvero.
+      if (value === 'bypassPermissions' && this.mode === value) this.allowAllPending();
+    });
     // Entrando in plan mode le schede gia' aperte passano dalla stessa regola delle
     // richieste nuove: nessuna resta li' ad aspettare una risposta che il plan mode
     // da' da solo.
@@ -1201,10 +1220,14 @@ export class ChatController {
    * Non si richiama `setPermissionMode`: la CLI e' gia' li', sarebbe un'eco.
    */
   private cliMode(value: string) {
+    this.cliIn = value;
     if (value === this.cliSaid) return;
     this.cliSaid = value;
-    if (!MODES.has(value) || value === this.mode) return;
-    this.mode = value as Mode;
+    // `auto`, `dontAsk` o una nuova: la testata mostra "default", e il Yolo non approva
+    // niente perche' `cliIn` non e' bypassPermissions.
+    const shown = (MODES.has(value) ? value : 'default') as Mode;
+    if (shown === this.mode) return;
+    this.mode = shown;
     this.broadcast({ k: 'mode', value: this.mode });
     if (this.mode === 'plan') this.planPending();
   }
@@ -1398,6 +1421,14 @@ export class ChatController {
     if (this.mode === 'plan' && kind !== 'question') {
       return Promise.resolve(kind === 'plan' ? this.planDone(req) : this.planGate(req));
     }
+    // In Yolo non si chiede niente: la CLI in bypass gira comunque qualche richiesta
+    // (PowerShell, letture fuori cartella, login MCP), anche dei sub-agent, e qui
+    // passano tutte. Restano solo le domande vere (AskUserQuestion).
+    // Solo a passaggio confermato dalla CLI: mentre e' in volo la CLI potrebbe ancora
+    // rifiutarlo, e si chiede come prima.
+    if (this.mode === 'bypassPermissions' && this.cliIn === 'bypassPermissions' && kind !== 'question') {
+      return Promise.resolve(allow(req.input, {}, 'user_temporary'));
+    }
     return new Promise<PermissionResult>((resolve) => {
       let done = false;
       const settle = (r: PermissionResult) => {
@@ -1434,6 +1465,7 @@ export class ChatController {
         canAlways: kind === 'tool' && !!req.suggestions?.length,
         ...(kind === 'plan' ? { plan: planText(req.input) } : {}),
         ...(kind === 'question' ? { questions: questionsOf(req.input) } : {}),
+        ...(req.agentId ? { agentId: req.agentId } : {}),
       });
     });
   };
@@ -1550,6 +1582,7 @@ export class ChatController {
 
     // Un motore nuovo dira' la sua modalita' da capo: quella del motore di prima non vale.
     this.cliSaid = '';
+    this.cliIn = '';
     this.session = new Session({
       cwd: currentCwd(),
       cliPath: cli,
@@ -1580,6 +1613,8 @@ export class ChatController {
       neighbours: (selfId) => neighbourNotice(liveSessions(currentCwd()).filter((s) => s.id !== selfId)),
       ...(this.resume ? { resume: this.resume.id, fork: this.resume.fork, resumeAt: this.resume.at } : {}),
       starting: (prompt, uuid) => this.starting(prompt, uuid),
+      // keepwarm si carica sempre, ma sta spento finche' non lo accendi tu (/keepwarm 2h).
+      plugins: [{ type: 'local', path: nodePath.join(this.ctx.extensionPath, 'mod', 'keepwarm') }],
     });
     // La ripresa vale per l'accensione, non per sempre: se poi si azzera la
     // conversazione non deve tornare fuori quella di prima.
@@ -1596,6 +1631,12 @@ export class ChatController {
     // La modalita' detta dalla CLI resta qui: alla pagina arriva, se cambia, come `mode`.
     if (e.k === 'cli_mode') {
       this.cliMode(e.value);
+      return;
+    }
+    // L'orologio della cache arriva a pezzi: qui si fonde, e alla pagina va intero.
+    if (e.k === 'cache') {
+      this.cache = { ...this.cache, ...e };
+      if (!quiet) this.broadcast(this.cache);
       return;
     }
     // L'elenco dei modelli lo dice la CLI: si tiene da parte, cosi' il menu non e'
@@ -1705,7 +1746,7 @@ export class ChatController {
     // nella risposta del tool, ed e' quello che poi le TaskUpdate useranno per dire di
     // quale stanno parlando. Nella risposta di una TaskList c'e' invece l'elenco
     // intero, ed e' quello che rimette in riga tutto il resto.
-    if (e.k === 'tool_end') tasks.answered(this.key, e.id, e.text);
+    if (e.k === 'tool_end') tasks.answered(this.key, e.id, e.text, { ok: e.ok, report: e.report, agentId: e.agentId });
     // Chi lavora per chi. Ogni chiamata Agent, da qualunque filo — anche da dentro un
     // sub-agent, ed e' proprio quella che conta: dice che il prossimo aiutante lavora
     // per lui e non per la conversazione. La `task_started` che segue porta l'id di
@@ -1718,7 +1759,7 @@ export class ChatController {
     // conversazione, o l'aiutante lanciato da quella chiamata Agent — e lo store sa
     // chi e' il destinatario. Mai da una trascrizione riletta (vedi `replaying`).
     if (e.k === 'tool_start' && !this.replaying) {
-      tasks.usedTool(this.key, e.parent ?? null, e.name, agentStep(e.name, e.input));
+      tasks.usedTool(this.key, e.parent ?? null, e.name, agentStep(e.name, e.input), e.input, e.id);
       if (MEMORY_TOOL.test(e.name)) tasks.consulting(this.key, e.id, e.parent ?? null, e.name, e.input);
       else if (e.name === 'SendMessage') tasks.messaged(this.key, e.id, e.parent ?? null, e.input);
     }
@@ -1738,6 +1779,7 @@ export class ChatController {
         ms: e.ms,
         summary: e.summary,
         ambient: e.ambient,
+        error: e.error,
       });
     }
     // ---- gli errori che tornano indietro da soli ----

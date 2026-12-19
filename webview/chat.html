@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{contextCss}}" />
     <link rel="stylesheet" href="{{tasksCss}}" />
     <link rel="stylesheet" href="{{chatCss}}" />
+    <link rel="stylesheet" href="{{agentmapCss}}" />
     <!-- room.css prima di office.css: la stanza mette il vestito, l&APO;ufficio ci
          aggiunge quello che la stanza non sa. -->
     <link rel="stylesheet" href="{{roomCss}}" />
@@ -46,6 +47,13 @@
           <span class="tok" id="tok" hidden>
             <span class="tok-pct" id="tokPct"></span><span class="tok-n" id="tokN"></span>
           </span>
+          <!-- L'orologio della cache del prompt: quanto resta prima che il prossimo
+               messaggio la riscriva da capo, e il menu per tenerla calda (mod/keepwarm).
+               Il menu e' figlio della testata, non del bottone: il bottone taglia. -->
+          <button class="cclock" id="cclock" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="ccMenu" hidden>
+            <svg class="ico"><use href="#ion-hourglass" /></svg><span class="cc-t" id="ccT"></span><span class="cc-s" id="ccS"></span><span class="cc-x" id="ccX"></span>
+          </button>
+          <div class="ccmenu" id="ccMenu" role="menu" hidden></div>
           <span class="grow"></span>
           <!-- What it's doing right now, next to the mode switch: short on purpose —
                the state and the clock, nothing else. A chat that stays still for a
@@ -247,6 +255,8 @@
     <script nonce="{{nonce}}" src="{{taskspanelJs}}"></script>
     <script nonce="{{nonce}}" src="{{ctxpanelJs}}"></script>
     <script nonce="{{nonce}}" src="{{chimeJs}}"></script>
+    <!-- La mappa degli agenti: la monta chat.js sopra la chat, col bottone nel composer. -->
+    <script nonce="{{nonce}}" src="{{agentmapJs}}"></script>
     <!-- Prima di chat.js, che lo monta appena sa di essere in una scheda.
          L'ordine conta: la mappa dei ritagli, poi chi disegna la gente, poi la
          stanza che li usa tutti e due, e per ultimo l'ufficio che ci abita. -->

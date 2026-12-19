@@ -132,6 +132,13 @@ const ok = [
   'stat -c %s file && file README.md && basename /a/b && dirname /a/b && realpath .',
   'tree -L 2 src',
   'date +%Y-%m-%d',
+  'date -Iseconds',
+  'date -u +%s',
+  'date -d yesterday +%F',
+  'date --date="2 days ago"',
+  'date -R',
+  'echo {} ${HOME} "{a,b}" \\{a,b}',
+  'git show HEAD@{1}',
   'cut -d, -f1 data.csv | sort -u',
   'ls > /dev/null 2>&1',
   'ls &>/dev/null',
@@ -204,6 +211,22 @@ const no = [
   'echo "unclosed',
   'ls > >(rm x)',
   'cat <(rm x)',
+  // bash li espande dopo il guard: `{-delete,}` e' `-delete`
+  "find . -name '*.tmp' {-delete,}",
+  'sed -n {-i,} p f.txt',
+  'sort --compress-program=sh big.txt',
+  'sort --co=sh big.txt',
+  'sort --o=x in.txt',
+  'date --s="2020-01-01"',
+  'date --set="2020-01-01"',
+  'date -us 2020-01-01',
+  'date 010100002027',
+  // la `}` fra virgolette o escapata non chiude: bash espande lo stesso in `-delete`
+  'find . {"}",-delete}',
+  'find . {\\},-delete}',
+  "find . {'}',-delete}",
+  'find . {a..b}',
+  'find . \\${-delete,}',
 ];
 for (const c of no) expect(false, 'Bash', { command: c });
 

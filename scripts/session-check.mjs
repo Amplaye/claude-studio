@@ -79,6 +79,154 @@ const procs = await load('src/context/procs.ts');
 }
 console.log('rules ok');
 
+// ---- keepwarm: lo stato del mod, il comando che non apre un turno, la storia pulita ----
+// Il motore finto sono i messaggi SDK dati a mano a onMessage, come li manda la CLI.
+{
+  const { Session, keepwarmState } = await load('src/engine/session.ts');
+  const { toWire } = await load('src/chat/history.ts');
+  const got = [];
+  const s = new Session({ cwd: '/x', emit: (e) => got.push(e), ask: async () => ({ behavior: 'deny', message: 'no' }) });
+  // 'commands' e 'models' li pubblica l'init per conto suo, in ritardo: qui non contano
+  const kinds = () => got.map((e) => e.k).filter((k) => k !== 'commands' && k !== 'models');
+  const STATE = { on: true, until: 9e12, warmUntil: 8e12, promptCache: { isWarm: true, expiresAt: 7e12, ttl: '1h', recacheTokens: 1234 } };
+  assert.deepEqual(keepwarmState(`[keepwarm] ${JSON.stringify(STATE)}\n`), STATE, 'the state with a trailing newline does not parse');
+  assert.equal(keepwarmState('[keepwarm] {broken'), undefined, 'a broken line must not throw');
+
+  s.onMessage({ type: 'system', subtype: 'init', session_id: 'S', model: 'opus', apiKeySource: 'none', permissionMode: 'default' });
+  got.length = 0;
+  // un turno vero: l'orologio parte dalla risposta del filo principale
+  const t0 = Date.now();
+  s.onMessage({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm1', model: 'claude-opus-5', content: [], usage: { input_tokens: 5, cache_read_input_tokens: 1000, cache_creation_input_tokens: 200, output_tokens: 30 } } });
+  s.onMessage({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, modelUsage: {} });
+  const clock = got.find((e) => e.k === 'cache');
+  assert.ok(kinds().includes('turn_end'), 'a real turn lost its turn_end');
+  assert.ok(clock && clock.at >= t0 && clock.ttl === '1h' && clock.tokens === 1235, 'the clock after a turn: ' + JSON.stringify(clock));
+
+  // dal canale ui_log
+  got.length = 0;
+  s.onMessage({ type: 'system', subtype: 'ui_log', plugin: 'keepwarm', text: `[keepwarm] ${JSON.stringify(STATE)}` });
+  assert.deepEqual(got, [{ k: 'cache', kw: STATE }], 'ui_log: ' + JSON.stringify(got));
+
+  // il comando: niente eco, niente busy; parte com'e', e il suo result non chiude un turno
+  got.length = 0;
+  s.running = Promise.resolve(); // il motore "acceso": non si lancia la CLI vera
+  s.command('/keepwarm 2h');
+  const sent = (await s.input(s.gen).next()).value;
+  assert.equal(sent.message.content, '/keepwarm 2h', 'the command left changed: ' + JSON.stringify(sent));
+  assert.ok(!kinds().some((k) => k === 'user' || k === 'busy' || k === 'queued'), 'the command showed up in the chat: ' + kinds());
+  s.onMessage({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm2', model: '<synthetic>', content: [{ type: 'text', text: `[keepwarm] ${JSON.stringify({ ...STATE, on: false, stopped: 'off' })}` }], usage: { input_tokens: 0, output_tokens: 0 } } });
+  // il result come lo scrive la CLI (provato dal vivo): "keepwarm: " davanti alla risposta del mod
+  s.onMessage({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: 'keepwarm: [keepwarm] {"on":false}', modelUsage: {} });
+  assert.deepEqual(kinds(), ['cache'],
+ 'the synthetic reply or its result reached the chat: ' + kinds());
+  assert.equal(got.find((e) => e.k === 'cache').kw.stopped, 'off', 'the synthetic reply was not read as state');
+  assert.equal(s.served, 'claude-opus-5', 'the synthetic reply passed itself off as the model that answers');
+
+  // con una chiave API la cache dura 5 minuti
+  s.onMessage({ type: 'system', subtype: 'init', session_id: 'S', model: 'opus', apiKeySource: 'ANTHROPIC_API_KEY' });
+  got.length = 0;
+  s.onMessage({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm3', model: 'x', content: [], usage: { input_tokens: 1, output_tokens: 1 } } });
+  s.onMessage({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, modelUsage: {} });
+  assert.equal(got.find((e) => e.k === 'cache')?.ttl, '5m', 'an API key must mean a 5 minute cache');
+  s.dispose();
+
+  // un /keepwarm in fila durante un turno non ferma i messaggi dietro di lui
+  {
+    const s2 = new Session({ cwd: '/x', emit: () => {}, ask: async () => ({ behavior: 'deny', message: 'no' }) });
+    s2.running = Promise.resolve();
+    s2.turning = true;
+    s2.command('/keepwarm 2h');
+    s2.send('dentro');
+    const next = await Promise.race([s2.input(s2.gen).next(), new Promise((r) => setTimeout(() => r(null), 500))]);
+    assert.equal(next?.value?.message?.content, 'dentro', 'a /keepwarm queued mid-turn held back the message behind it');
+    assert.ok(s2.pending.length === 1 && s2.pending[0].cmd, 'the command did not keep waiting for the end of the turn');
+    s2.dispose();
+  }
+
+  // il result del comando non arriva mai: un result vero a zero turni (/compact) chiude lo stesso il turno
+  {
+    const g = [];
+    const s3 = new Session({ cwd: '/x', emit: (e) => g.push(e), ask: async () => ({ behavior: 'deny', message: 'no' }) });
+    s3.running = Promise.resolve();
+    s3.command('/keepwarm 2h');
+    const it = s3.input(s3.gen);
+    await it.next(); // il comando parte, il suo result lo perdiamo
+    s3.send('/compact');
+    await it.next();
+    s3.onMessage({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: 'Compacted.', modelUsage: {} });
+    assert.ok(g.some((e) => e.k === 'turn_end'), 'a real zero-turn result was swallowed as the command’s');
+    assert.equal(s3.busy, false, 'busy stayed on after /compact');
+    g.length = 0;
+    s3.onMessage({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: 'keepwarm: [keepwarm] {"on":true}', modelUsage: {} });
+    s3.onMessage({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: 'keepwarm registered /keepwarm but no answer came back.', modelUsage: {} });
+    assert.deepEqual(g, [], 'the late /keepwarm result closed a turn: ' + JSON.stringify(g));
+
+    // success con is_error: l'errore la CLI l'ha gia' scritto in chat, il banner non lo ripete
+    s3.onMessage({ type: 'assistant', parent_tool_use_id: null, message: { id: 'e1', model: '<synthetic>', content: [{ type: 'text', text: 'API Error: 529 overloaded' }] } });
+    s3.onMessage({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, result: 'API Error: 529 overloaded', modelUsage: {} });
+    assert.equal(g.find((e) => e.k === 'turn_end')?.ok, false, 'the failed turn was not marked failed');
+    assert.ok(!g.some((e) => e.k === 'error'), 'the error already in the chat came back as a banner');
+    g.length = 0;
+    s3.onMessage({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, result: 'Auto mode could not check this action', modelUsage: {} });
+    assert.ok(g.some((e) => e.k === 'error'), 'an error nobody showed got no banner');
+    s3.dispose();
+  }
+
+
+  // la storia: le righe del comando e la risposta sintetica non tornano come messaggi
+  const row = (type, content, model) => ({ type, uuid: type + Math.random(), session_id: 'S', parent_tool_use_id: null, message: { role: type, content, ...(model ? { model } : {}) } });
+  const past = toWire([
+    row('user', 'ciao'),
+    row('user', '<local-command-caveat>Caveat: The messages below were generated by the user while running local commands.</local-command-caveat>'),
+    row('user', '<command-name>/keepwarm</command-name>\n<command-message>keepwarm</command-message>\n<command-args>2h</command-args>'),
+    row('user', [{ type: 'text', text: '<local-command-stdout>[keepwarm] {"on":true}</local-command-stdout>' }]),
+    row('assistant', [{ type: 'text', text: '[keepwarm] {"on":true}' }], '<synthetic>'),
+    row('assistant', [{ type: 'text', text: 'risposta' }], 'claude-opus-5'),
+  ]);
+  assert.deepEqual(past.map((e) => e.text), ['ciao', 'risposta'], 'the history shows keepwarm rows: ' + JSON.stringify(past));
+}
+console.log('keepwarm ok');
+
+// ---- la mappa degli agenti: chi chiede, il rapporto intero, perche' e' fallito, Ferma ----
+{
+  const { Session } = await load('src/engine/session.ts');
+  const got = [];
+  const asked = [];
+  const s = new Session({ cwd: '/x', emit: (e) => got.push(e), ask: async (r) => (asked.push(r), { behavior: 'allow', updatedInput: {} }) });
+  // canUseTool porta l'id dell'agente che chiede: e' cosi' che la mappa sa di chi e' la domanda.
+  await s.canUseTool('Bash', { command: 'ls' }, { signal: new AbortController().signal, toolUseID: 'tu-b', agentID: 'a7f3', requestId: 'r1' });
+  await s.canUseTool('Bash', { command: 'ls' }, { signal: new AbortController().signal, toolUseID: 'tu-c', requestId: 'r2' });
+  assert.equal(asked[0].agentId, 'a7f3', 'the ask lost the id of the agent asking: ' + JSON.stringify(asked[0]));
+  assert.equal(asked[1].agentId, undefined, 'an ask from the main thread was given an agent');
+  // Il risultato strutturato della chiamata Agent: id e rapporto intero, senza la coda per il modello.
+  s.onMessage({
+    type: 'user',
+    parent_tool_use_id: null,
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-agent', content: [{ type: 'text', text: 'Short.\nagentId: a7f3 (internal)' }] }] },
+    tool_use_result: { status: 'completed', agentId: 'a7f3', content: [{ type: 'text', text: 'Il rapporto intero.\n\nCon due paragrafi.' }], totalToolUseCount: 3, totalDurationMs: 9, totalTokens: 1 },
+  });
+  const end = got.find((e) => e.k === 'tool_end' && e.id === 'tu-agent');
+  assert.equal(end && end.agentId, 'a7f3', 'the Agent result does not carry the agent id: ' + JSON.stringify(end));
+  assert.equal(end && end.report, 'Il rapporto intero.\n\nCon due paragrafi.', 'the Agent result does not carry the full report: ' + JSON.stringify(end));
+  // Perche' e' andata storta: dalla patch di task_updated, o dal riassunto di una fine non riuscita.
+  s.onMessage({ type: 'system', subtype: 'task_updated', task_id: 'a7f3', patch: { status: 'failed', error: 'Chromium non installato' } });
+  s.onMessage({ type: 'system', subtype: 'task_notification', task_id: 'a8', status: 'stopped', summary: 'Fermato da te', output_file: '' });
+  s.onMessage({ type: 'system', subtype: 'task_notification', task_id: 'a9', status: 'completed', summary: 'Fatto', output_file: '' });
+  const tasks = got.filter((e) => e.k === 'task');
+  assert.equal(tasks[0].error, 'Chromium non installato', 'task_updated lost the error: ' + JSON.stringify(tasks[0]));
+  assert.equal(tasks[1].error, 'Fermato da te', 'a stopped task does not say why: ' + JSON.stringify(tasks[1]));
+  assert.equal(tasks[2].error, undefined, 'a completed task was given an error: ' + JSON.stringify(tasks[2]));
+  // Ferma: la richiesta stop_task, per quel solo agente.
+  const stopped = [];
+  s.q = { stopTask: async (id) => stopped.push(id) };
+  await s.stopTask('a7f3');
+  assert.deepEqual(stopped, ['a7f3'], 'Stop did not send stop_task for that agent: ' + JSON.stringify(stopped));
+  s.q = { stopTask: async () => { throw new Error('gone'); } };
+  await s.stopTask('a7f3'); // un motore andato non e' un errore da mostrare
+  s.q = undefined;
+}
+console.log('agent map ok');
+
 if (process.argv.includes('--live')) {
   const { Session } = await load('src/engine/session.ts');
   const { claudeCli } = await load('src/engine/cli.ts');
@@ -164,7 +312,8 @@ if (process.argv.includes('--live')) {
   s.q.close();
   for (let i = 0; i < 100 && s.running; i++) await new Promise((r) => setTimeout(r, 100));
   assert.ok(!s.running, 'the engine did not stop');
-  await s.setPermissionMode('plan');
+  // A dead engine can't refuse: the mode is kept for the one that restarts.
+  assert.equal(await s.setPermissionMode('plan'), 'plan', 'a mode set while the engine was dead was dropped');
   st.modes.length = 0;
   st.text = '';
   s.send('What was the code word? Reply with just the word.');

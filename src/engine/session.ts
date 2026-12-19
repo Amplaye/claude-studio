@@ -17,7 +17,7 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { RecalledNote, SentFile, Thinking, TurnCtx, TurnModelUsage, Wire } from './protocol';
+import type { KeepwarmState, RecalledNote, SentFile, Thinking, TurnCtx, TurnModelUsage, Wire } from './protocol';
 import { LOCAL_COMMANDS } from '../shared/localCommands';
 import { versionOf } from './cli';
 import { toChoices } from './models';
@@ -44,6 +44,8 @@ export interface AskRequest {
    * dentro — i nostri — e l'SDK raccomanda di fidarsi di questo, non del nome.
    */
   mcpServer?: { name: string; source: string };
+  /** Se chiede un agente: il suo id (e' il task_id delle notizie task_*). */
+  agentId?: string;
 }
 
 export type PermissionAsker = (r: AskRequest) => Promise<PermissionResult>;
@@ -91,7 +93,32 @@ export interface SessionOptions {
    * che il messaggio avra' nella trascrizione e torna l'id del checkpoint.
    */
   starting?: (prompt: string, uuid: string) => number | undefined;
+  /** I mod che il motore carica a ogni accensione (mod/keepwarm, dall'estensione installata). */
+  plugins?: Options['plugins'];
 }
+
+/**
+ * Lo stato che il mod keepwarm scrive come `[keepwarm] {json}`, o undefined. Il JSON
+ * si prende fra la prima e l'ultima graffa: la risposta sintetica puo' avere coda.
+ */
+export function keepwarmState(text: unknown): KeepwarmState | undefined {
+  if (typeof text !== 'string') return undefined;
+  const at = text.indexOf('[keepwarm] {');
+  if (at < 0) return undefined;
+  try {
+    const v = JSON.parse(text.slice(text.indexOf('{', at), text.lastIndexOf('}') + 1));
+    return v && typeof v === 'object' && typeof v.on === 'boolean' ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Il `result` di /keepwarm, come lo scrive la CLI (provato su 2.1.352): `keepwarm: ` e
+ * poi lo stato o l'uso, o `keepwarm registered /keepwarm but no answer came back…` se il
+ * mod e' caduto. Senza il prefisso, per una CLI che un giorno lo togliesse.
+ */
+const KEEPWARM_RESULT = /^\s*(keepwarm(:| registered \/keepwarm)|\[keepwarm\]|Uso: \/keepwarm)/;
 
 /**
  * "Sempre acceso" su un modello vecchio vuole un tetto di token, non una parola:
@@ -334,6 +361,8 @@ type Outgoing = {
   dopo?: number;
   /** Mandato dall'estensione, non da te: nel discorso non ci va. */
   silent?: boolean;
+  /** Un comando a cui risponde un mod (/keepwarm): niente turno, niente busy, niente fine turno. */
+  cmd?: boolean;
   /** L'uuid che avra' nella trascrizione: e' il punto a cui "/rewind" sa tornare. */
   uuid: string;
 };
@@ -392,6 +421,12 @@ export class Session {
    */
   private served = '';
   /**
+   * La finestra vera, come la dice la CLI a fine turno: `max` e' la finestra intera,
+   * `at` il punto in cui scatta la compattazione automatica (da 2.1.334 sui modelli
+   * da 1M e' verso i 400K, non in fondo). Vuota finche' il primo turno non chiude.
+   */
+  window?: { max: number; at: number };
+  /**
    * `result.modelUsage` com'era alla fine del turno prima. E' cumulativo sulla
    * sessione, quindi il consumo del turno e' la differenza fra i due.
    */
@@ -416,6 +451,14 @@ export class Session {
    * te sia per l'autofix. Chi l'ha scritto lo sappiamo noi: e' tuo se e' passato di qui.
    */
   private yours: { text: string; echo: string }[] = [];
+
+  /** L'ultimo testo del filo principale in questo turno: il `result` d'errore che lo ripete non e' un banner. */
+  private lastSaid = '';
+  /** Quando ha risposto l'ultima chiamata API del filo principale: da li' corre la cache. */
+
+  private cacheAt = 0;
+  /** Il TTL della cache: 1h in abbonamento, 5m con una chiave API (vedi l'init). */
+  private ttl: '5m' | '1h' = '1h';
 
   sessionId?: string;
   model = '';
@@ -462,6 +505,18 @@ export class Session {
     } else if (queued) this.o.emit({ k: 'queued', id: one.id, text: echo ?? text, images, files });
     else this.o.emit({ k: 'user', text: echo ?? text, images, files, cp: this.o.starting?.(echo ?? text, one.uuid) });
     this.setBusy(true);
+    if (!this.running) this.running = this.run();
+    this.wake?.();
+  }
+
+  /**
+   * Un comando a cui risponde un mod da solo (`/keepwarm 2h`): parte come un messaggio
+   * sintetico ma non apre un turno — niente eco, niente busy, e il suo `result` da zero
+   * turni non diventa una fine turno (niente suono, niente riga di riepilogo).
+   */
+  command(text: string) {
+    if (this.disposed) return;
+    this.pending.push({ id: `q${++seq}`, text, queued: false, silent: true, cmd: true, uuid: randomUUID() });
     if (!this.running) this.running = this.run();
     this.wake?.();
   }
@@ -531,14 +586,26 @@ export class Session {
     }
   }
 
-  async setPermissionMode(mode: PermissionMode) {
+  /**
+   * Risponde con la modalita' davvero in vigore: la CLI puo' metterne un'altra da
+   * quella chiesta, e se la rifiuta resta quella di prima.
+   */
+  async setPermissionMode(mode: PermissionMode): Promise<PermissionMode | undefined> {
+    const was = this.o.permissionMode;
     // Tenuta anche qui: se il motore muore, quello che riparte deve avere questa.
     this.o.permissionMode = mode;
+    const q = this.q;
+    // Motore spento o non ancora partito: gliela si da' all'accensione.
+    if (!q || !this.running) return mode;
     try {
-      await this.q?.setPermissionMode(mode);
+      const r = await q.setPermissionMode(mode);
+      if (r?.mode) this.o.permissionMode = r.mode;
     } catch {
-      /* la sessione puo' non essere ancora partita */
+      // Rifiutata: vale quella di prima. Se invece il motore e' morto nel frattempo,
+      // quello che riparte prende questa.
+      if (q === this.q && this.running !== undefined) this.o.permissionMode = was;
     }
+    return this.o.permissionMode;
   }
 
   /**
@@ -601,7 +668,10 @@ export class Session {
       // e a quel punto non cambia un piano: ne apre un altro. Adesso, passata la
       // finestra del ripensamento, entra nel turno che sta andando — che e' il solo
       // momento in cui puo' ancora cambiare quello che sta per succedere.
-      const next = this.pending[0];
+      // Un comando aspetta la fine del turno: in mezzo, il suo result si confonderebbe col
+      // turno. Ma non tiene fermi i messaggi dietro di lui, che nel turno possono entrare.
+      const at = this.turning ? this.pending.findIndex((p) => !p.cmd) : 0;
+      const next = this.pending[at];
       if (!next || (this.turning && next.dopo != null && Date.now() < next.dopo)) {
         let mine: (() => void) | undefined;
         await new Promise<void>((r) => {
@@ -611,7 +681,19 @@ export class Session {
         if (this.wake === mine) this.wake = undefined;
         continue; // e se il suo motore e' morto, il `while` lo fa uscire senza prendere niente
       }
-      const out = this.pending.shift()!;
+      const out = this.pending.splice(at, 1)[0];
+      if (out.cmd) {
+        yield {
+          type: 'user',
+          message: { role: 'user', content: out.text },
+          parent_tool_use_id: null,
+          session_id: this.sessionId ?? '',
+          uuid: out.uuid as SDKUserMessage['uuid'],
+          // niente isSynthetic: lo spike ha provato il comando cosi', e non si sa se la CLI
+          // riconosca uno slash command in un messaggio sintetico
+        };
+        continue;
+      }
       // Da qui il turno e' suo, e nessun altro messaggio passa finche' non finisce.
       this.turning = true;
       // Uno che era in fila parte a turno di prima gia' chiuso, cioe' con `busy` spento.
@@ -646,6 +728,8 @@ export class Session {
         parent_tool_use_id: null,
         session_id: this.sessionId ?? '',
         uuid: out.uuid as SDKUserMessage['uuid'],
+        // L'autofix non l'hai scritto tu: la CLI non deve contarlo come tuo.
+        ...(out.silent ? { isSynthetic: true } : {}),
       };
     }
   }
@@ -677,7 +761,7 @@ export class Session {
     status?: string;
     ambient?: boolean;
     usage?: { duration_ms?: number };
-    patch?: { status?: string; description?: string };
+    patch?: { status?: string; description?: string; error?: string };
   }) {
     const id = String(m.task_id || '');
     if (!id) return;
@@ -718,6 +802,7 @@ export class Session {
         id,
         description: m.patch?.description,
         status: m.patch?.status as never,
+        error: m.patch?.error || undefined,
       });
     } else if (m.subtype === 'task_notification') {
       // La fine, detta per bene: com'e' andata e il riassunto. Con gli aiutanti in
@@ -730,6 +815,8 @@ export class Session {
         toolUseId,
         ms,
         summary: m.summary || undefined,
+        // Fallito o fermato: il riassunto e' il motivo, e la mappa lo mostra come tale.
+        error: m.status && m.status !== 'completed' ? m.summary || m.status : undefined,
       });
     }
   }
@@ -751,6 +838,13 @@ export class Session {
       // Solo se scelta: senza, la CLI parte dal `defaultMode` dei settings.
       ...(this.o.permissionMode ? { permissionMode: this.o.permissionMode } : {}),
       canUseTool: this.canUseTool,
+      // Senza, la CLI partita in default o acceptEdits rifiuta il passaggio a Yolo a
+      // sessione accesa (`--allow-dangerously-skip-permissions`): non cambia la modalita'
+      // di partenza, la rende solo raggiungibile.
+      allowDangerouslySkipPermissions: true,
+      // La mappa ha un Ferma per ogni agente (stop_task): detto alla CLI, lo Stop del
+      // turno non si porta piu' via gli agenti in sottofondo, come in Claude Code.
+      perTaskStopAffordance: true,
       // Le istruzioni di Claude Code, chieste per nome.
       //
       // Non chiederle non voleva dire "prendi quelle di serie": l'SDK, quando questa
@@ -792,6 +886,7 @@ export class Session {
             }
           : {}),
       ...(this.o.ide ? { mcpServers: this.o.ide } : {}),
+      ...(this.o.plugins?.length ? { plugins: this.o.plugins } : {}),
       // Il ricordo automatico. La CLI non lo fa da se' — provato: dall'Agent SDK non
       // arriva nessun `system/memory_recall` — quindi le note giuste le aggiunge un
       // hook, al momento in cui il tuo messaggio entra (vedi `onPrompt`).
@@ -816,6 +911,8 @@ export class Session {
     try {
       this.cliVersion = this.o.cliPath ? versionOf(this.o.cliPath) : '';
       this.startedAt = Date.now();
+      // Lo stato del mod vive nel processo: un motore nuovo parte con keepwarm spento.
+      this.o.emit({ k: 'cache', kw: null });
       this.q = query({ prompt: this.input(++this.gen), options });
       for await (const m of this.q) this.onMessage(m);
     } catch (e) {
@@ -827,6 +924,7 @@ export class Session {
       this.running = undefined;
       // Il turno di un motore morto non finira' mai: chi e' in fila non deve aspettarlo.
       this.turning = false;
+
     }
   }
 
@@ -953,6 +1051,7 @@ export class Session {
       displayName?: string;
       description?: string;
       mcpServer?: { name: string; source: string };
+      agentID?: string;
     }
   ): Promise<PermissionResult> => {
     return this.o.ask({
@@ -965,17 +1064,36 @@ export class Session {
       suggestions: opts.suggestions,
       signal: opts.signal,
       mcpServer: opts.mcpServer,
+      ...(opts.agentID ? { agentId: opts.agentID } : {}),
     });
   };
+
+  /** Ferma un agente solo (stop_task): arrivera' la sua task_notification 'stopped'. */
+  async stopTask(taskId: string) {
+    try {
+      await this.q?.stopTask(taskId);
+    } catch {
+      /* gia' finito, o motore andato: niente da fermare */
+    }
+  }
 
   // ---- traduzione dei messaggi SDK in eventi per la webview --------------
 
   private onMessage(m: SDKMessage) {
     switch (m.type) {
       case 'system':
+        // Lo stato del mod keepwarm, a ogni cambio (vedi mod/keepwarm/hooks/register.ts).
+        if ((m as any).subtype === 'ui_log' && (m as any).plugin === 'keepwarm') {
+          const kw = keepwarmState((m as any).text);
+          if (kw) this.o.emit({ k: 'cache', kw });
+          return;
+        }
         if (m.subtype === 'init') {
           this.sessionId = m.session_id;
           this.model = m.model;
+          // 'none' = login claude.ai (o un token): la cache dura un'ora. Una chiave API, 5 minuti.
+          const src = (m as any).apiKeySource;
+          this.ttl = src && src !== 'none' ? '5m' : '1h';
           this.o.emit({ k: 'session', id: m.session_id, model: m.model, cwd: this.o.cwd });
           void this.publishCommands();
           void this.publishModels();
@@ -1004,6 +1122,16 @@ export class Session {
         return;
 
       case 'assistant': {
+        // La risposta di /keepwarm: non e' un turno e non va in chat, e' lo stato del mod.
+        if ((m as any).message?.model === '<synthetic>') {
+          const c = (m as any).message?.content;
+          const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: any) => b?.text ?? '').join('') : '';
+          const kw = keepwarmState(text);
+          if (kw) {
+            this.o.emit({ k: 'cache', kw });
+            return;
+          }
+        }
         // Solo il filo principale: un sub-agente ha una finestra sua, e prenderla
         // per buona farebbe crollare la percentuale del discorso principale.
         if (!m.parent_tool_use_id) {
@@ -1017,7 +1145,10 @@ export class Session {
               cacheCreate: u.cache_creation_input_tokens ?? 0,
               output: u.output_tokens ?? 0,
             };
-            if (c.input + c.cacheRead + c.cacheCreate + c.output > 0) this.ctx = c;
+            if (c.input + c.cacheRead + c.cacheCreate + c.output > 0) {
+              this.ctx = c;
+              this.cacheAt = Date.now(); // una richiesta vera del filo principale: la cache riparte da qui
+            }
           }
         }
         this.onAssistant(m.message.id, m.message.content as any[], m.parent_tool_use_id ?? null);
@@ -1025,13 +1156,22 @@ export class Session {
       }
 
       case 'user':
-        this.onToolResults(m.message.content as any);
+        this.onToolResults(m.message.content as any, (m as any).tool_use_result);
         return;
 
       case 'result': {
+        // La chiusura di un comando di un mod: zero turni, niente da dire. Prima di
+        // toccare lo streaming, che puo' essere di un turno partito subito dietro.
+        // Solo la sua, riconosciuta dal testo e non da un contatore: anche /compact o un
+        // errore precoce chiudono a zero turni, e un contatore rimasto alto per un result
+        // mai arrivato li inghiottiva lasciando il busy acceso.
+        if ((m as any).num_turns === 0 && KEEPWARM_RESULT.test(String((m as any).result ?? ''))) return;
+
         this.acc.clear();
         this.msgOf.clear();
-        const ok = m.subtype === 'success';
+        // Da 2.1.336 anche un `success` puo' chiudere con is_error (auto mode che non ha
+        // potuto controllare un'azione): e' un turno fallito come gli altri.
+        const ok = m.subtype === 'success' && !m.is_error;
         const models = this.turnUsage((m as any).modelUsage);
         const c = this.ctx;
         this.o.emit({
@@ -1047,10 +1187,27 @@ export class Session {
           model: this.served,
           effort: this.o.effort ?? '',
         });
-        if (!ok && (m as any).subtype !== 'success') {
-          const msg = (m as any).result;
-          if (typeof msg === 'string' && msg) this.o.emit({ k: 'error', message: msg });
+        // L'orologio della cache: da quando corre, quanto dura, e quanto si riscrive se scade.
+        if (this.cacheAt) {
+          this.o.emit({ k: 'cache', at: this.cacheAt, ttl: this.ttl, tokens: c.input + c.cacheRead + c.cacheCreate + c.output });
         }
+        // Il turno fallito lo dice turn_end; il banner solo se il testo non e' gia' in chat:
+        // un `success` con is_error porta in `result` l'ultimo messaggio della CLI, che
+        // l'errore l'ha gia' scritto lei come risposta.
+        if (!ok) {
+          const msg = (m as any).result;
+          if (typeof msg === 'string' && msg.trim() && msg.trim() !== this.lastSaid) this.o.emit({ k: 'error', message: msg });
+        }
+        this.lastSaid = '';
+        // Dove scatta davvero la compattazione: una domanda per turno, e 'summary' non
+        // riconta niente col token-count. Una CLI che non la sa resta col ripiego.
+        void this.q
+          ?.getContextUsage({ detail: 'summary' })
+          .then((u) => {
+            const at = u.isAutoCompactEnabled && u.autoCompactThreshold ? u.autoCompactThreshold : u.maxTokens;
+            if (at > 0) this.window = { max: Math.max(u.rawMaxTokens || 0, u.maxTokens, at), at };
+          })
+          .catch(() => {});
         this.setBusy(false);
         // Turno chiuso — bene o male, interrotto compreso: tocca a chi e' in fila.
         this.turning = false;
@@ -1149,6 +1306,9 @@ export class Session {
    */
   private onAssistant(msgId: string, content: any[], parent: string | null) {
     if (!Array.isArray(content)) return;
+    if (!parent) {
+      for (const b of content) if (b?.type === 'text' && b.text) this.lastSaid = String(b.text).trim();
+    }
     const viaStream = this.streamed.has(msgId);
     content.forEach((b, i) => {
       if (b?.type === 'tool_use') {
@@ -1167,15 +1327,21 @@ export class Session {
    * Gli esiti dei tool si agganciano per `tool_use_id`, mai per posizione:
    * con piu' tool in parallelo la posizione attacca l'esito al tool sbagliato.
    */
-  private onToolResults(content: any) {
+  private onToolResults(content: any, result?: any) {
     if (!Array.isArray(content)) return;
-    for (const b of content) {
-      if (b?.type !== 'tool_result') continue;
+    const blocks = content.filter((b) => b?.type === 'tool_result');
+    // Il risultato strutturato e' del messaggio, non del blocco: vale solo se il blocco e' uno.
+    // Per una chiamata Agent porta l'id dell'agente e il rapporto intero, senza la coda per il modello.
+    const agent = blocks.length === 1 && result && typeof result.agentId === 'string' ? result : null;
+    const report = agent && Array.isArray(agent.content) ? flatten(agent.content) : '';
+    for (const b of blocks) {
       this.o.emit({
         k: 'tool_end',
         id: b.tool_use_id,
         ok: !b.is_error,
         text: flatten(b.content),
+        ...(agent ? { agentId: agent.agentId } : {}),
+        ...(report ? { report } : {}),
       });
     }
   }

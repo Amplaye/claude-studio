@@ -216,12 +216,16 @@ export class ContextMonitor {
     // Le nostre: niente da indovinare, le conversazioni le ha aperte questa estensione.
     for (const mine of mineAll) {
       const scan = scanTranscript(transcriptPath(mine.cwd || cwd, mine.id));
+      // Il 100% e' dove la CLI compatta davvero (da 2.1.334 verso i 400K sui modelli
+      // da 1M), come lo dice il motore a fine turno. Il setting resta per il primo turno.
+      const win = chats.get(mine.key)?.ctxWindow;
+      const at = win?.at ?? limit;
       // I numeri del motore arrivano prima di quelli del disco: si preferiscono,
       // ma solo se sono plausibili. Il contesto non puo' superare la finestra: se
       // succede, quel numero e' una somma di piu' chiamate e non una misura del
       // contesto, e allora vince il transcript, che si legge per singola chiamata.
       const fresh = mine.tokens;
-      const tokens = fresh && fresh <= limit ? fresh : scan.usedTokens || fresh || 0;
+      const tokens = fresh && fresh <= (win?.max ?? limit) ? fresh : scan.usedTokens || fresh || 0;
       const cost = mine.costUsd || scan.costUsd;
       rows.push({
         mtimeMs: mine.updatedAt,
@@ -233,8 +237,9 @@ export class ContextMonitor {
           own: true,
           tabName: 'Studio',
           preview: mine.title,
-          pct: tokens ? Math.round((tokens * 100) / limit) : null,
+          pct: tokens ? Math.round((tokens * 100) / at) : null,
           tokens: fmtTokens(tokens),
+          ...(win ? { limit: fmtLimit(at) } : {}),
           costUsd: cost,
           lastClock: fmtClock(mine.updatedAt),
           lastAgo: fmtAgo(mine.updatedAt, now),

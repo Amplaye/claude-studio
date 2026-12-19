@@ -3758,6 +3758,280 @@ body.inoffice .top.busy .tok-n {
   display: none;
 }
 
+/* ---- l'orologio della cache ----
+   Accanto ai consumi, stessa pillola. Calda in verde, tenuta calda nel colore di
+   Claude, fredda spenta: e' l'unico stato in cui il bottone non apre niente. Mentre
+   lavora si toglie: durante un turno la cache si rinfresca da sola, e la fila serve
+   alla pillola dello stato. */
+.cclock {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--ctl);
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  background: var(--card);
+  color: var(--ok);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cclock[hidden],
+.top.busy .cclock,
+.ccmenu[hidden] {
+  display: none;
+}
+.cclock:hover {
+  border-color: color-mix(in srgb, currentColor 55%, var(--line));
+}
+.cclock .ico {
+  flex: 0 0 auto;
+}
+.cclock .cc-x {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Il dettaglio "riletta da capo: 180k token" e' l'unico pezzo che cede, coi puntini;
+   e finche' c'e' l'orologio i consumi non si stringono piu' (si tagliavano a meta'). */
+.cclock {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.cclock .ico,
+.cclock .cc-t,
+.cclock .cc-s {
+  flex-shrink: 0;
+}
+.cclock .cc-x {
+  min-width: 0;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.top:not(.busy):has(.cclock:not([hidden])) .tok {
+  flex-shrink: 0;
+}
+.cclock[data-state='kept'] {
+  color: var(--claude-1);
+  border-color: color-mix(in srgb, var(--claude-1) 50%, var(--line));
+  background: color-mix(in srgb, var(--claude-1) 10%, var(--card));
+}
+.cclock[data-state='cold'] {
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+  cursor: default;
+}
+.cclock .cc-s {
+  display: none;
+}
+/* ---- la fila a riposo con l'orologio, che cede in un ordine ----
+   La testata ferma era gia' piena prima dell'orologio (coi consumi accesi sforava fino
+   a 64px fra 345 e 400px, e la percentuale si tagliava). Con l'orologio cede, in
+   quest'ordine: il dettaglio dei consumi, le parole lunghe dell'orologio, le parole
+   dei modi in cui non sei, il nome, "apri come scheda" (nella barra laterale VS Code
+   ce l'ha gia' sulla testata della vista), la cronologia (Alt+H), le cifre
+   dell'orologio (resta l'icona col suo colore, il resto nel suggerimento), la scintilla. Sotto
+   i 340px la fila va a capo come sempre. Soglie misurate dal giro "cache widths" di
+   ui-check; solo a riposo: mentre lavora l'orologio non c'e' e valgono le regole sopra. */
+@container chat (max-width: 900px) {
+  .cclock .cc-x {
+    display: none;
+  }
+}
+/* Nella scheda la colonna del contesto (300px) sta dentro lo stesso contenitore, e la
+   fila ha un bottone in piu': le stesse rinunce, a soglie spostate. Solo da 900px, dove
+   la colonna c'e' davvero (sotto la nasconde la regola in cima al file). */
+@media (min-width: 900px) {
+  @container chat (max-width: 1200px) {
+    body.wide.rail-on:not(.inoffice) .cclock .cc-x {
+      display: none;
+    }
+  }
+  @container chat (max-width: 1090px) {
+    body.wide.rail-on:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .tok-n {
+      display: none;
+    }
+  }
+  @container chat (max-width: 1030px) {
+    body.wide.rail-on:not(.inoffice) .cclock .cc-t {
+      display: none;
+    }
+    body.wide.rail-on:not(.inoffice) .cclock .cc-s {
+      display: inline;
+    }
+  }
+  @container chat (max-width: 985px) {
+    body.wide.rail-on:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .modeseg-btn:not(.on) span {
+      display: none;
+    }
+  }
+  @container chat (max-width: 910px) {
+    body.wide.rail-on:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .brand-t {
+      display: none;
+    }
+  }
+}
+@container chat (max-width: 760px) {
+  .top:not(.busy):has(.cclock:not([hidden])) .tok-n {
+    display: none;
+  }
+}
+@container chat (max-width: 700px) {
+  .cclock .cc-t {
+    display: none;
+  }
+  .cclock .cc-s {
+    display: inline;
+  }
+}
+@container chat (max-width: 645px) {
+  .top:not(.busy):has(.cclock:not([hidden])) .modeseg-btn:not(.on) span {
+    display: none;
+  }
+}
+@container chat (max-width: 575px) {
+  .top:not(.busy):has(.cclock:not([hidden])) .brand-t {
+    display: none;
+  }
+}
+@container chat (max-width: 505px) {
+  .top:not(.busy):has(.cclock:not([hidden])) #btnTab {
+    display: none;
+  }
+}
+@container chat (max-width: 402px) {
+  .cclock {
+    width: var(--ctl);
+    padding: 0;
+    justify-content: center;
+  }
+  .cclock .cc-s {
+    display: none;
+  }
+}
+@container chat (max-width: 470px) {
+  .top:not(.busy):has(.cclock:not([hidden])) #btnHistory {
+    display: none;
+  }
+}
+/* La scheda senza la colonna del contesto ha un bottone in piu' della barra laterale
+   (contesto e ufficio al posto di "apri come scheda"): stesse rinunce, 40px prima. */
+@container chat (max-width: 800px) {
+  body.wide:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .tok-n {
+    display: none;
+  }
+}
+@container chat (max-width: 740px) {
+  body.wide:not(.inoffice) .cclock .cc-t {
+    display: none;
+  }
+  body.wide:not(.inoffice) .cclock .cc-s {
+    display: inline;
+  }
+}
+@container chat (max-width: 685px) {
+  body.wide:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .modeseg-btn:not(.on) span {
+    display: none;
+  }
+}
+@container chat (max-width: 615px) {
+  body.wide:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .brand-t {
+    display: none;
+  }
+}
+@container chat (max-width: 550px) {
+  body.wide:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) #btnHistory {
+    display: none;
+  }
+}
+@container chat (max-width: 505px) {
+  body.wide:not(.inoffice) .cclock {
+    width: var(--ctl);
+    padding: 0;
+    justify-content: center;
+  }
+  body.wide:not(.inoffice) .cclock .cc-s {
+    display: none;
+  }
+}
+@container chat (max-width: 420px) {
+  body.wide:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .brand {
+    display: none;
+  }
+}
+@container chat (max-width: 395px) {
+  body.wide:not(.inoffice) .top:not(.busy):has(.cclock:not([hidden])) .modeseg-btn:not(.on) {
+    display: none;
+  }
+}
+@container chat (max-width: 500px) {
+  body.inoffice .top:not(.busy):has(.cclock:not([hidden])) #btnHistory {
+    display: none;
+  }
+}
+@container chat (max-width: 420px) {
+  /* Accanto all'ufficio (colonna da 340-520px, un bottone in piu'): a riposo con
+     l'orologio restano il modo in cui sei e l'orologio, come quando lavora (Alt+M). */
+  body.inoffice .top:not(.busy):has(.cclock:not([hidden])) .modeseg-btn:not(.on) {
+    display: none;
+  }
+}
+@container chat (max-width: 365px) {
+  .top:not(.busy):has(.cclock:not([hidden])) .brand {
+    display: none;
+  }
+}
+.ccmenu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  width: 250px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--claude-1) 30%, var(--line));
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 18px 40px -22px #000, 0 0 0 1px color-mix(in srgb, var(--claude-1) 14%, transparent);
+}
+.ccmenu .cc-st {
+  margin: 0;
+  padding: 4px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+}
+.ccmenu .cc-st:last-of-type {
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.ccmenu .sel-opt:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.ccmenu .cc-off {
+  color: var(--bad);
+}
+.ccmenu .cc-in {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 7px;
+  border: 1px solid var(--claude-1);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.ccmenu .cc-in.bad {
+  border-color: var(--bad);
+}
+
 /* ---- le conversazioni di questa scheda ----
 
    Ne ha piu' d'una solo l'ufficio: una stanza sola con dentro tutte le sessioni,

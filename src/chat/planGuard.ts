@@ -198,6 +198,12 @@ function lex(cmd: string, powershell: boolean): string[][] | string {
     // Select-Object gira come qualunque altro. Fra virgolette sono lettere e basta
     // ("Program Files (x86)").
     if (powershell && (c === '(' || c === '{')) return 'has a script block or an expression in it';
+    // In bash `{-delete,}` diventa `-delete` dopo che l'abbiamo guardato: una graffa
+    // con una virgola o un `..` prima della sua chiusa e' un'espansione, e non si legge.
+    // `${` e' una variabile, non un'espansione (se il `$` non e' a sua volta escapato).
+    if (!powershell && c === '{' && !(cmd[i - 1] === '$' && cmd[i - 2] !== '\\') && braceExpands(cmd, i)) {
+      return 'has a brace expansion in it';
+    }
     if (c === '\\' && !powershell && i + 1 < cmd.length) {
       // `\` a capo continua la riga; davanti a qualunque altra cosa la toglie di mezzo.
       if (cmd[i + 1] !== '\n') {
@@ -245,6 +251,30 @@ function lex(cmd: string, powershell: boolean): string[][] | string {
 }
 
 /**
+ * La graffa in `at` si espande? Cerca una virgola o un `..` prima della sua `}`, saltando
+ * virgolette ed escape come fa bash: `{"}",-delete}` e `{\},-delete}` chiudono piu' in la'
+ * di quanto sembri. Nel dubbio (virgoletta aperta) si', si espande.
+ */
+function braceExpands(cmd: string, at: number): boolean {
+  let depth = 1;
+  for (let j = at + 1; j < cmd.length; j++) {
+    const c = cmd[j];
+    if (c === '\\') j++;
+    else if (c === "'") {
+      j = cmd.indexOf("'", j + 1);
+      if (j < 0) return true;
+    } else if (c === '"') {
+      for (j++; j < cmd.length && cmd[j] !== '"'; j++) if (cmd[j] === '\\') j++;
+      if (j >= cmd.length) return true;
+    } else if (c === '{') depth++;
+    else if (c === '}') {
+      if (--depth === 0) return false;
+    } else if (c === ',' || (c === '.' && cmd[j + 1] === '.')) return true;
+  }
+  return false;
+}
+
+/**
  * Una redirezione che comincia in `at`. Passano solo quelle che non scrivono niente:
  * verso `/dev/null` o `$null`, e da un canale all'altro (`2>&1`, `>&2`).
  */
@@ -283,7 +313,9 @@ function pieceVerdict(words: string[], powershell: boolean): string {
     case 'sed':
       return sedVerdict(rest);
     case 'sort':
-      return rest.some((w) => /^--output/.test(w) || /^-[a-zA-Z]*o/.test(w))
+      // GNU accetta le opzioni lunghe accorciate: `--co=sh` e' --compress-program, `--o=x` e' --output.
+      if (rest.some((w) => /^--co/.test(w))) return 'is a sort that runs a compressor';
+      return rest.some((w) => /^--o/.test(w) || /^-[a-zA-Z]*o/.test(w))
         ? 'is a sort that writes its output to a file'
         : '';
     case 'uniq':
@@ -295,13 +327,29 @@ function pieceVerdict(words: string[], powershell: boolean): string {
     case 'rg':
       return rest.some((w) => w === '--pre' || w.startsWith('--pre=')) ? 'is an rg that runs a preprocessor' : '';
     case 'date':
-      return rest.some((w) => w === '-s' || w.startsWith('--set')) ? 'sets the clock' : '';
+      return dateVerdict(rest);
     case 'git':
       return gitVerdict(rest);
     case 'npm': {
       const sub = rest.find((w) => !w.startsWith('-'));
       return sub && NPM_READ.has(sub) ? '' : `is npm ${sub ?? 'with no command'}, which is not read-only`;
     }
+  }
+  return '';
+}
+
+/**
+ * `date` stampa con `+FORMATO`, `-I…`, `-u`, `-R`, `-d`/`-f`/`-r` col loro argomento;
+ * cambia l'ora con `-s`/`--set` e con un `MMDDhhmm` scritto da solo.
+ */
+function dateVerdict(args: string[]): string {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a.startsWith('+')) continue;
+    // -d, -f, -r: il valore e' la parola dopo, o il resto del gruppo (`-dnow`, `-Iseconds`).
+    if (/^-[uR]*[dfr]$/.test(a) || /^--(date|file|reference)$/.test(a)) i++;
+    else if (/^-[uR]*s/.test(a) || a.startsWith('--s')) return 'sets the clock';
+    else if (!a.startsWith('-')) return 'sets the clock';
   }
   return '';
 }

@@ -162,6 +162,15 @@ export interface AgentItem {
    * Piu' preciso di `doing`, che la CLI scrive solo ogni tanto e col comando crudo.
    */
   act?: { tool: string; what: string };
+  /** I suoi ultimi passi per la mappa (al massimo 25), e quanti sono in tutto. */
+  steps?: { tool: string; what: string; plus?: number; minus?: number }[];
+  stepsTotal?: number;
+  /** I file che ha scritto davvero, con le righe messe (+) e tolte (−). */
+  files?: { path: string; plus: number; minus: number }[];
+  /** Il rapporto intero (dal risultato della chiamata Agent); se manca vale `summary`. */
+  report?: string;
+  /** Perche' e' andata storta: solo con `status: 'failed'`. */
+  error?: string;
   /**
    * Una faccenda di casa — un osservatore, una task che la CLI tiene per se': nel
    * pannello delle task si vede, ma non e' qualcuno al lavoro, e nell'ufficio non entra.

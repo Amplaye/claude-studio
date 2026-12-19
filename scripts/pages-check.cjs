@@ -182,6 +182,9 @@ check('un risultato enorme parte accorciato', s.text.length <= P.OUT_CHARS && s.
 check('col conto vero delle righe', s.lines === 3000 && s.clipped === true, s.lines + ' ' + s.clipped);
 const corto = { k: 'tool_end', id: 'y', ok: true, text: 'poco' };
 check('un risultato normale parte com’e’', P.slimToolEnd(corto) === corto);
+const agente = P.slimToolEnd({ k: 'tool_end', id: 'z', ok: true, text: 'Short.', agentId: 'a1', report: 'r'.repeat(12000) });
+check('il rapporto di un agente non viaggia con la pagina', !('report' in agente) && agente.agentId === 'a1' && agente.text === 'Short.', JSON.stringify(agente).length + ' caratteri');
+
 
 check('seqIndex trova il primo con quel numero', P.seqIndex(h, h[10].n) === 10 && P.seqIndex(h, 0) === 0 && P.seqIndex(h, n + 5) === h.length);
 

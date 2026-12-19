@@ -1,0 +1,1 @@
+{ "name": "keepwarm", "version": "0.1.0", "description": "Keeps the main conversation's prompt cache warm until a time you set (/keepwarm 2h)" }

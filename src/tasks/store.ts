@@ -37,6 +37,7 @@
 import * as vscode from 'vscode';
 import { owned } from '../context/owned';
 import type { AgentItem, MailItem, TaskBoard, TaskData, TaskItem } from './protocol';
+import { editDelta, type AgentStep } from './steps';
 
 const EMPTY: TaskData = { items: [], done: 0, total: 0, active: -1, busy: false, doing: '' };
 
@@ -86,6 +87,15 @@ interface Agent {
   editedAt?: number;
   /** L'ultimo strumento chiamato e su cosa (vedi `usedTool`). */
   act?: { tool: string; what: string };
+  /** I suoi passi, gli ultimi MAX_STEPS; `stepsTotal` li conta tutti. */
+  steps?: AgentStep[];
+  stepsTotal?: number;
+  /** I file che ha scritto, con le righe messe e tolte: contati a scrittura riuscita. */
+  files?: { path: string; plus: number; minus: number }[];
+  /** Il rapporto intero, dalla risposta della chiamata Agent (piu' ricco del riassunto). */
+  report?: string;
+  /** Perche' si e' fermato, se e' andata storta. */
+  error?: string;
 }
 
 /** Una chiamata Agent vista passare: da quale filo e' partita e cosa portava. */
@@ -108,6 +118,22 @@ const MAX_MAIL = 20;
 const MAX_CONSULTED = 8;
 /** Le chiamate alla memoria in volo, in attesa della risposta che dice cosa hanno trovato. */
 const MAX_MEMO = 50;
+/**
+ * I passi di un agente che si tengono: la mappa dice «ultimi 25 di 140». Con dieci
+ * agenti e la bacheca rimandata a ogni passo, tenerli tutti era un elenco senza fondo.
+ */
+const MAX_STEPS = 25;
+/** I file toccati da un agente che si nominano. */
+const MAX_FILES = 30;
+/** Il rapporto intero si taglia qui: e' quello che viaggia con la bacheca a ogni ritocco. */
+const MAX_REPORT = 12000;
+/**
+ * Gli aiutanti finiti che restano per la conversazione (la mappa li piega sotto «N finiti
+ * prima»), e i passi che si tengono di ognuno a turno chiuso: il rapporto dice cosa ha
+ * fatto, gli ultimi passi come ci e' arrivato.
+ */
+const MAX_DONE = 30;
+const DONE_STEPS = 10;
 
 /**
  * I nomi con cui un aiutante scrive alla conversazione che l'ha lanciato, invece che a
@@ -158,6 +184,8 @@ interface List {
   consulted: string[];
   /** Le chiamate alla memoria in volo: da quale filo, e quale strumento. */
   memo: Map<string, { parent: string | null; tool: string }>;
+  /** Le scritture degli agenti in volo: contano nei file solo quando riescono. */
+  edits: Map<string, { parent: string; file: string; plus: number; minus: number }>;
   /** I messaggi fra aiutanti, i piu' recenti. */
   mail: MailItem[];
   /** Le TaskCreate in volo, sotto l'id della chiamata: aspettano il loro numero. */
@@ -189,6 +217,7 @@ const blank = (): List => ({
   lastTool: '',
   consulted: [],
   memo: new Map(),
+  edits: new Map(),
   mail: [],
   waiting: new Map(),
   asked: new Set(),
@@ -369,14 +398,40 @@ export class TaskStore {
    * l'elenco intero, e allora si prende quello e si butta via quello che avevamo —
    * e' l'unica versione che non puo' essere andata fuori sincrono.
    */
-  answered(key: string, callId: string, text: string) {
+  answered(key: string, callId: string, text: string, end: { ok?: boolean; report?: string; agentId?: string } = {}) {
     const l = this.lists.get(key);
     if (!l) return;
+    // Una scrittura di un agente andata a buon fine: adesso il file e' toccato davvero.
+    const ed = l.edits.get(callId);
+    if (ed) {
+      l.edits.delete(callId);
+      const chi = l.agents.find((a) => a.toolUseId === ed.parent);
+      if (chi && end.ok !== false) {
+        const files = (chi.files ??= []);
+        let f = files.find((x) => x.path === ed.file);
+        if (!f) {
+          files.push((f = { path: ed.file, plus: 0, minus: 0 }));
+          if (files.length > MAX_FILES) files.shift();
+        }
+        f.plus += ed.plus;
+        f.minus += ed.minus;
+        this.settle(key, l);
+      }
+      return;
+    }
     // La risposta di una chiamata Agent porta l'altro nome dell'aiutante — l'agentId
     // con cui il modello poi gli scrive. Si tiene, o quella busta non saprebbe dove andare.
+    // E il rapporto intero, o perche' e' andata storta.
     if (l.spawns.has(callId)) {
       const m = String(text || '').match(/agentId:\s*([A-Za-z0-9_-]+)/);
-      if (m) l.aliases.set(m[1], callId);
+      const alias = end.agentId || (m && m[1]);
+      if (alias) l.aliases.set(alias, callId);
+      const chi = l.agents.find((a) => a.toolUseId === callId);
+      if (chi && (end.report || end.ok === false)) {
+        if (end.report) chi.report = end.report.slice(0, MAX_REPORT);
+        if (end.ok === false && text) chi.error = String(text).slice(0, 600);
+        this.settle(key, l);
+      }
       return;
     }
     // Quella di una ricerca nella memoria dice quali note ha trovato: sono quelle che
@@ -502,12 +557,22 @@ export class TaskStore {
    * quando. E' quello che fa dire alla sua scheda "fermo da 12 minuti senza toccare
    * niente" invece di lasciarlo scoprire dopo mezz'ora.
    */
-  usedTool(key: string, parent: string | null, tool: string, what = '') {
+  usedTool(key: string, parent: string | null, tool: string, what = '', input?: unknown, callId = '') {
     if (!parent) return;
     const l = this.of(key);
     const chi = l.agents.find((a) => a.toolUseId === parent);
     if (!chi) return;
     chi.tools = (chi.tools ?? 0) + 1;
+    // Il passo per la mappa, con le righe messe e tolte; il file conta quando riesce (vedi `answered`).
+    const d = editDelta(tool, input);
+    const steps = (chi.steps ??= []);
+    steps.push({ tool, what, ...(d && d.plus ? { plus: d.plus } : {}), ...(d && d.minus ? { minus: d.minus } : {}) });
+    if (steps.length > MAX_STEPS) steps.shift();
+    chi.stepsTotal = (chi.stepsTotal ?? 0) + 1;
+    if (d && callId) {
+      l.edits.set(callId, { parent, file: d.file, plus: d.plus, minus: d.minus });
+      while (l.edits.size > MAX_MEMO) l.edits.delete(l.edits.keys().next().value as string);
+    }
     // Lo strumento e il suo oggetto, crudi: le parole («Legge store.ts») le mette la
     // scheda nell'ufficio, nella lingua di chi guarda.
     chi.act = { tool, what };
@@ -638,6 +703,7 @@ export class TaskStore {
       ms?: number;
       summary?: string;
       ambient?: boolean;
+      error?: string;
     }
   ) {
     if (!id) return;
@@ -661,6 +727,7 @@ export class TaskStore {
     if (typeof d.ms === 'number') a.ms = d.ms;
     if (d.summary) a.summary = d.summary.slice(0, 600);
     if (d.ambient) a.ambient = true;
+    if (d.error) a.error = d.error.slice(0, 600);
     const st = cliStatus(d.status);
     if (st) a.status = st;
     this.settle(key, l);
@@ -682,11 +749,17 @@ export class TaskStore {
     // La scia e' dei passi di *questo* turno: al messaggio dopo riparte, sempre,
     // qualunque sia la sorgente della lista.
     l.trail = [];
-    // Gli aiutanti finiti erano del turno di prima, e se ne vanno con lui; quelli
-    // ancora al lavoro restano — lanciati in sottofondo, possono lavorare ben oltre
-    // la fine del turno che li ha chiamati, e sparire dall'ufficio mentre lavorano
-    // sarebbe una bugia.
-    l.agents = l.agents.filter((a) => !finished(a.status));
+    // Gli aiutanti restano per tutta la conversazione: la mappa serve a sapere cosa
+    // hanno fatto, e al messaggio dopo sparivano. Dei finiti si tengono gli ultimi
+    // MAX_DONE, coi passi accorciati; quelli al lavoro restano tutti. Si azzera con la
+    // conversazione (`clear`).
+    const done = l.agents.filter((a) => finished(a.status));
+    const via = new Set(done.slice(0, Math.max(0, done.length - MAX_DONE)));
+    l.agents = l.agents.filter((a) => !via.has(a));
+    for (const a of l.agents) {
+      if (finished(a.status) && a.steps && a.steps.length > DONE_STEPS) a.steps = a.steps.slice(-DONE_STEPS);
+    }
+
     const vivi = new Set(l.agents.map((a) => a.toolUseId).filter(Boolean));
     for (const k of [...l.spawns.keys()]) if (!vivi.has(k)) l.spawns.delete(k);
     for (const [alias, call] of [...l.aliases]) if (!vivi.has(call)) l.aliases.delete(alias);
@@ -887,6 +960,10 @@ export class TaskStore {
         ...(a.tools ? { tools: a.tools } : {}),
         ...(a.editedAt ? { editedAt: a.editedAt } : {}),
         ...(a.act && !finished(a.status) ? { act: { ...a.act } } : {}),
+        ...(a.steps?.length ? { steps: a.steps.slice(), stepsTotal: a.stepsTotal } : {}),
+        ...(a.files?.length ? { files: a.files.map((f) => ({ ...f })) } : {}),
+        ...(a.report ? { report: a.report } : {}),
+        ...(a.error && a.status === 'failed' ? { error: a.error } : {}),
       };
     };
     const walk = (parentId: string | null, depth: number) => {

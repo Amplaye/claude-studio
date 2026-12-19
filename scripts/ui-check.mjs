@@ -1677,6 +1677,167 @@ for (const surface of ['view', 'panel']) {
   if (fails.length === fails0) console.log('ui-check: la bozza resta alla sua conversazione');
 }
 
+// ---- l'orologio della cache, e il menu che la tiene calda ----
+//
+// Tre stati (calda, fredda, tenuta calda dal mod keepwarm), il menu che manda
+// /keepwarm in silenzio — niente messaggio tuo nel discorso — e la testata, a riposo
+// coi consumi e l'orologio accesi, che non deve sforare a nessuna larghezza.
+{
+  const fails0 = fails.length;
+  const t = (cond, msg) => !cond && fails.push('[cache] ' + msg);
+  const MIN = 60000;
+  const CTX = { project: 'x', limit: '1M', usage: {}, cards: [{ id: 'abc', shortId: 'abc', name: 'x', own: true, pct: 22, tokens: '220.0k' }] };
+  const open = async (w, surface = 'view') => {
+    const page = await browser.newPage({ viewport: { width: w, height: 600 }, colorScheme: 'dark' });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(url);
+    // postMessage arriva al giro dopo: senza la pausa si legge lo stato di prima
+    const post = async (m) => {
+      await page.evaluate((x) => window.postMessage(x, '*'), m);
+      await page.waitForTimeout(40);
+    };
+    await post({ k: 'hello', cwd: 'C:/x', project: 'x', cliVersion: '1', surface });
+    await post({ k: 'sid', id: 'abc' });
+    await post({ k: 'ctx', d: CTX });
+    return { page, post, errors };
+  };
+  const read = (page) =>
+    page.evaluate(() => {
+      const b = document.getElementById('cclock');
+      return {
+        shown: !b.hidden && b.offsetWidth > 0,
+        text: document.getElementById('ccT').textContent,
+        extra: document.getElementById('ccX').textContent,
+        state: b.dataset.state,
+        disabled: b.getAttribute('aria-disabled'),
+        label: b.getAttribute('aria-label') || '',
+        menu: !document.getElementById('ccMenu').hidden,
+        focused: document.activeElement?.textContent || '',
+        users: document.querySelectorAll('.msg.user').length,
+      };
+    });
+
+  const { page, post, errors } = await open(460);
+  const now = Date.now();
+  t(!(await read(page)).shown, 'the clock shows before anything is known about the cache');
+  await post({ k: 'cache', at: now - 18 * MIN, ttl: '1h', tokens: 180000 });
+  let r = await read(page);
+  t(r.shown && r.state === 'warm' && r.text === 'cache 42m', 'warm: ' + JSON.stringify(r));
+  t(/42 more min/.test(r.label), 'warm: the button has no spoken label: ' + r.label);
+  // 5 minuti con una chiave API: la stessa risposta di prima e' gia' fredda.
+  await post({ k: 'cache', at: now - 6 * MIN, ttl: '5m', tokens: 180000 });
+  r = await read(page);
+  t(r.state === 'cold' && r.text === 'cache cold' && r.disabled === 'true', 'cold on a 5m TTL: ' + JSON.stringify(r));
+  t(/180k tokens/.test(r.label) && /after the next message/.test(r.label), 'cold: the tooltip does not say the size and why it is off: ' + r.label);
+  await page.click('#cclock', { force: true }); // aria-disabled: Playwright non lo cliccherebbe
+  t(!(await read(page)).menu, 'cold: the menu opens anyway');
+  // Il ping del mod: expiresAt del motore resta indietro, warmUntil no.
+  const until = now + 3 * 60 * MIN;
+  await post({
+    k: 'cache', at: now - 2 * 60 * MIN, ttl: '1h', tokens: 180000,
+    kw: { on: true, until, nextPingAt: now + 50 * MIN, warmUntil: now + 55 * MIN, lastPing: { at: now - 5 * MIN, cache_read_input_tokens: 178000, cache_creation_input_tokens: 0, input_tokens: 10, output_tokens: 1 }, promptCache: { isWarm: false, expiresAt: now - 60 * MIN, ttl: '1h', recacheTokens: 180000 } },
+  });
+  const hhmm = await page.evaluate((ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, until);
+  r = await read(page);
+  t(r.state === 'kept' && r.text === 'warm until ' + hhmm && r.disabled === 'false', 'kept warm: ' + JSON.stringify(r));
+  await page.click('#cclock');
+  const status = await page.evaluate(() => [...document.querySelectorAll('#ccMenu .cc-st')].map((p) => p.textContent).join(' | '));
+  t(/Next ping/.test(status) && /178k tokens read/.test(status), 'kept warm: the menu does not say next and last ping: ' + status);
+  t(await page.evaluate(() => [...document.querySelectorAll('#ccMenu [role=menuitem]')].some((b) => b.textContent === 'Turn off')), 'kept warm: no way to turn it off');
+  await page.keyboard.press('Escape');
+  r = await read(page);
+  t(!r.menu && (await page.evaluate(() => document.activeElement.id)) === 'cclock', 'Escape does not close the menu back to the button');
+
+  // Il menu, da tastiera: giu' una volta = 2h, Invio.
+  await post({ k: 'cache', at: now - 18 * MIN, ttl: '1h', tokens: 180000, kw: null });
+  await page.focus('#cclock');
+  await page.keyboard.press('Enter');
+  r = await read(page);
+  t(r.menu && r.focused === 'Keep warm for 1h', 'the menu does not open on the first item: ' + JSON.stringify(r));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  r = await read(page);
+  const sent = await page.evaluate(() => (window.__sent || []).filter((m) => m.cmd === 'send'));
+  t(JSON.stringify(sent.at(-1)) === JSON.stringify({ cmd: 'send', text: '/keepwarm 2h' }), 'the menu did not send /keepwarm 2h: ' + JSON.stringify(sent));
+  t(!r.menu && r.users === 0, 'after the choice the menu stays open, or a message of yours appeared: ' + JSON.stringify(r));
+  // «Personalizza…»: un campo, 90m, Invio.
+  await page.click('#cclock');
+  await page.click('#ccMenu >> text=Custom…');
+  await page.keyboard.type('90m');
+  await page.keyboard.press('Enter');
+  const custom = await page.evaluate(() => (window.__sent || []).at(-1));
+  t(custom?.text === '/keepwarm 90m', 'custom duration not sent: ' + JSON.stringify(custom));
+  // Mentre lavora si toglie: la fila serve alla pillola dello stato.
+  await post({ k: 'busy', value: true });
+  t(!(await read(page)).shown, 'the clock stays in the header while it works');
+  await post({ k: 'busy', value: false });
+  // Conversazione nuova: l'orologio era di quella di prima.
+  await post({ k: 'reset' });
+  t(!(await read(page)).shown, 'the clock survives a reset');
+  t(errors.length === 0, 'JS errors: ' + errors.join(' | '));
+  await page.close();
+
+  // La testata a riposo con consumi e orologio, nelle tre facce, a ogni larghezza e in
+  // tutte e due le lingue: niente deve sforare, ne' tagliare la percentuale o l'orologio.
+  const bad = [];
+  const kept = { k: 'cache', at: now - 5 * MIN, ttl: '1h', tokens: 180000, kw: { on: true, until } };
+  const cold = { k: 'cache', at: now - 2 * 60 * MIN, ttl: '1h', tokens: 180000, kw: null };
+  const faces = [
+    ['view', '', 300, 1000, 10],
+    ['panel', '', 300, 1700, 20],
+    ['panel', '?office', 1001, 2900, 50],
+  ];
+  for (const [surface, q, from, to, step] of faces) {
+    const x = await open(from, surface);
+    if (q) {
+      await x.page.goto(url + q);
+      await x.page.waitForTimeout(900);
+      for (const m of [{ k: 'hello', cwd: 'C:/x', project: 'x', cliVersion: '1', surface }, { k: 'sid', id: 'abc' }, { k: 'ctx', d: CTX }]) await x.post(m);
+    }
+    for (const lang of ['en', 'it']) {
+      await x.post({ k: 'prefs', value: { lang } });
+      for (const c of [kept, cold]) {
+        await x.post(c);
+        for (let w = from; w <= to; w += step) {
+          await x.page.setViewportSize({ width: w, height: 600 });
+          await x.page.waitForTimeout(25);
+          const o = await x.page.evaluate(() => {
+            const top = document.querySelector('.top');
+            const b = document.getElementById('cclock');
+            const tok = document.getElementById('tok');
+            return { over: top.scrollWidth - top.clientWidth, cut: b.scrollWidth > b.clientWidth + 1, tok: tok.scrollWidth > tok.clientWidth + 1 };
+          });
+          const at = `${surface}${q} ${w}px ${lang} ${c.kw ? 'kept' : 'cold'}`;
+          if (o.over > 1) bad.push(`${at}: the header overflows by ${o.over}px`);
+          if (o.cut) bad.push(`${at}: the clock is clipped`);
+          if (o.tok) bad.push(`${at}: the context percentage is clipped`);
+        }
+        if (surface === 'view' && lang === 'en') {
+          for (const w of [340, 460]) {
+            await x.page.setViewportSize({ width: w, height: 600 });
+            await x.page.waitForTimeout(40);
+            await x.page.locator('.top').screenshot({ path: path.join(outDir, `preview-cache-${w}-${c.kw ? 'kept' : 'cold'}.png`) });
+          }
+        }
+      }
+    }
+    await x.page.close();
+  }
+  for (const b of bad.slice(0, 8)) fails.push('[cache widths] ' + b);
+  if (bad.length > 8) fails.push(`[cache widths] …and ${bad.length - 8} more`);
+  const wide = await open(1400, 'panel');
+  await wide.post(cold);
+  t((await read(wide.page)).extra === '· reread from scratch: 180k tokens', 'wide: the cold clock does not say the size');
+  await wide.page.locator('.top').screenshot({ path: path.join(outDir, 'preview-cache-wide-cold.png') });
+  await wide.post({ ...kept, at: Date.now() - 5 * MIN });
+  await wide.page.click('#cclock');
+  await wide.page.waitForTimeout(250);
+  await wide.page.screenshot({ path: path.join(outDir, 'preview-cache-wide-menu.png'), clip: { x: 0, y: 0, width: 1400, height: 300 } });
+  await wide.page.close();
+  if (fails.length === fails0) console.log('ui-check: cache clock ok');
+}
+
 // ---- the header at every sidebar width ----
 //
 // The one check the two fixed viewports above cannot make. A sidebar is whatever
@@ -1749,6 +1910,126 @@ for (const surface of ['view', 'panel']) {
   }
   await page.close();
   for (const b of bad.slice(0, 8)) fails.push('[office bar] ' + b);
+}
+
+// ---- la mappa degli agenti, nella chat vera ----
+//
+// Il bottone nel composer dice chi lavora e chi aspetta; chi finisce a mappa chiusa lo
+// dice una riga sopra il composer; la riga "Agent · …" in chat apre la mappa su
+// quell'agente; Consenti sulla riga risponde alla stessa domanda della scheda in chat;
+// Ferma e Trascrizione chiedono all'estensione. Le foto: dist/preview-agentmap-*.png.
+{
+  const fails0 = fails.length;
+  const t = (cond, msg) => !cond && fails.push('[mappa] ' + msg);
+  const ago = (min) => Date.now() - min * 60000;
+  const board = (agents) => ({ k: 'tasks', d: { S: { items: [], done: 0, total: 0, active: -1, busy: true, doing: '', agents } } });
+  const AGENTS = [
+    { id: 'a1', toolUseId: 'tu-1', parentId: null, depth: 1, title: 'Trova dove nasce il numero dei token', type: 'Explore', model: 'sonnet', status: 'in_progress', since: ago(4),
+      brief: 'Nel pannello consumi il numero dei token non torna con quello della CLI. Trova dove viene calcolato e se viene sommato due volte.',
+      steps: [{ tool: 'Grep', what: '"tokens" in src/' }, { tool: 'Read', what: 'meter.ts' }, { tool: 'Read', what: 'monitor.ts' }], stepsTotal: 3 },
+    { id: 'a2', toolUseId: 'tu-2', parentId: null, depth: 1, title: 'Sistema il crash all’avvio senza git', type: 'general-purpose', model: 'opus', status: 'in_progress', since: ago(12),
+      brief: 'All’avvio, se git manca dal PATH, l’estensione va in crash con ENOENT. Trova tutti i punti che lanciano git e aggiungi un test.',
+      steps: [{ tool: 'Read', what: 'session.ts' }, { tool: 'Edit', what: 'session.ts', plus: 12, minus: 3 }, { tool: 'Write', what: 'git-missing.test.ts', plus: 38 }, { tool: 'Bash', what: 'Run the unit tests' }], stepsTotal: 41,
+      files: [{ path: 'C:/x/src/engine/session.ts', plus: 12, minus: 3 }, { path: 'C:/x/test/git-missing.test.ts', plus: 38, minus: 0 }] },
+    { id: 'a3', toolUseId: 'tu-3', parentId: 'a2', depth: 2, title: 'Cerca altri punti che lanciano git', type: 'Explore', status: 'in_progress', since: ago(2), steps: [{ tool: 'Grep', what: "spawn('git' in src/" }] },
+    { id: 'a4', toolUseId: 'tu-4', parentId: null, depth: 1, title: 'Ripulisci i build vecchi', type: 'general-purpose', status: 'in_progress', since: ago(1), steps: [{ tool: 'Bash', what: 'ls dist out' }] },
+    { id: 'a5', toolUseId: 'tu-5', parentId: null, depth: 1, title: 'Controlla come preview.mjs monta le pagine', type: 'Explore', status: 'completed', ms: 220000,
+      summary: 'Monta le pagine.', report: 'preview.mjs legge **webview/chat.html** e sostituisce i segnaposto.\n\nNon c’e’ un server: le pagine si aprono da file://.' },
+  ];
+  for (const w of [340, 900]) {
+    const page = await browser.newPage({ viewport: { width: w, height: 760 }, colorScheme: 'dark' });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(url);
+    const post = async (m) => {
+      await page.evaluate((x) => window.postMessage(x, '*'), m);
+      await page.waitForTimeout(40);
+    };
+    const lastSent = () => page.evaluate(() => (window.__sent || []).at(-1));
+    await post({ k: 'hello', cwd: 'C:/x', project: 'x', cliVersion: '1', surface: w > 600 ? 'panel' : 'view' });
+    // Nella scheda la colonna del contesto si prende 300px: spenta, la chat e' larga e la mappa sta su due colonne.
+    if (await page.evaluate(() => document.body.classList.contains('rail-on'))) await page.click('#btnCtx');
+    await post({ k: 'prefs', value: { lang: 'it' } });
+    await post({ k: 'sid', id: 'S' });
+    await post({ k: 'busy', value: true });
+    await post({ k: 'user', text: 'Il crash senza git e i token che non tornano: lancia degli agenti e sistemali.' });
+    for (const a of AGENTS.filter((x) => !x.parentId)) await post({ k: 'tool_start', id: a.toolUseId, name: 'Agent', input: { description: a.title, prompt: a.brief || a.title, subagent_type: a.type } });
+    t(await page.isHidden('.am-pill'), 'il bottone degli agenti c’e’ prima che ci sia un agente');
+    await post(board(AGENTS));
+    t((await page.textContent('.am-pill')).includes('4 al lavoro'), 'il bottone non dice quanti lavorano: ' + (await page.textContent('.am-pill')));
+    // Un agente chiede un permesso: il bottone lo dice, la scheda in chat c'e' come sempre.
+    await post({ k: 'ask', id: 'ask-a4', kind: 'tool', tool: 'Bash', title: 'Claude wants to run a command', detail: 'rm -rf dist out/', canAlways: false, agentId: 'a4' });
+    t((await page.textContent('.am-pill')).includes('1 aspetta te'), 'il bottone non dice chi aspetta: ' + (await page.textContent('.am-pill')));
+    t(await page.isVisible('.perm[data-kind="tool"]'), 'la scheda del permesso in chat non c’e’ piu’');
+    // Uno finisce a mappa chiusa: l'avviso sopra il composer.
+    await post(board(AGENTS.map((a) => (a.id === 'a1' ? { ...a, status: 'completed', ms: 260000, report: 'Il numero viene da result.modelUsage, sommato due volte in meter.ts:88.' } : a))));
+    t(await page.isVisible('.am-toast'), 'chi finisce a mappa chiusa non lo dice nessuno');
+    t(/Ha finito: Trova dove nasce/.test(await page.textContent('.am-toast')), 'l’avviso non dice chi ha finito: ' + (await page.textContent('.am-toast')));
+    const toastAbove = await page.evaluate(() => document.querySelector('.am-toast').getBoundingClientRect().bottom <= document.getElementById('composer').getBoundingClientRect().top + 1);
+    t(toastAbove, 'l’avviso non sta sopra il composer');
+    await page.screenshot({ path: path.join(outDir, `preview-agentmap-${w}-closed.png`) });
+
+    // La riga "Agent · …" in chat apre la mappa su quell'agente.
+    await page.click('.msg.tool[data-tool="Agent"].on-map >> nth=1');
+    await page.waitForTimeout(80);
+    t(await page.isVisible('.am-sheet'), 'la riga Agent in chat non apre la mappa');
+    t(/Sistema il crash/.test(await page.textContent('.am-cardview .am-title')), 'la riga Agent non apre la scheda di quell’agente');
+    t(/ultimi 3 di 40/.test(await page.textContent('.am-cardview')), 'la scheda non dice quanti passi sono tenuti su quanti');
+    t(await page.isHidden('.am-toast'), 'a mappa aperta l’avviso resta li’');
+    await page.click('.am-cardview .am-fold[data-k="fold:steps:a2"]');
+    await page.screenshot({ path: path.join(outDir, `preview-agentmap-${w}-card.png`) });
+    // Ferma e Trascrizione chiedono all'estensione.
+    await page.click('.am-cardview .am-stop');
+    const stop = await lastSent();
+    t(stop && stop.cmd === 'stopAgent' && stop.id === 'a2', 'Ferma non chiede di fermare quell’agente: ' + JSON.stringify(stop));
+    await page.click('.am-cardview .am-transcript');
+    const want = await lastSent();
+    t(want && want.cmd === 'agentLog' && want.id === 'a2', 'la trascrizione non viene chiesta: ' + JSON.stringify(want));
+    await post({ k: 'agent_log', id: 'a2', items: [{ text: 'Parto da **session.ts**: il crash viene dallo spawn di git.' }, { tool: 'Bash', what: 'npm test -- session', out: 'FAIL test/session.test.ts', bad: true }] });
+    t((await page.locator('.am-tview .am-msg-agent strong').count()) === 1, 'la trascrizione non e’ scritta come la chat');
+    t((await page.locator('.am-tview .am-out').count()) === 1, 'la trascrizione perde l’esito dello strumento');
+    await page.screenshot({ path: path.join(outDir, `preview-agentmap-${w}-transcript.png`) });
+    // Se ne tengono le ultime 5 aperte: la sesta si porta via la piu' vecchia.
+    for (let i = 1; i <= 5; i++) await post({ k: 'agent_log', id: 'x' + i, items: [{ text: 'altro ' + i }] });
+    t((await page.locator('.am-tview .am-msg-agent strong').count()) === 0, 'le trascrizioni aperte si tengono tutte, senza tetto');
+    await post({ k: 'agent_log', id: 'a2', items: [{ text: 'Parto da **session.ts**.' }] });
+
+
+    // Esc torna indietro fino a chiudere, e Esc non ferma il turno mentre la mappa e' aperta.
+    // Stretto: trascrizione → scheda → mappa → chiusa. Largo la scheda sta di fianco alla mappa: un passo in meno.
+    for (let i = 0; i < (w > 600 ? 2 : 3); i++) await page.keyboard.press('Escape');
+    await page.waitForTimeout(60);
+    t(await page.isHidden('.am-sheet'), 'Esc non richiude la mappa');
+    t(!((await page.evaluate(() => window.__sent || [])).some((m) => m.cmd === 'interrupt')), 'Esc sulla mappa ha fermato il turno');
+
+    // Dal bottone: la mappa, l'albero, e Consenti sulla riga di chi aspetta.
+    await page.click('.am-pill');
+    await page.waitForTimeout(80);
+    // Visti (la mappa e' gia' stata aperta dopo che a1 ha finito): stanno piegati con a5.
+    t(/2 finiti prima/.test(await page.textContent('.am-maplist')), 'i finiti non stanno piegati sotto «finiti prima»: ' + (await page.textContent('.am-maplist')).slice(0, 200));
+    t((await page.locator('.am-li .am-tree .am-row[data-id="a3"]').count()) === 1, 'l’agente di un agente non sta sotto chi l’ha lanciato');
+    await page.screenshot({ path: path.join(outDir, `preview-agentmap-${w}-open.png`) });
+    if (w > 600) await page.click('.am-row[data-id="a2"]'); // largo, la scheda di a4 e' gia' aperta di fianco: la domanda sta li'
+    const before = await page.evaluate(() => [...document.querySelectorAll('.am-row')].map((r) => r.dataset.id).join());
+    await page.click('.am-ask-row .am-allow');
+    const allow = await lastSent();
+    t(allow && allow.cmd === 'answer' && allow.id === 'ask-a4' && allow.choice === 'allow', 'Consenti sulla riga non risponde alla domanda della chat: ' + JSON.stringify(allow));
+    await post({ k: 'ask_done', id: 'ask-a4', ok: true, label: 'Allowed' });
+    t(await page.isVisible('.perm.resolved.ok .verdict'), 'la scheda in chat non si chiude quando risponde la mappa');
+    t(!(await page.locator('.am-ask-row').count()), 'la riga chiede ancora dopo la risposta');
+    // Mentre la mappa e' aperta le righe non cambiano posto, nemmeno se uno finisce.
+    await post(board(AGENTS.map((a) => (a.id === 'a1' ? { ...a, status: 'completed', ms: 260000 } : a.id === 'a4' ? { ...a, status: 'completed', ms: 70000, summary: 'Fatto' } : a))));
+    const after = await page.evaluate(() => [...document.querySelectorAll('.am-row')].map((r) => r.dataset.id).join());
+    t(before === after, 'a mappa aperta le righe hanno cambiato posto: ' + before + ' → ' + after);
+    // Il rosso: uno fallito a mappa chiusa.
+    await page.keyboard.press('Escape');
+    await post(board(AGENTS.map((a) => (a.id === 'a2' ? { ...a, status: 'failed', error: 'Chromium non è installato.' } : a))));
+    t((await page.getAttribute('.am-pill', 'data-state')) === 'failed' || (await page.textContent('.am-pill')).includes('fallito'), 'un agente fallito non accende il bottone: ' + (await page.textContent('.am-pill')));
+    t(/Si è fermato/.test(await page.textContent('.am-toast')), 'l’avviso non dice che si e’ fermato: ' + (await page.textContent('.am-toast')));
+    t(!errors.length, 'errori JS: ' + errors.join(' | '));
+    await page.close();
+  }
+  if (fails.length === fails0) console.log('ui-check: la mappa degli agenti risponde, foto in dist/preview-agentmap-*.png');
 }
 
 await browser.close();

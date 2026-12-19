@@ -3,9 +3,10 @@
 // here — the list for the dropdown, and the redraw of an entire conversation as the
 // same events the webview would receive live.
 import * as fs from 'node:fs';
-import { getSessionMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { HistoryItem, Wire } from '../engine/protocol';
+import { getSessionMessages, getSubagentMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { AgentLogItem, HistoryItem, Wire } from '../engine/protocol';
 import { planName, savedPlanPath } from './planReady';
+import { stepOf } from '../tasks/steps';
 
 export async function recentSessions(cwd: string, limit = 24): Promise<HistoryItem[]> {
   try {
@@ -34,6 +35,44 @@ export async function replaySession(id: string, cwd: string): Promise<Wire[]> {
   }
 }
 
+/** Le righe della trascrizione di un agente che si mandano: le ultime. */
+const MAX_LOG = 300;
+
+/**
+ * La trascrizione di un agente, per la mappa: quello che ha scritto e gli strumenti
+ * col loro esito accorciato. Il compito (il primo messaggio) la mappa lo ha gia'.
+ * Vuota se la CLI non l'ha ancora scritta o non la trova.
+ */
+export async function subagentLog(sessionId: string, agentId: string, cwd: string): Promise<AgentLogItem[]> {
+  let msgs: SessionMessage[];
+  try {
+    msgs = await getSubagentMessages(sessionId, agentId, { dir: cwd });
+  } catch {
+    return [];
+  }
+  const out: AgentLogItem[] = [];
+  const calls = new Map<string, Extract<AgentLogItem, { tool: string }>>();
+  for (const m of msgs) {
+    const content = (m.message as any)?.content;
+    if (!Array.isArray(content)) continue;
+    for (const b of content as any[]) {
+      if (m.type === 'assistant' && b?.type === 'text' && String(b.text || '').trim()) out.push({ text: String(b.text) });
+      else if (m.type === 'assistant' && b?.type === 'tool_use') {
+        const it = stepOf(String(b.name || ''), b.input);
+        calls.set(b.id, it);
+        out.push(it);
+      } else if (m.type === 'user' && b?.type === 'tool_result') {
+        const it = calls.get(b.tool_use_id);
+        if (!it) continue;
+        const text = flatten(b.content).trim();
+        if (text) it.out = text.length > 1500 ? text.slice(0, 1500) + '\n…' : text;
+        if (b.is_error) it.bad = true;
+      }
+    }
+  }
+  return out.slice(-MAX_LOG);
+}
+
 /**
  * "/rewind" sulla conversazione: quello che c'era prima del messaggio `uuid`, e il
  * punto da cui riprenderla (`at`, l'ultimo prima di lui; '' = era il primo).
@@ -55,7 +94,13 @@ export async function replayUntil(
   return { at: msgs[i - 1]?.uuid ?? '', past: toWire(msgs.slice(0, i)) };
 }
 
-function toWire(msgs: SessionMessage[]): Wire[] {
+/**
+ * Righe della trascrizione che non sono parole tue: l'avvertenza che la CLI mette prima
+ * di ogni comando locale, e /keepwarm con la sua risposta (dal vivo non si vedono).
+ */
+const NOT_SAID = /^\s*(<local-command-caveat>|<command-name>\/?keepwarm<\/command-name>|<local-command-stdout>\[keepwarm\])/;
+
+export function toWire(msgs: SessionMessage[]): Wire[] {
   const out: Wire[] = [];
   /** Le ExitPlanMode di questa conversazione, con quello che si portavano dietro. */
   const exits = new Map<string, Record<string, unknown>>();
@@ -66,7 +111,7 @@ function toWire(msgs: SessionMessage[]): Wire[] {
 
     if (m.type === 'user') {
       if (typeof content === 'string') {
-        if (content.trim()) out.push({ k: 'user', text: content });
+        if (content.trim() && !NOT_SAID.test(content)) out.push({ k: 'user', text: content });
         continue;
       }
       if (!Array.isArray(content)) continue;
@@ -74,7 +119,7 @@ function toWire(msgs: SessionMessage[]): Wire[] {
         .filter((b: any) => b?.type === 'text')
         .map((b: any) => b.text)
         .join('\n');
-      if (said.trim()) out.push({ k: 'user', text: said });
+      if (said.trim() && !NOT_SAID.test(said)) out.push({ k: 'user', text: said });
       for (const b of content as any[]) {
         if (b?.type !== 'tool_result') continue;
         const text = flatten(b.content);
@@ -89,6 +134,8 @@ function toWire(msgs: SessionMessage[]): Wire[] {
     }
 
     if (m.type !== 'assistant' || !Array.isArray(content)) continue;
+    // La risposta sintetica di /keepwarm, se la trascrizione la tiene: e' stato, non discorso.
+    if ((m.message as any)?.model === '<synthetic>' && content.some((b: any) => String(b?.text ?? '').includes('[keepwarm] {'))) continue;
     (content as any[]).forEach((b, i) => {
       if (b?.type === 'tool_use') {
         if (b.name === 'ExitPlanMode') exits.set(b.id, b.input ?? {});

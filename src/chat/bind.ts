@@ -60,6 +60,8 @@ export function bindWebview(
     contextCss: 'context.css',
     tasksCss: 'tasks.css',
     chatCss: 'chat.css',
+    agentmapCss: 'agentmap.css',
+    agentmapJs: 'agentmap.js',
     roomCss: 'room.css',
     officeCss: 'office.css',
     skinsCss: 'skins.css',
@@ -124,7 +126,8 @@ export function bindWebview(
         if (kind === 'panel' && monitor && !ctxSub) {
           ctxSub = monitor.subscribe((d) => void webview.postMessage({ k: 'ctx', d } as CtxToChat));
         }
-        if (kind === 'panel' && !taskSub) {
+        // Anche nella barra laterale: la mappa degli agenti sta nella chat, in tutte e due le facce.
+        if (!taskSub) {
           taskSub = tasks.subscribe((d) => void webview.postMessage({ k: 'tasks', d } as CtxToChat));
         }
         return;
@@ -214,6 +217,12 @@ export function bindWebview(
         return;
       case 'copy':
         void vscode.env.clipboard.writeText(m.text);
+        return;
+      case 'stopAgent':
+        chat.stopAgent(m.id);
+        return;
+      case 'agentLog':
+        void chat.agentLog(m.id, surface);
         return;
       // ---- what the context column sends ----
       case 'refresh':

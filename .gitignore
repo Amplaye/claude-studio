@@ -20,3 +20,6 @@ media/ionicons-studio.woff2
 
 # le misure del banco di prova: nascono in locale, non appartengono al repo
 .bench/
+
+# copia dei tipi che il motore rigenera da solo a ogni caricamento del mod (1,3 MB)
+mod/*/.claude-plugin/types/

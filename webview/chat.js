@@ -63,6 +63,160 @@
     box.title = t('top.tokens', { tokens: card.tokens, limit: lastCtx.limit || '', pct: pct });
   }
 
+  // ---------- l'orologio della cache ----------
+  //
+  // La cache del prompt dura un'ora in abbonamento (5 minuti con una chiave API):
+  // finche' e' calda il prossimo messaggio rilegge la conversazione per una frazione
+  // del prezzo, scaduta la riscrive da capo. Qui si vede quanto manca, e il menu la
+  // tiene calda piu' a lungo col mod keepwarm (mod/keepwarm), mandando /keepwarm in
+  // silenzio: il controller lo gira al mod senza che entri nel discorso.
+
+  /** L'ultimo quadro {k:'cache'} della conversazione: lo fonde il controller. */
+  let cache = null;
+  let ccTimer = 0;
+  const TTL_MS = { '5m': 300000, '1h': 3600000 };
+  const hhmm = (ms) => {
+    const d = new Date(ms);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  };
+
+  /** Lo stato dell'orologio adesso, o null se non si sa ancora niente. */
+  function cacheNow(now) {
+    if (!cache || !mySid) return null;
+    const kw = cache.kw || null;
+    const pc = (kw && kw.promptCache) || {};
+    const ttl = TTL_MS[pc.ttl || cache.ttl] || TTL_MS['1h'];
+    // Il motore non sposta expiresAt dopo un ping del mod: vale la piu' lontana delle tre.
+    const exp = Math.max(cache.at ? cache.at + ttl : 0, pc.expiresAt || 0, (kw && kw.warmUntil) || 0);
+    if (!exp) return null;
+    const state = kw && kw.on ? 'kept' : now < exp ? 'warm' : 'cold';
+    return { state, exp, size: fmtTokens(cache.tokens || pc.recacheTokens || 0), kw };
+  }
+
+  /** Perche' keepwarm si e' fermato, se non l'hai spento tu e non e' finito il tempo. */
+  const ccStopped = (kw) => (kw && kw.stopped && kw.stopped !== 'off' && kw.stopped !== 'until' ? kw.stopped : '');
+
+  function paintCache() {
+    const b = $('cclock');
+    if (!b) return;
+    clearTimeout(ccTimer);
+    const now = Date.now();
+    const v = cacheNow(now);
+    b.hidden = !v;
+    if (!v) return closeCacheMenu(false);
+    const min = Math.max(1, Math.ceil((v.exp - now) / 60000));
+    // Due etichette, la lunga e la corta: quale si vede lo decide la larghezza (chat.css).
+    const vars = { min, time: hhmm(v.state === 'kept' ? v.kw.until : v.exp), tokens: v.size };
+    $('ccT').textContent = t('cache.' + v.state, vars);
+    $('ccS').textContent = t('cache.' + v.state + '.short', vars);
+    let tip = t('cache.' + v.state + '.tip', vars);
+    // In largo la fredda dice anche quanto costa: nello stretto resta nel suggerimento.
+    $('ccX').textContent = v.state === 'cold' ? t('cache.coldSize', { tokens: v.size }) : '';
+    if (ccStopped(v.kw)) tip += ' ' + t('cache.st.stopped', { why: ccStopped(v.kw) });
+    b.dataset.state = v.state;
+    b.querySelector('use').setAttribute('href', '#ion-' + { kept: 'flame', warm: 'hourglass', cold: 'snow' }[v.state]);
+    b.title = tip;
+    b.setAttribute('aria-label', tip);
+    // Fredda e spenta: accenderla pagherebbe la riscrittura intera, e il mod si spegnerebbe da solo.
+    b.setAttribute('aria-disabled', String(v.state === 'cold'));
+    if (v.state === 'cold') closeCacheMenu(false);
+    else ccTimer = setTimeout(paintCache, 30000);
+  }
+
+  const ccMenu = $('ccMenu');
+  /** Le righe di stato in cima al menu. */
+  function cacheStatus(v) {
+    const kw = v.kw;
+    const out = [];
+    if (v.state === 'kept') {
+      out.push(t('cache.st.kept', { time: hhmm(kw.until) }));
+      if (kw.nextPingAt) out.push(t('cache.st.next', { time: hhmm(kw.nextPingAt) }));
+    } else out.push(t('cache.st.warm', { time: hhmm(v.exp), tokens: v.size }));
+    if (kw && kw.lastPing) {
+      out.push(t('cache.st.last', { time: hhmm(kw.lastPing.at), tokens: fmtTokens(kw.lastPing.cache_read_input_tokens || 0) }));
+    }
+    if (ccStopped(kw)) out.push(t('cache.st.stopped', { why: ccStopped(kw) }));
+    return out;
+  }
+
+  function openCacheMenu() {
+    const btn = $('cclock');
+    const v = cacheNow(Date.now());
+    if (!v || v.state === 'cold') return;
+    ccMenu.replaceChildren();
+    ccMenu.setAttribute('aria-label', t('cache.menu'));
+    for (const line of cacheStatus(v)) ccMenu.append(el('p', 'cc-st', line));
+    const item = (label, fn, cls) => {
+      const it = el('button', 'sel-opt' + (cls ? ' ' + cls : ''));
+      it.type = 'button';
+      it.setAttribute('role', 'menuitem');
+      it.append(el('span', 'opt-label', label));
+      it.addEventListener('click', fn);
+      ccMenu.append(it);
+    };
+    for (const h of [1, 2, 4, 8]) item(t('cache.for', { n: h }), () => keepwarm(h + 'h'));
+    item(t('cache.custom'), customCache);
+    if (v.kw && v.kw.on) item(t('cache.off'), () => keepwarm('off'), 'cc-off');
+    ccMenu.hidden = false;
+    // Sotto il bottone, ma dentro la testata: nello stretto si sposta a sinistra.
+    const room = btn.parentElement.clientWidth - ccMenu.offsetWidth - 8;
+    ccMenu.style.setProperty('left', Math.max(8, Math.min(btn.offsetLeft, room)) + 'px');
+    btn.setAttribute('aria-expanded', 'true');
+    ccMenu.querySelector('[role=menuitem]').focus();
+  }
+
+  function closeCacheMenu(focus) {
+    if (!ccMenu || ccMenu.hidden) return;
+    ccMenu.hidden = true;
+    $('cclock').setAttribute('aria-expanded', 'false');
+    if (focus) $('cclock').focus();
+  }
+
+  /** In silenzio: e' il controller a girarlo al mod, nel discorso non entra. */
+  function keepwarm(arg) {
+    vscode.postMessage({ cmd: 'send', text: '/keepwarm ' + arg });
+    closeCacheMenu(true);
+  }
+
+  /** «Personalizza…» diventa un campo: 90m, 3h, 1.5h (le stesse durate che legge il mod). */
+  function customCache(e) {
+    const f = el('input', 'cc-in');
+    f.type = 'text';
+    f.placeholder = t('cache.customPh');
+    f.setAttribute('aria-label', t('cache.customLabel'));
+    e.currentTarget.replaceWith(f);
+    f.focus();
+    f.addEventListener('keydown', (k) => {
+      if (k.key !== 'Enter') return;
+      k.preventDefault();
+      const d = f.value.trim().toLowerCase().replace(/\s+/g, '');
+      if (/^\d+(\.\d+)?(m|min|h)?$/.test(d) && parseFloat(d) > 0) keepwarm(d);
+      else f.classList.add('bad');
+    });
+  }
+
+  $('cclock').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.currentTarget.getAttribute('aria-disabled') === 'true') return;
+    if (ccMenu.hidden) openCacheMenu();
+    else closeCacheMenu(true);
+  });
+  // Le frecce fra le voci, Esc chiude e torna al bottone, Tab esce.
+  ccMenu.addEventListener('keydown', (e) => {
+    const items = [...ccMenu.querySelectorAll('[role=menuitem], .cc-in')];
+    const at = items.indexOf(document.activeElement);
+    const go = (i) => (e.preventDefault(), items[(i + items.length) % items.length].focus());
+    if (e.key === 'ArrowDown') go(at + 1);
+    else if (e.key === 'ArrowUp') go(at - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(items.length - 1);
+    else if (e.key === 'Escape') (e.preventDefault(), closeCacheMenu(true));
+    else if (e.key === 'Tab') closeCacheMenu(false);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (!ccMenu.hidden && !ccMenu.contains(e.target) && !$('cclock').contains(e.target)) closeCacheMenu(false);
+  });
+
   /**
    * La striscia delle conversazioni di questa scheda.
    *
@@ -1026,7 +1180,9 @@
     node._ico = ic;
     node._body = body;
     // If you're the one opening or closing the card, the result stops meddling with it.
-    sum.addEventListener('click', () => {
+    sum.addEventListener('click', (e) => {
+      // La riga di un agente che la mappa conosce porta alla sua scheda, non si apre qui.
+      if ((name === 'Task' || name === 'Agent') && openAgentOf(id)) return e.preventDefault();
       node._touched = true;
     });
 
@@ -2101,9 +2257,16 @@
         // primo quadro dei consumi che arriva, con l'id nuovo.
         mySid = '';
         paintTok();
+        cache = null;
+        paintCache();
         blocks.clear();
         tools.clear();
         asks.clear();
+        agentAsks.clear();
+        agentLogs.clear();
+        agentBoard = null;
+        if (agentMap.isOpen()) agentMap.open({ kind: 'closed' });
+        paintAgents();
         plansShown.clear();
         waiting = null;
         stepsN = 0;
@@ -2177,6 +2340,19 @@
       case 'tasks':
         rail.renderTasks(m.d);
         if (window.OFFICE) window.OFFICE.renderTasks(m.d);
+        agentBoards = m.d || {};
+        agentBoard = agentBoards[mySid] || null;
+        paintAgents();
+        break;
+      // La trascrizione di un agente, chiesta aprendola: vuota = non c'e' ancora, restano i passi.
+      case 'agent_log':
+        if (m.items && m.items.length) {
+          // Le ultime aperte e basta: una trascrizione e' lunga, e restavano tutte fino al cambio di conversazione.
+          agentLogs.delete(m.id);
+          agentLogs.set(m.id, m.items);
+          for (const k of agentLogs.keys()) if (agentLogs.size > MAX_AGENT_LOGS) agentLogs.delete(k);
+        }
+        paintAgents();
         break;
       case 'commands':
         commands = m.items || [];
@@ -2208,8 +2384,13 @@
         hideWaiting();
         askCard(m);
         activity('act.asking');
+        if (m.agentId) {
+          agentAsks.set(m.id, { agentId: m.agentId, tool: m.tool, title: m.title, detail: m.detail });
+          paintAgents();
+        }
         break;
       case 'ask_done':
+        if (agentAsks.delete(m.id)) paintAgents();
         askDone(m);
         if (busy && !bulk) showWaiting();
         break;
@@ -2233,6 +2414,9 @@
         vscode.setState(Object.assign({}, vscode.getState() || {}, { sid: m.id || '' }));
         mySid = m.id || '';
         paintTok();
+        paintCache();
+        agentBoard = agentBoards[mySid] || null;
+        paintAgents();
         // La conversazione su cui la faccia e' appena passata sa adesso il suo id: se
         // aveva una bozza messa da parte, e tu non hai ancora scritto niente, torna.
         if (draftAtSid && mySid) {
@@ -2359,6 +2543,10 @@
         break;
       case 'neighbours':
         paintNeighbours(m.items || []);
+        break;
+      case 'cache':
+        cache = m;
+        paintCache();
         break;
       case 'turn_end':
         blocks.clear();
@@ -4277,6 +4465,11 @@
     if (e.defaultPrevented || e.isComposing) return;
 
     if (e.key === 'Escape') {
+      if (agentMap.isOpen()) {
+        e.preventDefault();
+        agentMap.back();
+        return;
+      }
       if (!cfg.hidden) {
         e.preventDefault();
         toggleCfg(false);
@@ -4349,6 +4542,85 @@
   // the same, ctxpanel.js: two places, one single panel.
   const rail = window.CtxPanel($('rail'), (m) => vscode.postMessage(m));
 
+  // ---------- the agent map ----------
+  // Il bottone nel composer apre la mappa sopra la chat (agentmap.js). I dati sono la
+  // lista degli agenti di questa conversazione (tasks/store.ts) piu' due cose che lo
+  // store non sa: chi aspetta un permesso (le domande col loro agentId) e le
+  // trascrizioni, chieste quando le apri.
+  const amRoot = el('div');
+  document.querySelector('.chatcol').append(amRoot);
+  /** Le domande aperte che vengono da un agente, per id della domanda. */
+  const agentAsks = new Map();
+  /** Le trascrizioni arrivate, per agente: le ultime MAX_AGENT_LOGS aperte. */
+  const agentLogs = new Map();
+  const MAX_AGENT_LOGS = 5;
+
+  /** L'ultima bacheca intera, e quella di questa conversazione. */
+  let agentBoards = {};
+  let agentBoard = null;
+  const agentMap = window.AgentMap(amRoot, {
+    md: (text) => markdown(text),
+    onAction(kind, id, text) {
+      if (kind === 'allow' || kind === 'deny') {
+        // La stessa risposta della scheda in chat: la domanda e' una, vince chi risponde prima.
+        for (const [askId, q] of agentAsks) {
+          if (q.agentId !== id) continue;
+          agentAsks.delete(askId);
+          vscode.postMessage({ cmd: 'answer', id: askId, choice: kind });
+          break;
+        }
+        paintAgents();
+      } else if (kind === 'stop') vscode.postMessage({ cmd: 'stopAgent', id });
+      else if (kind === 'copy') vscode.postMessage({ cmd: 'copy', text: text || '' });
+    },
+    onTranscript: (id) => vscode.postMessage({ cmd: 'agentLog', id }),
+  });
+  composer.insertBefore(agentMap.pill, $('btnAttach'));
+  composer.before(agentMap.toast);
+
+  function paintAgents() {
+    const d = agentBoard;
+    const asks = [...agentAsks.values()];
+    const agents = ((d && d.agents) || [])
+      .filter((a) => !a.ambient)
+      .map((a) => {
+        const q = a.status === 'in_progress' || a.status === 'pending' ? asks.find((x) => x.agentId === a.id) : null;
+        // La riga "Agent · …" in chat si apre sulla mappa: lo si dice a chi ci passa sopra.
+        const card = a.toolUseId && tools.get(a.toolUseId);
+        if (card && !card.classList.contains('on-map')) {
+          card.classList.add('on-map');
+          card.querySelector('summary').title = t('am.openMap');
+        }
+        return {
+          id: a.id,
+          parentId: a.parentId,
+          title: a.title,
+          type: a.type,
+          model: a.model,
+          status: q ? 'waiting' : a.status,
+          since: a.since,
+          ms: a.ms,
+          brief: a.brief,
+          steps: a.steps,
+          stepsTotal: a.stepsTotal,
+          files: (a.files || []).map((f) => ({ ...f, path: shortPath(f.path) })),
+          summary: a.report || a.summary,
+          error: a.error,
+          ...(q ? { ask: { tool: q.tool, what: q.detail || q.title } } : {}),
+          ...(agentLogs.has(a.id) ? { transcript: agentLogs.get(a.id) } : {}),
+        };
+      });
+    agentMap.render({ session: { busy: !!(d && d.busy) }, agents });
+  }
+
+  /** La riga "Agent · …" in chat: se la mappa conosce quell'agente, lo apre li'. */
+  function openAgentOf(toolUseId) {
+    const a = ((agentBoard && agentBoard.agents) || []).find((x) => x.toolUseId === toolUseId);
+    if (!a) return false;
+    agentMap.open({ kind: 'card', id: a.id });
+    return true;
+  }
+
   function showRail(on) {
     document.body.classList.toggle('rail-on', on);
     $('btnCtx').classList.toggle('on', on);
@@ -4368,6 +4640,7 @@
   window.I18N.onChange(() => {
     paintCfg();
     setBusy(busy);
+    paintCache();
     // The empty state is ours to redraw; a conversation in progress isn't.
     if (emptyBox) showEmpty();
     const label = waiting && waiting.querySelector('.pulse-label');

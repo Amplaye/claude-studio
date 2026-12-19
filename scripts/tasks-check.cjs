@@ -413,8 +413,9 @@ async function live(tab, side) {
 
   // ---- the second message: the helpers of the turn before make room ----------
   //
-  // The ones that finished belonged to the turn before and go with it; the new one
-  // has to arrive, and be ticked off when it is done.
+  // The ones that finished stay for the whole conversation (the map folds them); the
+  // new one has to arrive, and be ticked off when it is done.
+
   const before = seen().length;
   const ok2 = await turn('Lancia un altro sub-agent Explore che dica quante righe ha LICENSE.');
   const after = seen().slice(before).filter(Boolean);
@@ -520,6 +521,92 @@ async function live(tab, side) {
 }
 
 /**
+ * I permessi, sul controller vero: la domanda di un agente porta il suo id (e' cosi'
+ * che la mappa mette Consenti/Nega sulla sua riga), la riga e la scheda in chat
+ * rispondono alla stessa promessa e vince la prima, e in Yolo uno strumento passa da
+ * solo mentre una domanda vera (AskUserQuestion) si fa lo stesso.
+ */
+async function permissions() {
+  const esbuild = require('esbuild');
+  // Dentro il progetto, perche' il bundle trovi l'SDK in node_modules.
+  const out = path.join(root, 'node_modules', '.cache', `cs-asks-${process.pid}.cjs`);
+  esbuild.buildSync({
+    entryPoints: [path.join(root, 'src', 'chat', 'controller.ts')],
+    bundle: true,
+    outfile: out,
+    platform: 'node',
+    format: 'cjs',
+    external: ['vscode', '@anthropic-ai/claude-agent-sdk'],
+    logLevel: 'warning',
+  });
+  let ChatController;
+  try {
+    ({ ChatController } = require(out));
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+  const c = new ChatController(ctx);
+  const got = [];
+  c.attach({ kind: 'panel', post: (e) => got.push(e) });
+  const signal = () => new AbortController().signal;
+  const asked = (id) => got.filter((e) => e.k === 'ask' && e.id === id);
+
+  // Ask: la domanda di un agente arriva alla pagina col suo id.
+  c.mode = 'default';
+  const p1 = c.ask({ id: 'tu-x', tool: 'Bash', input: { command: 'rm -rf dist' }, signal: signal(), agentId: 'a7f3' });
+  t(asked('tu-x')[0] && asked('tu-x')[0].agentId === 'a7f3', 'la domanda di un agente non dice chi la fa: ' + JSON.stringify(asked('tu-x')));
+  // Consenti dalla riga della mappa, poi Nega dalla scheda in chat: e' la stessa domanda.
+  c.answer('tu-x', 'allow');
+  c.answer('tu-x', 'deny');
+  const r1 = await p1;
+  t(r1.behavior === 'allow', 'la seconda risposta ha cambiato la prima: ' + JSON.stringify(r1));
+  t(got.filter((e) => e.k === 'ask_done' && e.id === 'tu-x').length === 1, 'una domanda sola si e’ chiusa due volte');
+
+  // Yolo confermato dalla CLI: uno strumento chiesto (anche da un agente) passa senza scheda…
+  c.mode = 'bypassPermissions';
+  c.cliIn = 'bypassPermissions';
+  const r2 = await c.ask({ id: 'tu-y', tool: 'PowerShell', input: { command: 'ls' }, signal: signal(), agentId: 'a7f3' });
+  t(r2.behavior === 'allow', 'in Yolo uno strumento chiesto dalla CLI non passa: ' + JSON.stringify(r2));
+  t(!asked('tu-y').length, 'in Yolo uno strumento ha aperto una scheda di permesso');
+  // …ma una domanda vera si fa lo stesso.
+  const q = { questions: [{ question: 'Quale?', header: 'Scelta', options: [{ label: 'a', description: '' }, { label: 'b', description: '' }] }] };
+  const p3 = c.ask({ id: 'tu-z', tool: 'AskUserQuestion', input: q, signal: signal() });
+  t(asked('tu-z')[0] && asked('tu-z')[0].kind === 'question', 'in Yolo AskUserQuestion non arriva a chi deve rispondere');
+  c.answer('tu-z', 'allow', { 'Quale?': 'b' });
+  const r3 = await p3;
+  t(r3.behavior === 'allow' && r3.updatedInput.answers['Quale?'] === 'b', 'la risposta alla domanda non torna: ' + JSON.stringify(r3));
+
+  // Yolo in volo: la CLI non l'ha ancora confermato, e la richiesta si fa. Alla
+  // conferma la chiude allowAllPending.
+  c.mode = 'default';
+  c.cliIn = 'default';
+  let confirm;
+  c.session = { setPermissionMode: (m) => new Promise((r) => (confirm = () => r(m))), dispose() {} };
+  c.setMode('bypassPermissions');
+  const p4 = c.ask({ id: 'tu-w', tool: 'Bash', input: { command: 'rm x' }, signal: signal(), agentId: 'a7f3' });
+  t(asked('tu-w').length === 1, 'con il Yolo ancora in volo una richiesta e’ passata da sola');
+  confirm();
+  const r4 = await p4;
+  t(r4.behavior === 'allow', 'confermato il Yolo, la richiesta in attesa non si e’ chiusa: ' + JSON.stringify(r4));
+  // Una modalita' che la testata non sa (auto, dontAsk): si vede default, e non approva niente.
+  c.cliMode('auto');
+  t(c.mode === 'default', 'una modalita’ sconosciuta ha lasciato la testata su ' + c.mode);
+  const p5 = c.ask({ id: 'tu-v', tool: 'Bash', input: { command: 'rm x' }, signal: signal() });
+  t(asked('tu-v').length === 1, 'in auto una richiesta e’ passata da sola come in Yolo');
+  c.answer('tu-v', 'deny');
+  await p5;
+  c.session = undefined;
+
+  // Ferma dalla mappa: va al motore, per quel solo agente.
+  const stopped = [];
+
+  c.session = { stopTask: (id) => stopped.push(id), dispose() {} };
+  c.stopAgent('a7f3');
+  t(stopped.join() === 'a7f3', 'Ferma non arriva al motore: ' + JSON.stringify(stopped));
+  c.session = undefined;
+}
+
+/**
  * Gli aiutanti, sullo store vero e da solo.
  *
  * Le task della CLI di oggi sono messaggi di sistema che in un transcript non
@@ -607,6 +694,31 @@ function agents() {
   t(contato.act && contato.act.tool === 'Edit' && contato.act.what === 'store.ts', 'l’aiutante non dice su cosa lavora adesso: ' + JSON.stringify(contato.act));
   t(line(now()) === PIANO, 'con tre aiutanti al lavoro il piano non e’ piu’ quello: ' + line(now()));
 
+  // I passi per la mappa, con le righe messe e tolte; i file contano solo a scrittura riuscita.
+  store.usedTool(K, 'tu-1', 'Edit', 'store.ts', { file_path: '/p/src/store.ts', old_string: 'a\nb', new_string: 'a\nb\nc' }, 'ed-1');
+  store.answered(K, 'ed-1', 'ok', { ok: true });
+  store.usedTool(K, 'tu-1', 'Write', 'x.ts', { file_path: '/p/x.ts', content: '1\n2\n3\n' }, 'ed-2');
+  store.answered(K, 'ed-2', 'Permission denied', { ok: false });
+  store.usedTool(K, 'tu-1', 'MultiEdit', 'store.ts', { file_path: '/p/src/store.ts', edits: [{ old_string: 'x', new_string: 'y\nz' }, { old_string: 'q\nr', new_string: '' }] }, 'ed-3');
+  store.answered(K, 'ed-3', 'ok', { ok: true });
+  const passi = (now().agents || [])[0] || {};
+  const passo = (s) => `${s.tool}:${s.what}${s.plus ? '+' + s.plus : ''}${s.minus ? '-' + s.minus : ''}`;
+  t(
+    (passi.steps || []).map(passo).join(' ') === 'Read: Edit:store.ts Edit:store.ts+3-2 Write:x.ts+3 MultiEdit:store.ts+2-3',
+    'i passi dell’agente non sono quelli, o le righe +/− sono sbagliate: ' + (passi.steps || []).map(passo).join(' ')
+  );
+  t(
+    JSON.stringify(passi.files) === JSON.stringify([{ path: '/p/src/store.ts', plus: 5, minus: 5 }]),
+    'i file toccati non tornano (una scrittura negata non conta): ' + JSON.stringify(passi.files)
+  );
+  // Se ne tengono gli ultimi 25, e si dice quanti erano.
+  for (let i = 0; i < 30; i++) store.usedTool(K, 'tu-1', 'Read', 'f' + i + '.ts');
+  const lunghi = (now().agents || [])[0] || {};
+  t(
+    lunghi.steps.length === 25 && lunghi.stepsTotal === 35 && lunghi.steps[24].what === 'f29.ts',
+    'i passi non sono tagliati agli ultimi 25 col totale vero: ' + lunghi.steps.length + ' di ' + lunghi.stepsTotal
+  );
+
   // Una notizia arrivata prima della chiamata che l'ha fatta nascere: per un attimo
   // e' della conversazione, poi la chiamata la riaggancia a chi l'ha lanciata.
   store.fromCli(K, 'task-4', { description: 'Contare le righe', status: 'running', toolUseId: 'tu-4' });
@@ -622,8 +734,10 @@ function agents() {
 
   // Cosa sta facendo, e come finisce.
   store.fromCli(K, 'task-2', { doing: 'Running grep', lastTool: 'Grep', ms: 1200 });
+  // Il rapporto intero arriva con la risposta della chiamata Agent: vale piu' del riassunto.
+  store.answered(K, 'tu-2', 'Trovati.\nagentId: task-2', { ok: true, report: 'Trovati tre test:\n\n- a\n- b\n- c', agentId: 'task-2' });
   store.fromCli(K, 'task-2', { status: 'completed', summary: 'Trovati tre test', ms: 4200 });
-  store.fromCli(K, 'task-3', { status: 'stopped' });
+  store.fromCli(K, 'task-3', { status: 'stopped', error: 'Fermato da te' });
   const fine = Object.fromEntries((now().agents || []).map((a) => [a.id, a]));
   t(
     fine['task-2'] && fine['task-2'].status === 'completed' && fine['task-2'].ms === 4200 && fine['task-2'].summary === 'Trovati tre test',
@@ -631,6 +745,9 @@ function agents() {
   );
   t(fine['task-2'] && !fine['task-2'].doing, 'un aiutante finito dice ancora cosa sta facendo: ' + JSON.stringify(fine['task-2']));
   t(fine['task-3'] && fine['task-3'].status === 'failed', 'un aiutante fermato non e’ andato storto: ' + JSON.stringify(fine['task-3']));
+  t(fine['task-2'] && fine['task-2'].report === 'Trovati tre test:\n\n- a\n- b\n- c', 'il rapporto intero dell’agente si e’ perso: ' + JSON.stringify(fine['task-2']));
+  t(fine['task-3'] && fine['task-3'].error === 'Fermato da te', 'un agente fermato non dice perche’: ' + JSON.stringify(fine['task-3']));
+  t(!fine['task-2'].error, 'un agente finito bene porta un errore: ' + JSON.stringify(fine['task-2']));
 
   // Il piano riscritto non si porta via gli aiutanti.
   store.set(K, piano.map((p) => ({ ...p, status: 'completed' })));
@@ -640,15 +757,31 @@ function agents() {
   store.fromCli(K, 'task-9', { doing: 'Running ls' });
   t(!(now().agents || []).some((a) => a.id === 'task-9'), 'una notizia senza nome ha aperto un aiutante vuoto: ' + crew());
 
-  // Un messaggio nuovo: il piano (scritto tutto intero) se ne va, gli aiutanti finiti
-  // pure; quelli ancora al lavoro restano — in sottofondo lavorano oltre il turno.
+  // Un messaggio nuovo: il piano (scritto tutto intero) se ne va; gli aiutanti restano
+  // tutti, i finiti compresi — la mappa serve a sapere cosa hanno fatto, e li piega lei.
+  const prima = crew();
   store.newTurn(K);
   t(!(now().items || []).length, 'il piano del messaggio prima e’ rimasto: ' + line(now()));
-  t(
-    crew() === 'task-1<->1:i task-4<task-1>2:i task-5<->1:i',
-    'al messaggio dopo gli aiutanti non sono quelli ancora al lavoro: ' + crew()
-  );
+  t(crew() === prima, 'al messaggio dopo gli aiutanti finiti sono spariti: ' + crew() + ' invece di ' + prima);
+  t((now().agents || []).find((a) => a.id === 'task-2')?.report, 'al messaggio dopo il rapporto di un finito si e’ perso');
   t(!!last[SID], 'una conversazione con aiutanti al lavoro sparisce dalla bacheca a turno finito');
+
+  // Ma non senza fondo: dei finiti restano gli ultimi 30, coi passi accorciati a 10.
+  for (let i = 0; i < 40; i++) {
+    store.spawned(K, 'tu-f' + i, null, { description: 'Finito ' + i });
+    store.fromCli(K, 'task-f' + i, { description: 'Finito ' + i, status: 'running', toolUseId: 'tu-f' + i, depth: 1 });
+    for (let s = 0; s < 20; s++) store.usedTool(K, 'tu-f' + i, 'Read', 'f' + s);
+    store.fromCli(K, 'task-f' + i, { status: 'completed' });
+  }
+  store.newTurn(K);
+  const tutti = now().agents || [];
+  const finiti = tutti.filter((a) => a.status === 'completed' || a.status === 'failed');
+  t(finiti.length === 30, 'i finiti tenuti non sono 30 ma ' + finiti.length);
+  t(!tutti.some((a) => a.id === 'task-f0') && tutti.some((a) => a.id === 'task-f39'), 'non sono rimasti i finiti piu’ recenti: ' + crew());
+  t(tutti.filter((a) => a.status === 'in_progress').length === 3, 'il tetto ai finiti si e’ portato via chi lavora: ' + crew());
+  const f39 = tutti.find((a) => a.id === 'task-f39') || {};
+  t((f39.steps || []).length === 10 && f39.stepsTotal === 20 && f39.steps[9].what === 'f19', 'i passi di un finito non sono gli ultimi 10 di 20: ' + JSON.stringify(f39.steps));
+
 
   // Conversazione azzerata: non resta nessuno.
   store.clear(K);
@@ -885,6 +1018,7 @@ function agents() {
   );
 
   agents();
+  await permissions();
 
   for (const dsp of ctx.subscriptions) dsp.dispose?.();
 

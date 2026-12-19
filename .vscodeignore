@@ -35,3 +35,8 @@ docs/**
 # l'estensione. I fogli di sprite stanno in dist/webview/ e non li tocca.
 dist/*.png
 dist/*.html
+# Il mod keepwarm parte con l'estensione (lo carica engine/session.ts), ma solo quello
+# che il motore legge: i tipi generati (1,3 MB, li riscrive il motore), i test e il tsconfig no.
+mod/**/.claude-plugin/types/**
+mod/**/tests/**
+mod/**/tsconfig.json

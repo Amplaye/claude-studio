@@ -55,7 +55,9 @@
     "arrow-undo-outline",
     "library-outline",
     "mail-outline",
-    "color-palette-outline"
+    "color-palette-outline",
+    "flame-outline",
+    "snow-outline"
   ],
   "bar": {
     "studio-chat": "chatbubble-ellipses",

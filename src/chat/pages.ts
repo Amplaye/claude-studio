@@ -66,8 +66,16 @@ const DROP = new Set<Wire['k']>(['task', 'session', 'busy', 'turn_start', 'hello
  * originale: questa e' solo la copia per la pagina.
  */
 export function slimToolEnd(e: Wire): Wire {
-  if (e.k !== 'tool_end' || typeof e.text !== 'string' || e.text.length <= OUT_CHARS) return e;
+  if (e.k !== 'tool_end') return e;
+  // Il rapporto di un agente la mappa lo prende dalla bacheca (tasks/store.ts): qui
+  // viaggerebbe intero una seconda volta, con ogni pagina.
+  if (e.report !== undefined) {
+    const { report: _, ...rest } = e;
+    e = rest;
+  }
+  if (typeof e.text !== 'string' || e.text.length <= OUT_CHARS) return e;
   const text = e.text;
+
   let lines = 1;
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lines++;
   let kept = text.slice(0, OUT_CHARS);

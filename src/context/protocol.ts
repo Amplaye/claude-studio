@@ -16,6 +16,8 @@ export interface CtxCard {
   /** Percentage of context used, or null if we don't know yet. */
   pct: number | null;
   tokens: string;
+  /** Il 100% di questa card, se il motore l'ha detto: altrimenti vale `CtxData.limit`. */
+  limit?: string;
   /**
    * Costo in dollari, tenuto come dato ma non mostrato: nel pannello non serve
    * e faceva solo rumore accanto alla percentuale di contesto.

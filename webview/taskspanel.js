@@ -44,16 +44,13 @@
   };
 
   /**
-   * `opts.agents === false` lascia fuori gli aiutanti: il foglio della bacheca li
-   * disegna in una sezione sua, ad albero, e due volte la stessa gente sarebbe una
-   * lista da confrontare invece che da leggere.
+   * Gli agenti qui non ci sono: stanno nella mappa della chat (agentmap.js).
    *
    * `opts.follow === false` non corre dietro al passo in corso: nel foglio la lista e'
    * una delle tante di una pagina che scorre tutta insieme, e portare in vista la sua
    * riga accesa riportava in cima chi stava leggendo piu' giu'.
    */
   window.TaskPanel = function mount(root, opts) {
-    const conAiutanti = !(opts && opts.agents === false);
     const segue = !(opts && opts.follow === false);
     root.classList.add('taskroot');
 
@@ -73,93 +70,9 @@
     const list = el('div', 'tk-list');
     /** I passi gia' fatti, quando un piano non c'e'. Vedi `trail` in tasks/protocol.ts. */
     const trailBox = el('div', 'tk-trail');
-    /* Chi lavora per questa conversazione: i sub-agent, ognuno sotto chi l'ha
-       lanciato. Erano righe dell'elenco dei passi, e la prima che arrivava si portava
-       via il piano — adesso stanno qui sotto, per conto loro. */
-    const crew = el('div', 'tk-agents');
-    const crewHead = el('div', 'tk-agents-head');
-    const crewList = el('div', 'tk-agents-list');
-    crew.append(crewHead, crewList);
-    crew.hidden = true;
     const empty = el('p', 'tk-empty');
 
-    root.append(head, barWrap, list, trailBox, crew, empty);
-
-    /** Le righe degli aiutanti, per id: si ridipingono invece di rifarle, o l'icona che batte riparte a ogni notizia. */
-    const crewRows = new Map();
-    const STALL_MS = 10 * 60 * 1000;
-    /** L'ultimo elenco, per ridipingere i minuti anche quando non arriva niente di nuovo. */
-    let ultimo = null;
-    setInterval(() => {
-      if (!document.hidden && ultimo && ultimo.agents && ultimo.agents.some((a) => a.status === 'in_progress')) paintCrew(ultimo);
-    }, 30000);
-
-    function paintCrew(d) {
-      ultimo = d;
-      const all = conAiutanti && d && Array.isArray(d.agents) ? d.agents : [];
-      crew.hidden = !all.length;
-      const vivi = all.filter((a) => a.status === 'in_progress').length;
-      scrivi(crewHead, vivi ? t('tasks.crewBusy', { n: vivi }) : t('tasks.crew'));
-      const seen = new Set();
-      let prima = null;
-      for (const a of all) {
-        seen.add(a.id);
-        let r = crewRows.get(a.id);
-        if (!r) {
-          const row = el('div', 'tk-agent');
-          const ic = el('span', 'tk-ic');
-          const txt = el('span', 'tk-agent-txt');
-          const kind = el('span', 'tk-agent-type');
-          // Modello, strumenti usati, da quanto lavora: dal vivo.
-          const meta = el('span', 'tk-agent-meta');
-          row.append(ic, txt, kind, meta);
-          r = { row, ic, txt, kind, meta, status: null };
-          crewRows.set(a.id, r);
-        }
-        const dopo = prima ? prima.row.nextSibling : crewList.firstChild;
-        if (dopo !== r.row) crewList.insertBefore(r.row, dopo);
-        prima = r;
-        const status = a.status || 'pending';
-        const lv = Math.max(0, (a.depth || 1) - 1);
-        r.row.style.setProperty('--lv', String(lv));
-        r.row.classList.toggle('sub', lv > 0);
-        if (r.status !== status) {
-          r.status = status;
-          r.row.classList.remove('pending', 'in_progress', 'completed', 'failed');
-          r.row.classList.add(status);
-          r.ic.replaceChildren(icon(ICON[status] || 'time'));
-        }
-        scrivi(r.txt, a.title || a.type || '');
-        scrivi(r.kind, a.type || '');
-        r.kind.hidden = !a.type;
-        // Fermo: lavora da piu' di STALL_MS e non scrive un file da altrettanto. Non
-        // vuol dire rotto — leggere e' lavoro — ma e' la cosa da sapere prima di mezz'ora.
-        const now = Date.now();
-        const vivo = status === 'in_progress';
-        const fermo = vivo && a.since && now - a.since > STALL_MS && now - (a.editedAt || a.since) > STALL_MS;
-        const bits = [];
-        if (a.model) bits.push(a.model);
-        if (a.tools) bits.push(t('tasks.tools', { n: a.tools }));
-        const durata = vivo && a.since ? now - a.since : a.ms;
-        if (durata) bits.push(Math.max(1, Math.round(durata / 60000)) + 'm');
-        scrivi(r.meta, bits.join(' · '));
-        r.meta.hidden = !bits.length;
-        r.row.classList.toggle('fermo', !!fermo);
-        r.row.title = [
-          a.title,
-          a.doing || a.summary || '',
-          fermo ? t('tasks.stalled', { m: Math.round((now - (a.editedAt || a.since)) / 60000) }) : '',
-        ]
-          .filter(Boolean)
-          .join(' — ');
-      }
-      for (const [id, r] of crewRows) {
-        if (seen.has(id)) continue;
-        r.row.remove();
-        crewRows.delete(id);
-      }
-      return all.length;
-    }
+    root.append(head, barWrap, list, trailBox, empty);
 
     /** The rows currently on screen, so a repaint can reuse them. */
     let rows = [];
@@ -200,10 +113,7 @@
       // La riga sola resta per il momento in cui non c'e' ancora nemmeno un passo.
       scrivi(empty, doing || (d && d.busy ? t('tasks.thinking') : t('tasks.none')));
       empty.classList.toggle('live', !!doing);
-      // Con degli aiutanti a schermo "niente in lista" sarebbe falso: la lista dei
-      // passi e' vuota, ma qualcuno sta lavorando — e lo dice la loro testata.
-      const squadra = paintCrew(d);
-      empty.hidden = total > 0 || trail.length > 0 || (squadra > 0 && !doing);
+      empty.hidden = total > 0 || trail.length > 0;
       head.hidden = barWrap.hidden = total === 0;
 
       if (total) {

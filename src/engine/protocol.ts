@@ -278,7 +278,17 @@ export type Wire =
    * file enorme viaggiava intero ogni volta che si rientrava nella conversazione.
    * `lines` resta il conto vero, quello che la card scrive accanto al nome.
    */
-  | { k: 'tool_end'; id: string; ok: boolean; text: string; lines?: number; clipped?: boolean }
+  | {
+      k: 'tool_end';
+      id: string;
+      ok: boolean;
+      text: string;
+      lines?: number;
+      clipped?: boolean;
+      /** Solo per una chiamata Agent: l'id dell'agente e il suo rapporto intero (tool_use_result). */
+      agentId?: string;
+      report?: string;
+    }
   | {
       k: 'ask';
       id: string;
@@ -289,8 +299,12 @@ export type Wire =
       canAlways: boolean;
       plan?: string;
       questions?: AskQuestion[];
+      /** Chi chiede, se e' un agente: il suo task_id. La mappa mette Consenti/Nega sulla sua riga. */
+      agentId?: string;
     }
   | { k: 'ask_done'; id: string; ok: boolean; label: string }
+  /** La trascrizione di un agente, chiesta dalla mappa quando la apri (vedi `agentLog`). */
+  | { k: 'agent_log'; id: string; items: AgentLogItem[] }
   /**
    * Il piano chiuso in plan mode. Nessuno lo approva: si e' salvato, e lo si esegue
    * dopo in una conversazione nuova. `id` e' quello della chiamata a ExitPlanMode — la
@@ -451,6 +465,8 @@ export type Wire =
       summary?: string;
       /** Non e' lavoro: una faccenda di casa della CLI. */
       ambient?: boolean;
+      /** Perche' e' andata storta. */
+      error?: string;
     }
   /**
    * Gli errori che l'editor gia' conosceva, rimandati indietro da soli.
@@ -489,7 +505,32 @@ export type Wire =
    */
   | { k: 'tabs'; items: TabItem[] }
   /** Le altre sessioni vive in questo progetto: nella stessa cartella o in un suo worktree. */
-  | { k: 'neighbours'; items: { name: string; worktree: string }[] };
+  | { k: 'neighbours'; items: { name: string; worktree: string }[] }
+  /**
+   * L'orologio della cache del prompt. Arriva a pezzi — `at/ttl/tokens` a fine turno,
+   * `kw` dal mod keepwarm (null = motore nuovo, mod spento) — e il controller li fonde:
+   * alla pagina arriva sempre il quadro intero. Non va in storia: vale solo l'ultimo.
+   */
+  | { k: 'cache'; at?: number; ttl?: '5m' | '1h'; tokens?: number; kw?: KeepwarmState | null };
+
+/** Lo stato che pubblica mod/keepwarm (`[keepwarm] {json}`). Tempi in ms epoch. */
+export interface KeepwarmState {
+  on: boolean;
+  until?: number;
+  nextPingAt?: number;
+  lastPing?: {
+    at: number;
+    cache_read_input_tokens: number;
+    cache_creation_input_tokens: number;
+    input_tokens: number;
+    output_tokens: number;
+  };
+  /** "off" | "until" | "cold" | "session-end <reason>" | "api-error <status> <kind>" | "aborted" */
+  stopped?: string;
+  /** Ultimo ping + TTL: il motore non sposta expiresAt dopo un ping. */
+  warmUntil?: number;
+  promptCache?: { isWarm: boolean; expiresAt?: number; ttl: '5m' | '1h'; recacheTokens?: number };
+}
 
 /** I passi e i file di un turno cominciato prima del taglio di una pagina. */
 export interface PageCarry {
@@ -639,4 +680,12 @@ export type Cmd =
   | { cmd: 'audio'; ok: boolean }
   // A webview's clipboard can be refused; VS Code's never is. The page tries its
   // own first and falls back to here.
-  | { cmd: 'copy'; text: string };
+  | { cmd: 'copy'; text: string }
+  // La mappa degli agenti: ferma questo (task_id), e dammi la sua trascrizione.
+  | { cmd: 'stopAgent'; id: string }
+  | { cmd: 'agentLog'; id: string };
+
+/** Una riga della trascrizione di un agente: quello che ha scritto, o uno strumento col suo esito. */
+export type AgentLogItem =
+  | { text: string }
+  | { tool: string; what: string; plus?: number; minus?: number; out?: string; bad?: boolean };
